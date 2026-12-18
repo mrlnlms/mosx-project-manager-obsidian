@@ -406,8 +406,12 @@
 }
 
 .wi-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
   margin-top: var(--size-4-2);
 }
+.wi-add-child-btn,
 .wi-open-parent {
   display: inline-flex;
   align-items: center;

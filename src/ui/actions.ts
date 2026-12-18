@@ -3,6 +3,7 @@ import { Notice } from "obsidian";
 import type { Item, ItemType } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { createNote, resolveNote } from "../notes/promote";
+import { TYPE_LABEL } from "../views/shared";
 import { ConfirmModal, ItemSuggestModal, PromptModal, moveChoices } from "./modals";
 
 /** Abre a nota do item. Se o arquivo sumiu e não foi achado pelo item_id, oferece criar de novo. */
@@ -23,7 +24,7 @@ export function offerCreateNote(plugin: WorkItemsPlugin, item: Item, message: st
 }
 
 export function addChild(plugin: WorkItemsPlugin, parent: Item, type: ItemType): void {
-  new PromptModal(plugin.app, `Novo filho de "${parent.title}"`, "Título", (title) => {
+  new PromptModal(plugin.app, `Nova ${TYPE_LABEL[type].toLowerCase()} em "${parent.title}"`, "Título", (title) => {
     try {
       plugin.store.create({ type, title, parent_id: parent.id });
     } catch (e) {

@@ -33,6 +33,7 @@ Project Manager/            raiz do repo
   - Árvore e Gantt sempre listam em ordem de árvore, qualquer que seja o `sort`.
   - Kanban: a coluna `cancelled` aparece se estiver em `status` ou, quando o bloco não define `status`, se "Mostrar cancelados" estiver ligado.
   - Calendário: com `date_field: start`, item só com `end` aparece no `end`. No dia, reuniões vêm primeiro (por hora); depois o resto, por título.
+  - Painel do bloco `item`: botões "+ Atividade" (só em projeto) e "+ Tarefa" criam filho direto. É o caminho para criar atividade sem editar o bloco, já que "+ Novo item" cria `new_type` (tarefa) e atividade só existe dentro de projeto.
   - Gantt: eixo = intervalo dos itens ± 3 dias; px/dia por zoom (dia 28, semana 10, mês 3,5).
   - Nota sumida: procura pelo `item_id` no frontmatter e corrige `note`; se não achar, `note` vira `null` e o item volta a "sem nota". "Ir para item…" num item sem nota oferece criar.
 - **Versionamento do vault:** versionar só o que for necessário para reproduzir (nada, a princípio — o seed gera tudo). `Vault/` inteiro no `.gitignore`, exceto se decidirmos o contrário.
