@@ -1,19 +1,29 @@
-// Gantt somente leitura (SPEC §6.2).
+// Gantt (SPEC §6.2), com arrastar datas e desenhar dependências (desvio: ver CLAUDE.md).
+import { Menu } from "obsidian";
 import type { Zoom } from "../blocks/config";
-import { ganttSpan } from "../model/calendar";
+import { dependencyConflict, dragDates, ganttSpan, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
 import type { Item } from "../model/types";
 import { QuickEditModal } from "../ui/quick-edit";
-import { STATUS_LABEL, emptyState, fmtRange, typeIcon, type ViewContext } from "./shared";
+import { STATUS_LABEL, emptyState, fmtRange, guard, typeIcon, type ViewContext } from "./shared";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
 const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const PAD_DAYS = 3;
+/** Altura de cada linha (igual ao CSS .wi-gantt-row). */
+const ROW_H = 24;
+const DRAG_THRESHOLD = 3;
 
 interface GanttRow {
   item: Item;
   depth: number;
   span: ReturnType<typeof ganttSpan>;
+}
+
+interface Geometry {
+  from: string;
+  px: number;
+  x: (day: string) => number;
 }
 
 export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
@@ -40,7 +50,7 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   const to = addDays(max, PAD_DAYS);
   const days = diffDays(from, to) + 1;
   const width = Math.round(days * px);
-  const x = (day: string) => diffDays(from, day) * px;
+  const geo: Geometry = { from, px, x: (day: string) => diffDays(from, day) * px };
 
   if (undated.length && !ctx.config.show_undated)
     el.createDiv({ cls: "wi-muted wi-gantt-note", text: `${undated.length} sem data (ocultos).` });
@@ -48,30 +58,34 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt" } });
   scroller.style.setProperty("--wi-gantt-width", `${width}px`);
 
-  // eixo
   const axis = scroller.createDiv({ cls: "wi-gantt-row wi-gantt-axis" });
   axis.createDiv({ cls: "wi-gantt-label" });
   const track = axis.createDiv({ cls: "wi-gantt-track" });
   for (const tick of ticks(from, to, zoom)) {
     const t = track.createDiv({ cls: "wi-gantt-tick", text: tick.label });
-    t.style.left = `${x(tick.day)}px`;
+    t.style.left = `${geo.x(tick.day)}px`;
   }
 
   const body = scroller.createDiv({ cls: "wi-gantt-body" });
-  for (const r of dated) row(body, r, ctx, x, px);
+  const svg = body.createSvg("svg", { cls: "wi-gantt-links" });
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(dated.length * ROW_H));
+  defineArrowheads(svg);
 
-  // hoje
+  dated.forEach((r) => row(body, svg, r, ctx, geo));
+  drawDependencies(svg, dated, ctx, geo);
+
   if (ctx.today >= from && ctx.today <= to) {
     const line = body.createDiv({ cls: "wi-gantt-today", attr: { "data-day": ctx.today, "aria-label": "Hoje" } });
-    line.style.left = `calc(var(--wi-gantt-label) + ${x(ctx.today) + px / 2}px)`;
+    line.style.left = `calc(var(--wi-gantt-label) + ${geo.x(ctx.today) + px / 2}px)`;
   }
 
   if (ctx.config.show_undated && undated.length) undatedSection(el, undated, ctx);
 }
 
-function row(parent: HTMLElement, r: GanttRow, ctx: ViewContext, x: (d: string) => number, px: number): void {
+function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContext, geo: Geometry): void {
   const { item, span } = r;
-  const line = parent.createDiv({ cls: `wi-gantt-row wi-status-${item.status}`, attr: { "data-id": item.id } });
+  const line = body.createDiv({ cls: `wi-gantt-row wi-status-${item.status}`, attr: { "data-id": item.id } });
   const label = line.createDiv({ cls: "wi-gantt-label" });
   label.style.paddingInlineStart = `${r.depth * 1.1 + 0.25}em`;
   typeIcon(label, item.type);
@@ -80,20 +94,192 @@ function row(parent: HTMLElement, r: GanttRow, ctx: ViewContext, x: (d: string) 
   const from = span.from as string;
   const to = span.to as string;
   const tip = `${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`;
+
+  let mark: HTMLElement;
+  let endX: number;
   if (span.shape === "bar") {
-    const bar = track.createDiv({ cls: `wi-gantt-bar wi-bar-${item.status}`, attr: { "data-shape": "bar" } });
-    bar.style.left = `${x(from)}px`;
-    bar.style.width = `${Math.max((diffDays(from, to) + 1) * px, 6)}px`;
-    bar.title = tip;
+    const w = Math.max((diffDays(from, to) + 1) * geo.px, 6);
+    mark = track.createDiv({ cls: `wi-gantt-bar wi-bar-${item.status}`, attr: { "data-shape": "bar" } });
+    mark.style.left = `${geo.x(from)}px`;
+    mark.style.width = `${w}px`;
+    endX = geo.x(from) + w;
+    if (item.type !== "meeting") {
+      mark.createDiv({ cls: "wi-gantt-handle wi-handle-start", attr: { "data-mode": "start", "aria-label": "Arrastar início" } });
+      mark.createDiv({ cls: "wi-gantt-handle wi-handle-end", attr: { "data-mode": "end", "aria-label": "Arrastar fim" } });
+    }
   } else {
-    const mark = track.createDiv({
-      cls: `wi-gantt-${span.shape} wi-bar-${item.status}`,
-      attr: { "data-shape": span.shape },
-    });
-    mark.style.left = `${x(from) + px / 2}px`;
-    mark.title = tip;
+    mark = track.createDiv({ cls: `wi-gantt-${span.shape} wi-bar-${item.status}`, attr: { "data-shape": span.shape } });
+    mark.style.left = `${geo.x(from) + geo.px / 2}px`;
+    endX = geo.x(from) + geo.px / 2 + 5;
   }
-  line.addEventListener("click", () => new QuickEditModal(ctx.plugin, item).open());
+  mark.title = tip;
+  const link = track.createDiv({ cls: "wi-gantt-link", attr: { "aria-label": "Arraste até outra linha: ela passa a depender desta" } });
+  link.style.left = `${endX + 7}px`;
+
+  enableDateDrag(mark, item, ctx, geo);
+  enableLinkDrag(link, svg, body, item, ctx);
+  label.addEventListener("click", () => new QuickEditModal(ctx.plugin, item).open());
+}
+
+/** Arrastar a barra (move), as bordas (início/fim) ou o marco. Clique sem arrastar abre o modal. */
+function enableDateDrag(mark: HTMLElement, item: Item, ctx: ViewContext, geo: Geometry): void {
+  mark.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    down.stopPropagation();
+    const handle = (down.target as HTMLElement).closest<HTMLElement>(".wi-gantt-handle");
+    const mode: DragMode = handle ? (handle.dataset.mode as DragMode) : "move";
+    const block = mark.closest(".wi-block");
+    const left0 = parseFloat(mark.style.left);
+    const width0 = mark.offsetWidth;
+    let moved = false;
+    let delta = 0;
+    mark.setPointerCapture(down.pointerId);
+
+    const onMove = (e: PointerEvent) => {
+      const dx = e.clientX - down.clientX;
+      if (!moved && Math.abs(dx) < DRAG_THRESHOLD) return;
+      if (!moved) {
+        moved = true;
+        block?.addClass("wi-drag-active");
+        mark.addClass("wi-dragging");
+      }
+      delta = Math.round(dx / geo.px);
+      const shift = delta * geo.px;
+      if (mode === "move" || !mark.matches(".wi-gantt-bar") || item.type === "meeting") mark.style.left = `${left0 + shift}px`;
+      else if (mode === "start") {
+        const s = Math.min(shift, width0 - geo.px);
+        mark.style.left = `${left0 + s}px`;
+        mark.style.width = `${width0 - s}px`;
+      } else mark.style.width = `${Math.max(geo.px, width0 + shift)}px`;
+      const next = dragDates(item, mode, delta);
+      mark.title = `${next.start ?? "—"} → ${next.end ?? "—"}`;
+    };
+    const onUp = () => {
+      mark.removeEventListener("pointermove", onMove);
+      mark.removeEventListener("pointerup", onUp);
+      mark.removeEventListener("pointercancel", onUp);
+      block?.removeClass("wi-drag-active");
+      mark.removeClass("wi-dragging");
+      if (!moved) {
+        new QuickEditModal(ctx.plugin, item).open();
+        return;
+      }
+      if (delta === 0) {
+        mark.style.left = `${left0}px`;
+        mark.style.width = `${width0}px`;
+        return;
+      }
+      const next = dragDates(item, mode, delta);
+      if (!guard(() => ctx.plugin.store.update(item.id, next))) {
+        mark.style.left = `${left0}px`;
+        mark.style.width = `${width0}px`;
+      }
+    };
+    mark.addEventListener("pointermove", onMove);
+    mark.addEventListener("pointerup", onUp);
+    mark.addEventListener("pointercancel", onUp);
+  });
+}
+
+/** Arrastar da bolinha até outra linha: a linha de destino passa a depender deste item. */
+function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement, item: Item, ctx: ViewContext): void {
+  link.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    down.stopPropagation();
+    const block = link.closest(".wi-block");
+    block?.addClass("wi-drag-active");
+    link.setPointerCapture(down.pointerId);
+    const origin = svg.getBoundingClientRect();
+    const r0 = link.getBoundingClientRect();
+    const x0 = r0.left + r0.width / 2 - origin.left;
+    const y0 = r0.top + r0.height / 2 - origin.top;
+    const ghost = svg.createSvg("line", { cls: "wi-gantt-ghost" });
+    ghost.setAttribute("x1", String(x0));
+    ghost.setAttribute("y1", String(y0));
+    ghost.setAttribute("x2", String(x0));
+    ghost.setAttribute("y2", String(y0));
+    let target: HTMLElement | null = null;
+
+    const rowAt = (e: PointerEvent): HTMLElement | null => {
+      const hit = link.ownerDocument.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const r = hit?.closest<HTMLElement>(".wi-gantt-row[data-id]") ?? null;
+      return r && body.contains(r) && r.dataset.id !== item.id ? r : null;
+    };
+    const onMove = (e: PointerEvent) => {
+      ghost.setAttribute("x2", String(e.clientX - origin.left));
+      ghost.setAttribute("y2", String(e.clientY - origin.top));
+      const r = rowAt(e);
+      if (r !== target) {
+        target?.removeClass("wi-link-target", "wi-link-invalid");
+        target = r;
+        if (r) r.addClass(ctx.plugin.store.index.canDepend(r.dataset.id as string, item.id).ok ? "wi-link-target" : "wi-link-invalid");
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      link.removeEventListener("pointermove", onMove);
+      link.removeEventListener("pointerup", onUp);
+      link.removeEventListener("pointercancel", onUp);
+      ghost.remove();
+      target?.removeClass("wi-link-target", "wi-link-invalid");
+      block?.removeClass("wi-drag-active");
+      const r = e.type === "pointerup" ? rowAt(e) : null;
+      if (r) guard(() => ctx.plugin.store.addDependency(r.dataset.id as string, item.id));
+    };
+    link.addEventListener("pointermove", onMove);
+    link.addEventListener("pointerup", onUp);
+    link.addEventListener("pointercancel", onUp);
+  });
+}
+
+function defineArrowheads(svg: SVGSVGElement): void {
+  const defs = svg.createSvg("defs");
+  for (const id of ["wi-arrow", "wi-arrow-conflict"]) {
+    const m = defs.createSvg("marker", {
+      attr: { id, viewBox: "0 0 8 8", refX: "7", refY: "4", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" },
+    });
+    m.createSvg("path", { attr: { d: "M0,0 L8,4 L0,8 z" }, cls: id === "wi-arrow" ? ["wi-arrowhead"] : ["wi-arrowhead", "wi-conflict"] });
+  }
+}
+
+/** Setas fim → início entre itens visíveis; vermelhas quando há conflito. Clique remove. */
+function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext, geo: Geometry): void {
+  const pos = new Map<string, number>();
+  rows.forEach((r, i) => pos.set(r.item.id, i));
+  const index = ctx.plugin.store.index;
+  for (const r of rows) {
+    const j = pos.get(r.item.id) as number;
+    for (const pre of index.dependencies(r.item.id)) {
+      const i = pos.get(pre.id);
+      if (i === undefined) continue;
+      const preSpan = rows[i].span;
+      const x1 = geo.x(preSpan.to as string) + (preSpan.shape === "bar" ? geo.px : geo.px / 2);
+      const x2 = geo.x(r.span.from as string) + (r.span.shape === "bar" ? 0 : geo.px / 2 - 5);
+      const y1 = i * ROW_H + ROW_H / 2;
+      const y2 = j * ROW_H + ROW_H / 2;
+      const d =
+        x2 - x1 >= 12
+          ? `M${x1},${y1} H${x1 + 6} V${y2} H${x2}`
+          : `M${x1},${y1} H${x1 + 6} V${(y1 + y2) / 2} H${x2 - 8} V${y2} H${x2}`;
+      const conflict = dependencyConflict(pre, r.item);
+      const g = svg.createSvg("g", { cls: conflict ? ["wi-dep-link", "wi-conflict"] : ["wi-dep-link"] });
+      g.createSvg("path", { attr: { d }, cls: "wi-dep-hit" });
+      g.createSvg("path", { attr: { d, "marker-end": `url(#${conflict ? "wi-arrow-conflict" : "wi-arrow"})` }, cls: "wi-dep-path" });
+      const title = g.createSvg("title");
+      title.textContent = `${pre.title} → ${r.item.title}${conflict ? " (começa antes do pré-requisito terminar)" : ""}`;
+      g.addEventListener("click", (e) => {
+        const menu = new Menu();
+        menu.addItem((m) =>
+          m
+            .setTitle(`Remover dependência: ${pre.title} → ${r.item.title}`)
+            .setIcon("unlink")
+            .onClick(() => guard(() => ctx.plugin.store.removeDependency(r.item.id, pre.id))),
+        );
+        menu.showAtMouseEvent(e);
+      });
+    }
+  }
 }
 
 function undatedSection(el: HTMLElement, rows: GanttRow[], ctx: ViewContext): void {

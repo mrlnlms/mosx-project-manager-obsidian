@@ -143,6 +143,7 @@ export class Store {
       created: stamp,
       updated: stamp,
       deleted: false,
+      depends_on: [],
     };
     this.assertValid(item);
     this.lines.push({ raw: serializeItem(item), item });
@@ -165,6 +166,26 @@ export class Store {
     const check = this.index.canMove(id, parentId);
     if (!check.ok) throw new Error(check.reason);
     const next: Item = { ...cur, parent_id: parentId, updated: formatStamp(this.now()) };
+    this.replace(next);
+    this.commit();
+    return next;
+  }
+
+  /** `id` passa a depender de `onId` (onId termina antes de id começar). */
+  addDependency(id: string, onId: string): Item {
+    const cur = this.requireItem(id);
+    const check = this.index.canDepend(id, onId);
+    if (!check.ok) throw new Error(check.reason);
+    const next: Item = { ...cur, depends_on: [...cur.depends_on, onId], updated: formatStamp(this.now()) };
+    this.replace(next);
+    this.commit();
+    return next;
+  }
+
+  removeDependency(id: string, onId: string): Item {
+    const cur = this.requireItem(id);
+    if (!cur.depends_on.includes(onId)) return cur;
+    const next: Item = { ...cur, depends_on: cur.depends_on.filter((d) => d !== onId), updated: formatStamp(this.now()) };
     this.replace(next);
     this.commit();
     return next;

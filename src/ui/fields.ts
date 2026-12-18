@@ -1,9 +1,45 @@
 // Campos editáveis de um item (título, status, início, fim, tags): bloco `item` e modal rápido.
+import { setIcon } from "obsidian";
+import { dependencyConflict } from "../model/calendar";
 import { STATUSES, type Item } from "../model/types";
-import type { Store } from "../store/store";
+import type WorkItemsPlugin from "../main";
 import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
+import { pickDependency } from "./actions";
 
-export function renderItemFields(parent: HTMLElement, item: Item, store: Store): void {
+/** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
+export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
+  const box = parent.createDiv({ cls: "wi-deps" });
+  const fill = () => {
+    box.empty();
+    const { store } = plugin;
+    const cur = store.get(item.id) ?? item;
+    for (const d of store.index.dependencies(cur.id)) {
+      const chip = box.createSpan({ cls: `wi-dep-chip wi-status-${d.status}` });
+      if (dependencyConflict(d, cur)) {
+        chip.addClass("wi-dep-conflict");
+        chip.setAttr("aria-label", `Começa antes de "${d.title}" terminar`);
+      }
+      chip.createSpan({ cls: "wi-dep-title", text: d.title });
+      chip.title = store.index.pathOf(d.id).text;
+      const x = chip.createEl("button", { cls: "wi-dep-remove clickable-icon", attr: { "aria-label": "Remover dependência" } });
+      setIcon(x, "x");
+      x.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (guard(() => store.removeDependency(cur.id, d.id))) fill();
+      });
+    }
+    const add = box.createEl("button", { cls: "wi-icon-btn clickable-icon wi-dep-add", attr: { "aria-label": "Adicionar dependência" } });
+    setIcon(add, "plus");
+    add.addEventListener("click", (e) => {
+      e.stopPropagation();
+      pickDependency(plugin, cur, fill);
+    });
+  };
+  fill();
+}
+
+export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
+  const store = plugin.store;
   const grid = parent.createDiv({ cls: "wi-props" });
   const row = (label: string) => {
     grid.createDiv({ cls: "wi-prop-label", text: label });
@@ -58,6 +94,8 @@ export function renderItemFields(parent: HTMLElement, item: Item, store: Store):
   tags.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing) tags.blur();
   });
+  renderDepends(row("Depende de"), item, plugin);
+
   tags.addEventListener("change", () => {
     const list = tags.value
       .split(",")

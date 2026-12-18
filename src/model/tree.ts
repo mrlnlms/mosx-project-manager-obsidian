@@ -166,4 +166,33 @@ export class ItemIndex {
       return { ok: false, reason: "Não é possível mover um item para dentro de um descendente." };
     return { ok: true };
   }
+
+  /** Pré-requisitos existentes (ignora ids excluídos ou desconhecidos). */
+  dependencies(id: string): Item[] {
+    const it = this.byId.get(id);
+    if (!it) return [];
+    return it.depends_on.map((d) => this.byId.get(d)).filter((d): d is Item => !!d);
+  }
+
+  /** `id` pode passar a depender de `onId`? Sem auto-dependência, sem ancestral/descendente, sem ciclo. */
+  canDepend(id: string, onId: string): MoveCheck {
+    const it = this.byId.get(id);
+    const on = this.byId.get(onId);
+    if (!it || !on) return { ok: false, reason: "Item não encontrado." };
+    if (id === onId) return { ok: false, reason: "Um item não pode depender de si mesmo." };
+    if (it.depends_on.includes(onId)) return { ok: false, reason: "Essa dependência já existe." };
+    if (this.isDescendant(id, onId) || this.isDescendant(onId, id))
+      return { ok: false, reason: "Não dá para criar dependência entre um item e seu ancestral ou descendente." };
+    // ciclo: onId já depende (direta ou indiretamente) de id?
+    const seen = new Set<string>();
+    const stack = [onId];
+    while (stack.length) {
+      const cur = stack.pop() as string;
+      if (cur === id) return { ok: false, reason: "Essa dependência criaria um ciclo." };
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      for (const d of this.byId.get(cur)?.depends_on ?? []) stack.push(d);
+    }
+    return { ok: true };
+  }
 }

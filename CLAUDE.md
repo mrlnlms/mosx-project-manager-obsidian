@@ -26,6 +26,8 @@ Project Manager/            raiz do repo
 - **`Storage` sem `rename` e sem `list`, com `mkdir`.** Nada no plugin lista pastas. A escrita do JSONL é direta (SPEC §4 permite): a doc do `adapter.rename` não garante sobrescrever o destino em todas as plataformas. `mkdir` cobre "criar a pasta se preciso".
 - **Lacunas preenchidas:** reunião criada sem data recebe hoje 09:00–10:00 (a spec exige início e fim com hora, mas a linha "+ Novo item" não pede data). Linha inválida (JSON quebrado, sem id, tipo/status desconhecido, título vazio) é ignorada no índice mas **preservada** no arquivo ao reescrever. Regras de data/hierarquia só são checadas nas mutações, não no carregamento.
 - **Abas no bloco `items` (pedido do usuário, além da spec):** chave `views:` com lista curta (`views: [table, kanban]`) ou de mapas (`name`, `view` e chaves próprias). Chaves de fora de `views` valem para todas as abas; as da aba sobrescrevem. `view` e `views` juntos é erro. A aba escolhida é lembrada por nota + hash do conteúdo do bloco, em `data.json` (`tabs`). O template de projeto/atividade usa **um** bloco com 4 abas (Em aberto, Quadro, Cronograma, Calendário) no lugar das 4 seções da SPEC §7.
+- **Dependências (pedido do usuário, além da spec):** campo `depends_on: string[]` (ids que precisam terminar antes de o item começar, fim → início). Aditivo: só é gravado quando não está vazio, depois de `deleted`. `canDepend` recusa auto-dependência, ancestral/descendente, repetida e ciclo. Pré-requisito excluído é ignorado na exibição (o id continua na linha). Status não muda sozinho. Coluna `depends` na tabela, campo "Depende de" no bloco `item` e no modal rápido, "Adicionar dependência…" no menu.
+- **Gantt editável (a SPEC §2/§6.2 dizia somente leitura):** arrastar a barra move as datas; as bordas mudam início/fim (sem cruzar a outra data); reunião move inteira mantendo horário. Clique sem arrastar abre o modal. A bolinha na ponta direita da barra, arrastada até outra linha, faz aquela linha depender desta. Setas fim → início; vermelhas quando o dependente começa antes do fim do pré-requisito; clique na seta → "Remover dependência". Durante o arraste o bloco não re-renderiza (`.wi-drag-active`).
 - **Decisões de interface onde a spec é aberta:**
   - Tabela: o título é um campo editável, então a nota abre pelo ícone ao lado do título (ou pela coluna `note`), não pelo clique no título. Nas outras views o título é clicável.
   - Árvore e Gantt sempre listam em ordem de árvore, qualquer que seja o `sort`.
@@ -58,6 +60,7 @@ Armadilhas do smoke (verificadas):
 - macOS usa menus nativos: `Menu` não aparece no DOM. Para clicar em itens de menu no teste, `app.vault.setConfig('nativeMenus', false)` e depois remover a chave.
 - Live Preview só monta os blocos visíveis: rolar o editor (`editor.scrollIntoView`) antes de procurar um bloco mais abaixo.
 - Comandos `editorCallback` não agem com a nota em modo leitura.
+- Arrastar no Gantt precisa de mouse real: `dev:cdp method=Input.dispatchMouseEvent` (eventos sintéticos não aceitam `setPointerCapture`). O ponto precisa estar na área visível do `.wi-gantt` (rolar antes).
 - Fechar modal: `.modal .modal-header-button` (não existe `.modal-close-button` no 1.16).
 - Renomear pasta dispara `vault.on('rename')` para cada arquivo dentro dela.
 

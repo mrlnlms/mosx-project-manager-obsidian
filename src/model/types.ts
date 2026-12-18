@@ -21,6 +21,7 @@ export const KNOWN_KEYS = [
   "created",
   "updated",
   "deleted",
+  "depends_on",
 ] as const;
 
 export interface Item {
@@ -37,6 +38,11 @@ export interface Item {
   created: string;
   updated: string;
   deleted: boolean;
+  /**
+   * Ids dos itens que precisam terminar antes deste começar (fim → início).
+   * Campo acrescentado depois da spec: só é gravado quando não está vazio.
+   */
+  depends_on: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */
   extra?: Record<string, unknown>;
 }

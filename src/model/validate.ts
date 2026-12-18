@@ -37,6 +37,7 @@ export function parseItem(raw: unknown): Item | string {
     created: isStr(o.created) ? o.created : "",
     updated: isStr(o.updated) ? o.updated : "",
     deleted: o.deleted === true,
+    depends_on: Array.isArray(o.depends_on) ? o.depends_on.filter(isStr) : [],
   };
   if (Object.keys(extra).length) item.extra = extra;
   return item;
@@ -45,7 +46,10 @@ export function parseItem(raw: unknown): Item | string {
 /** Chaves conhecidas na ordem da tabela, desconhecidas depois, na ordem original. */
 export function serializeItem(item: Item): string {
   const out: Record<string, unknown> = {};
-  for (const k of KNOWN_KEYS) out[k] = item[k];
+  for (const k of KNOWN_KEYS) {
+    if (k === "depends_on" && !item.depends_on.length) continue;
+    out[k] = item[k];
+  }
   if (item.extra) for (const [k, v] of Object.entries(item.extra)) if (!known.has(k)) out[k] = v;
   return JSON.stringify(out);
 }
@@ -63,5 +67,6 @@ export function fieldErrors(item: Item): string[] {
   if (item.type === "meeting" && (!item.start || !item.end)) errs.push("Reunião precisa de início e fim com hora.");
   if (item.start && item.end && item.start > item.end) errs.push("O início não pode ser depois do fim.");
   if (item.type === "project" && item.parent_id !== null) errs.push("Projeto não tem pai.");
+  if (item.depends_on.includes(item.id)) errs.push("Um item não pode depender de si mesmo.");
   return errs;
 }

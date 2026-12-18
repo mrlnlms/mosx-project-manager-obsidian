@@ -22,7 +22,7 @@ export class QuickEditModal extends Modal {
     this.modalEl.addClass("wi-quick-edit");
     const path = store.index.pathOf(item.id).ancestors.map((a) => a.title).join(" / ");
     if (path) this.contentEl.createDiv({ cls: "wi-suggest-path", text: path });
-    renderItemFields(this.contentEl, item, store);
+    renderItemFields(this.contentEl, item, this.plugin);
 
     const actions = this.contentEl.createDiv({ cls: "wi-item-actions" });
     const has = !!item.note && !!noteFile(this.plugin, item);

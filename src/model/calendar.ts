@@ -82,3 +82,33 @@ export function ganttSpan(item: Item): { shape: GanttShape; from: string | null;
   if (start) return { shape: "point", from: dayOf(start), to: dayOf(start) };
   return { shape: "none", from: null, to: null };
 }
+
+export type DragMode = "move" | "start" | "end";
+
+function shift(s: string, days: number): string {
+  return addDays(dayOf(s), days) + s.slice(10);
+}
+
+/**
+ * Novas datas ao arrastar no Gantt `days` dias. `move` desloca as duas datas;
+ * `start`/`end` mudam só uma, sem passar da outra. Reunião sempre se move inteira
+ * (mantém os horários). Item só com end/start move a data que tem.
+ */
+export function dragDates(item: Item, mode: DragMode, days: number): { start: string | null; end: string | null } {
+  const { start, end } = item;
+  if (mode === "move" || item.type === "meeting" || !start || !end)
+    return { start: start && shift(start, days), end: end && shift(end, days) };
+  if (mode === "start") {
+    const s = shift(start, days);
+    return { start: s > end ? end : s, end };
+  }
+  const e = shift(end, days);
+  return { start, end: e < start ? start : e };
+}
+
+/** Seta de dependência em conflito: o dependente começa antes de o pré-requisito terminar. */
+export function dependencyConflict(pre: Item, dep: Item): boolean {
+  const preEnd = pre.end ?? pre.start;
+  const depStart = dep.start ?? dep.end;
+  return !!preEnd && !!depStart && dayOf(depStart) < dayOf(preEnd);
+}

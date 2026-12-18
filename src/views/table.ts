@@ -3,6 +3,7 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { STATUSES, type Item } from "../model/types";
 import { openNote } from "../ui/actions";
+import { renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
   TYPE_LABEL,
@@ -27,6 +28,7 @@ const HEADER: Record<Column, string> = {
   path: "Caminho",
   note: "Nota",
   parent: "Pai",
+  depends: "Depende de",
 };
 
 export function renderTable(el: HTMLElement, ctx: ViewContext): void {
@@ -135,6 +137,9 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext, 
           void openNote(ctx.plugin, item);
         });
       }
+      return;
+    case "depends":
+      renderDepends(td, item, ctx.plugin);
       return;
     case "parent": {
       const p = item.parent_id ? store.get(item.parent_id) : undefined;

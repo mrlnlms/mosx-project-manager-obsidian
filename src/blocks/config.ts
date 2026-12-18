@@ -4,7 +4,7 @@ import { ITEM_TYPES, STATUSES, type ItemType, type Status } from "../model/types
 
 export const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"] as const;
 export type ViewKind = (typeof VIEWS)[number];
-export const COLUMNS = ["title", "type", "status", "start", "end", "tags", "path", "note", "parent"] as const;
+export const COLUMNS = ["title", "type", "status", "start", "end", "tags", "path", "note", "parent", "depends"] as const;
 export type Column = (typeof COLUMNS)[number];
 export const ZOOMS = ["day", "week", "month"] as const;
 export type Zoom = (typeof ZOOMS)[number];

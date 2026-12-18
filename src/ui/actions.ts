@@ -67,3 +67,26 @@ export function confirmDelete(plugin: WorkItemsPlugin, item: Item): void {
     }
   }).open();
 }
+
+/** Escolhe um pré-requisito para `item` (só os permitidos por canDepend). */
+export function pickDependency(plugin: WorkItemsPlugin, item: Item, onDone?: () => void): void {
+  const index = plugin.store.index;
+  new ItemSuggestModal(
+    plugin.app,
+    () =>
+      index
+        .all()
+        .filter((c) => index.canDepend(item.id, c.id).ok)
+        .map((c) => ({ item: c, label: index.pathOf(c.id).text })),
+    `"${item.title}" depende de…`,
+    (choice) => {
+      if (!choice.item) return;
+      try {
+        plugin.store.addDependency(item.id, choice.item.id);
+        onDone?.();
+      } catch (e) {
+        new Notice(e instanceof Error ? e.message : String(e));
+      }
+    },
+  ).open();
+}

@@ -6,7 +6,7 @@ import type { ItemIndex } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { createNote, noteFile } from "../notes/promote";
-import { addChild, confirmDelete, moveItem, openNote } from "../ui/actions";
+import { addChild, confirmDelete, moveItem, openNote, pickDependency } from "../ui/actions";
 
 export interface ViewContext {
   plugin: WorkItemsPlugin;
@@ -127,6 +127,7 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
       .onClick(() => addChild(plugin, item, childType(plugin.store.index, item.id, ctx.config.new_type))),
   );
   menu.addItem((m) => m.setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, item)));
+  menu.addItem((m) => m.setTitle("Adicionar dependência…").setIcon("git-merge").onClick(() => pickDependency(plugin, item)));
   menu.addSeparator();
   menu.addItem((m) => m.setTitle("Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
 }

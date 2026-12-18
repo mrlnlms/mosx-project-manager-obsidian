@@ -64,6 +64,11 @@ export abstract class LiveBlock extends MarkdownRenderChild {
         if (file.path === this.sourcePath) this.schedule();
       }),
     );
+    this.registerDomEvent(this.containerEl, "pointerup", () => {
+      window.setTimeout(() => {
+        if (this.pending && !this.isEditing()) this.render();
+      }, 0);
+    });
     this.registerDomEvent(this.containerEl, "focusout", () => {
       window.setTimeout(() => {
         if (this.pending && !this.isEditing()) this.render();
@@ -89,6 +94,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
 
   /** Campo com foco dentro do bloco (exceto o "+ Novo item" vazio, que aceita re-render). */
   private isEditing(): boolean {
+    if (this.containerEl.querySelector(".wi-drag-active") || this.containerEl.matches(".wi-drag-active")) return true;
     const a = this.containerEl.ownerDocument.activeElement;
     if (!(a instanceof HTMLElement) || !this.containerEl.contains(a)) return false;
     if (!a.matches("input, select, textarea")) return false;

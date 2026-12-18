@@ -31,7 +31,7 @@ export class ItemBlock extends LiveBlock {
     crumbs.createSpan({ cls: "wi-crumb wi-crumb-self", text: item.title });
     if (path.orphan) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ pai ausente" });
 
-    renderItemFields(el, item, store);
+    renderItemFields(el, item, this.plugin);
 
     const parent = item.parent_id ? store.get(item.parent_id) : undefined;
     if (parent) {
