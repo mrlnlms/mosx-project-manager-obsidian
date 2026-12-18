@@ -1,31 +1,33 @@
-// Calendário mensal (SPEC §6.2).
+// Calendário mensal (SPEC §6.2), com barras de vários dias e arrastar como nos apps de calendário
+// (desvio: ver CLAUDE.md).
 import { setIcon } from "obsidian";
-import { monthGrid, placeOnCalendar } from "../model/calendar";
-import { timeOf } from "../model/dates";
+import { calendarDays, calendarDrag, monthGrid, placeOnCalendar, weekSegments, type DragMode } from "../model/calendar";
+import { diffDays, timeOf } from "../model/dates";
 import type { Item } from "../model/types";
 import { DayListModal, QuickEditModal } from "../ui/quick-edit";
-import { type ViewContext } from "./shared";
+import { fmtRange, guard, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const MAX_CHIPS = 3;
+/** Faixas de barras visíveis por semana; o resto vai para "+N". */
+const MAX_LANES = 3;
+const DRAG_THRESHOLD = 3;
 
 export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   const { plugin, state } = ctx;
+  const field = ctx.config.date_field;
   const weekStart = plugin.settings.weekStart;
   const month = state.month ?? ctx.today.slice(0, 7);
   const [y, m] = month.split("-").map(Number);
-  const { byDay, undated } = placeOnCalendar(
-    ctx.rows.map((r) => r.item),
-    ctx.config.date_field,
-  );
+  const items = ctx.rows.map((r) => r.item);
+  const { byDay, undated } = placeOnCalendar(items, field);
 
   const redraw = (next: string | null) => {
     state.month = next;
     el.empty();
     renderCalendar(el, ctx);
   };
-  const shift = (delta: number) => {
+  const shiftMonth = (delta: number) => {
     const d = new Date(y, m - 1 + delta, 1);
     redraw(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   };
@@ -36,40 +38,149 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
     setIcon(b, icon);
     b.addEventListener("click", fn);
   };
-  nav("chevron-left", "Mês anterior", () => shift(-1));
+  nav("chevron-left", "Mês anterior", () => shiftMonth(-1));
   head.createSpan({ cls: "wi-cal-title", text: `${MONTHS[m - 1]} de ${y}` });
-  nav("chevron-right", "Próximo mês", () => shift(1));
+  nav("chevron-right", "Próximo mês", () => shiftMonth(1));
   const todayBtn = head.createEl("button", { cls: "wi-cal-today", text: "Hoje" });
   todayBtn.addEventListener("click", () => redraw(null));
   if (undated) head.createSpan({ cls: "wi-cal-undated wi-muted", text: `${undated} sem data (fora do calendário)` });
 
-  const grid = el.createDiv({ cls: "wi-cal-grid" });
-  for (let i = 0; i < 7; i++) grid.createDiv({ cls: "wi-cal-weekday", text: WEEKDAYS[(weekStart + i) % 7] });
+  const cal = el.createDiv({ cls: "wi-cal" });
+  const names = cal.createDiv({ cls: "wi-cal-weekdays" });
+  for (let i = 0; i < 7; i++) names.createDiv({ cls: "wi-cal-weekday", text: WEEKDAYS[(weekStart + i) % 7] });
 
-  for (const week of monthGrid(y, m, weekStart)) {
-    for (const day of week) {
-      const cell = grid.createDiv({ cls: "wi-cal-day", attr: { "data-day": day } });
+  const weeks: { el: HTMLElement; days: string[] }[] = [];
+  for (const days of monthGrid(y, m, weekStart)) {
+    const row = cal.createDiv({ cls: "wi-cal-week" });
+    weeks.push({ el: row, days });
+    days.forEach((day, i) => {
+      const cell = row.createDiv({ cls: "wi-cal-day", attr: { "data-day": day } });
+      cell.style.gridColumn = String(i + 1);
       if (day.slice(0, 7) !== month) cell.addClass("wi-cal-out");
       if (day === ctx.today) cell.addClass("wi-cal-is-today");
       cell.createDiv({ cls: "wi-cal-num", text: String(Number(day.slice(8))) });
-      const items = byDay.get(day) ?? [];
-      for (const it of items.slice(0, MAX_CHIPS)) chip(cell, it, ctx);
-      if (items.length > MAX_CHIPS) {
-        const more = cell.createEl("button", { cls: "wi-cal-more", text: `+${items.length - MAX_CHIPS}` });
-        more.addEventListener("click", () => {
-          const [yy, mm, dd] = day.split("-");
-          new DayListModal(plugin.app, plugin, `${dd}/${mm}/${yy}`, items).open();
-        });
+    });
+
+    const hidden = new Array<number>(7).fill(0);
+    for (const sg of weekSegments(days, items, field)) {
+      if (sg.lane >= MAX_LANES) {
+        for (let c = sg.from; c <= sg.to; c++) hidden[c]++;
+        continue;
       }
+      const bar = row.createDiv({
+        cls: `wi-cal-bar wi-status-${sg.item.status} wi-type-${sg.item.type}`,
+        attr: { "data-id": sg.item.id },
+      });
+      bar.style.gridColumn = `${sg.from + 1} / ${sg.to + 2}`;
+      bar.style.gridRow = String(sg.lane + 2);
+      if (sg.before) bar.addClass("wi-cont-before");
+      if (sg.after) bar.addClass("wi-cont-after");
+      const t = sg.item.type === "meeting" && sg.item.start && !sg.before ? timeOf(sg.item.start) : null;
+      if (t) bar.createSpan({ cls: "wi-chip-time", text: t });
+      bar.createSpan({ cls: "wi-chip-title", text: sg.item.title });
+      bar.title = `${ctx.plugin.store.index.pathOf(sg.item.id).text}\n${fmtRange(sg.item)}`;
+      // esticar pelas bordas só faz sentido quando o calendário mostra o intervalo inteiro
+      if (field === "span") {
+        if (!sg.before) bar.createDiv({ cls: "wi-cal-handle wi-handle-start", attr: { "data-mode": "start" } });
+        if (!sg.after) bar.createDiv({ cls: "wi-cal-handle wi-handle-end", attr: { "data-mode": "end" } });
+      }
+      bar.addEventListener("pointerdown", (e) => startDrag(e, bar, sg.item, cal, weeks, ctx));
     }
+    hidden.forEach((n, c) => {
+      if (!n) return;
+      const day = days[c];
+      const more = row.createEl("button", { cls: "wi-cal-more", text: `+${n}` });
+      more.style.gridColumn = String(c + 1);
+      more.style.gridRow = String(MAX_LANES + 2);
+      more.addEventListener("click", () => {
+        const [yy, mm, dd] = day.split("-");
+        new DayListModal(plugin.app, plugin, `${dd}/${mm}/${yy}`, byDay.get(day) ?? []).open();
+      });
+    });
   }
 }
 
-function chip(cell: HTMLElement, it: Item, ctx: ViewContext): void {
-  const c = cell.createDiv({ cls: `wi-chip wi-status-${it.status} wi-type-${it.type}`, attr: { "data-id": it.id } });
-  const t = it.type === "meeting" && it.start ? timeOf(it.start) : null;
-  if (t) c.createSpan({ cls: "wi-chip-time", text: t });
-  c.createSpan({ cls: "wi-chip-title", text: it.title });
-  c.title = ctx.plugin.store.index.pathOf(it.id).text;
-  c.addEventListener("click", () => new QuickEditModal(ctx.plugin, it).open());
+/** Arrastar a barra (move) ou uma borda (start/end). Clique sem arrastar abre a edição rápida. */
+function startDrag(
+  down: PointerEvent,
+  bar: HTMLElement,
+  item: Item,
+  cal: HTMLElement,
+  weeks: { el: HTMLElement; days: string[] }[],
+  ctx: ViewContext,
+): void {
+  if (down.button !== 0) return;
+  down.preventDefault();
+  down.stopPropagation();
+  const doc = bar.ownerDocument;
+  const block = bar.closest(".wi-block");
+  const handle = (down.target as HTMLElement).closest<HTMLElement>(".wi-cal-handle");
+  const mode: DragMode = handle ? (handle.dataset.mode as DragMode) : "move";
+  // trava o redesenho desde o clique e solta o campo focado (ver table.ts: startRowDrag)
+  block?.addClass("wi-drag-active");
+  const focused = doc.activeElement;
+  if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
+
+  const dayAt = (x: number, yy: number): string => {
+    let w = weeks[weeks.length - 1];
+    for (const wk of weeks) {
+      if (yy < wk.el.getBoundingClientRect().bottom) {
+        w = wk;
+        break;
+      }
+    }
+    const r = w.el.getBoundingClientRect();
+    const col = Math.max(0, Math.min(6, Math.floor(((x - r.left) / r.width) * 7)));
+    return w.days[col];
+  };
+  const from = dayAt(down.clientX, down.clientY);
+  let started = false;
+  let delta = 0;
+  let ghost: HTMLElement | null = null;
+  let lit: HTMLElement[] = [];
+
+  const light = (days: string[]) => {
+    for (const c of lit) c.removeClass("wi-cal-drop");
+    const set = new Set(days);
+    lit = [...cal.querySelectorAll<HTMLElement>(".wi-cal-day")].filter((c) => set.has(c.dataset.day as string));
+    for (const c of lit) c.addClass("wi-cal-drop");
+  };
+
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerId !== down.pointerId) return;
+    if (!started) {
+      if (Math.abs(e.clientX - down.clientX) < DRAG_THRESHOLD && Math.abs(e.clientY - down.clientY) < DRAG_THRESHOLD) return;
+      started = true;
+      bar.addClass("wi-dragging");
+      ghost = doc.body.createDiv({ cls: "wi-drag-ghost" });
+    }
+    delta = diffDays(from, dayAt(e.clientX, e.clientY));
+    const next = { ...item, ...calendarDrag(item, mode, delta) };
+    light(calendarDays(next, ctx.config.date_field));
+    if (ghost) {
+      ghost.setText(`${item.title} · ${fmtRange(next)}`);
+      ghost.style.left = `${e.clientX + 14}px`;
+      ghost.style.top = `${e.clientY + 10}px`;
+    }
+  };
+  const finish = (e: PointerEvent) => {
+    if (e.pointerId !== down.pointerId) return;
+    doc.removeEventListener("pointermove", onMove);
+    doc.removeEventListener("pointerup", finish);
+    doc.removeEventListener("pointercancel", finish);
+    ghost?.remove();
+    light([]);
+    bar.removeClass("wi-dragging");
+    block?.removeClass("wi-drag-active");
+    if (e.type !== "pointerup") return;
+    if (!started) {
+      new QuickEditModal(ctx.plugin, item).open();
+      return;
+    }
+    if (delta !== 0) guard(() => ctx.plugin.store.update(item.id, calendarDrag(item, mode, delta)));
+  };
+  // no documento: o soltar chega mesmo se o bloco for redesenhado no meio
+  doc.addEventListener("pointermove", onMove);
+  doc.addEventListener("pointerup", finish);
+  doc.addEventListener("pointercancel", finish);
 }

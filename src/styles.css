@@ -448,11 +448,15 @@
   font-size: var(--font-ui-smaller);
 }
 
-.wi-cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+.wi-cal {
   border-top: 1px solid var(--background-modifier-border);
   border-left: 1px solid var(--background-modifier-border);
+  user-select: none;
+}
+.wi-cal-weekdays,
+.wi-cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .wi-cal-weekday {
   color: var(--text-muted);
@@ -462,14 +466,17 @@
   border-right: 1px solid var(--background-modifier-border);
   border-bottom: 1px solid var(--background-modifier-border);
 }
+/* linha 1 = número do dia; 2..4 = faixas de barras; 5 = "+N" */
+.wi-cal-week {
+  grid-template-rows: 1.5em repeat(3, 1.5em) minmax(1.2em, auto);
+  row-gap: 2px;
+  min-height: 6.5em;
+}
 .wi-cal-day {
-  min-height: 5.5em;
-  padding: 2px;
+  grid-row: 1 / -1;
+  padding: 2px 4px;
   border-right: 1px solid var(--background-modifier-border);
   border-bottom: 1px solid var(--background-modifier-border);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 .wi-cal-day.wi-cal-out {
@@ -478,47 +485,89 @@
 .wi-cal-day.wi-cal-out .wi-cal-num {
   color: var(--text-faint);
 }
+.wi-cal-day.wi-cal-drop {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
 .wi-cal-num {
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
   text-align: end;
 }
 .wi-cal-is-today .wi-cal-num {
+  float: right;
   color: var(--text-on-accent);
   background: var(--interactive-accent);
   border-radius: var(--radius-s);
-  align-self: flex-end;
   padding: 0 4px;
 }
 
-.wi-chip {
+.wi-cal-bar {
+  position: relative;
+  z-index: 1;
+  margin: 0 3px;
+  align-self: center;
   font-size: var(--font-ui-smaller);
-  line-height: 1.4;
-  padding: 0 4px;
+  line-height: 1.45;
+  padding: 0 6px;
   border-radius: var(--radius-s);
   background: var(--background-modifier-hover);
   border-inline-start: 3px solid var(--text-faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: var(--cursor);
+  cursor: grab;
+  touch-action: none;
+  min-width: 0;
 }
-.wi-chip:hover {
+.wi-cal-bar:hover {
   background: var(--background-modifier-active-hover);
 }
-.wi-chip.wi-status-doing { border-inline-start-color: var(--color-blue); }
-.wi-chip.wi-status-blocked { border-inline-start-color: var(--color-red); }
-.wi-chip.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
-.wi-chip.wi-status-cancelled { text-decoration: line-through; color: var(--text-faint); }
+.wi-cal-bar.wi-cont-before {
+  margin-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start-width: 0;
+}
+.wi-cal-bar.wi-cont-after {
+  margin-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.wi-cal-bar.wi-status-doing { border-inline-start-color: var(--color-blue); }
+.wi-cal-bar.wi-status-blocked { border-inline-start-color: var(--color-red); }
+.wi-cal-bar.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
+.wi-cal-bar.wi-status-cancelled { text-decoration: line-through; color: var(--text-faint); }
+.wi-cal-bar.wi-type-meeting {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+.wi-cal-bar.wi-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+.wi-cal-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.wi-cal-handle.wi-handle-start { left: 0; }
+.wi-cal-handle.wi-handle-end { right: 0; }
+.wi-cal-bar:hover .wi-cal-handle {
+  background: color-mix(in srgb, var(--text-normal) 18%, transparent);
+}
 .wi-chip-time {
   color: var(--text-muted);
   margin-inline-end: 4px;
 }
 .wi-cal-more {
+  z-index: 1;
+  justify-self: start;
+  align-self: center;
+  margin: 0 3px;
   font-size: var(--font-ui-smaller);
   padding: 0 4px;
   height: auto;
-  align-self: flex-start;
 }
 
 .wi-day-list-row {

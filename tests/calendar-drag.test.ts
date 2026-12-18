@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { calendarDrag, weekSegments } from "../src/model/calendar";
+import { parseItem } from "../src/model/validate";
+import type { Item } from "../src/model/types";
+
+const mk = (id: string, type: string, start: string | null, end: string | null, title = id): Item =>
+  parseItem({ id, type, title, status: "todo", start, end, parent_id: null, tags: [] }) as Item;
+
+describe("arrastar no calendário", () => {
+  it("mover desloca as duas datas e mantém horário", () => {
+    expect(calendarDrag(mk("a", "task", "2026-12-01", "2026-12-03"), "move", 2)).toEqual({ start: "2026-12-03", end: "2026-12-05" });
+    expect(calendarDrag(mk("m", "meeting", "2026-12-01T09:00", "2026-12-01T10:00"), "move", -1)).toEqual({
+      start: "2026-11-30T09:00",
+      end: "2026-11-30T10:00",
+    });
+    expect(calendarDrag(mk("p", "task", null, "2026-12-10"), "move", 1)).toEqual({ start: null, end: "2026-12-11" });
+  });
+
+  it("esticar item de um dia cria intervalo", () => {
+    expect(calendarDrag(mk("p", "task", null, "2026-12-10"), "end", 2)).toEqual({ start: "2026-12-10", end: "2026-12-12" });
+    expect(calendarDrag(mk("p", "task", null, "2026-12-10"), "start", -3)).toEqual({ start: "2026-12-07", end: "2026-12-10" });
+    expect(calendarDrag(mk("m", "meeting", "2026-12-01T09:00", "2026-12-01T10:00"), "end", 2)).toEqual({
+      start: "2026-12-01T09:00",
+      end: "2026-12-03T10:00",
+    });
+  });
+
+  it("uma borda não cruza a outra", () => {
+    expect(calendarDrag(mk("a", "task", "2026-12-01", "2026-12-03"), "start", 5)).toEqual({ start: "2026-12-03", end: "2026-12-03" });
+    expect(calendarDrag(mk("a", "task", "2026-12-01", "2026-12-03"), "end", -9)).toEqual({ start: "2026-12-01", end: "2026-12-01" });
+    expect(calendarDrag(mk("m", "meeting", "2026-12-01T09:00", "2026-12-03T10:00"), "end", -2)).toEqual({
+      start: "2026-12-01T09:00",
+      end: "2026-12-01T10:00",
+    });
+  });
+});
+
+describe("barras da semana", () => {
+  const week = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+
+  it("intervalo vira um segmento; quem cruza a semana marca continuação", () => {
+    const segs = weekSegments(
+      week,
+      [mk("longo", "task", "2026-11-25", "2026-12-02"), mk("curto", "task", "2026-12-04", "2026-12-08"), mk("fora", "task", "2026-12-09", "2026-12-10")],
+      "span",
+    );
+    expect(segs.map((s) => [s.item.id, s.from, s.to, s.before, s.after])).toEqual([
+      ["longo", 0, 2, true, false],
+      ["curto", 4, 6, false, true],
+    ]);
+  });
+
+  it("sobrepostos vão para faixas diferentes; quem cabe reaproveita a faixa", () => {
+    const segs = weekSegments(
+      week,
+      [mk("a", "task", "2026-12-01", "2026-12-03"), mk("b", "task", "2026-12-02", "2026-12-02"), mk("c", "task", "2026-12-04", "2026-12-04")],
+      "span",
+    );
+    const lane = Object.fromEntries(segs.map((s) => [s.item.id, s.lane]));
+    expect(lane).toEqual({ a: 0, b: 1, c: 0 });
+  });
+
+  it("reuniões e tarefas ficam nas primeiras faixas; atividade longa vai para baixo", () => {
+    const segs = weekSegments(
+      week,
+      [mk("act", "activity", "2026-11-01", "2026-12-31"), mk("t", "task", "2026-12-02", "2026-12-02"), mk("m", "meeting", "2026-12-03T10:00", "2026-12-03T11:00")],
+      "span",
+    );
+    const lane = Object.fromEntries(segs.map((s) => [s.item.id, s.lane]));
+    expect(lane).toEqual({ m: 0, t: 0, act: 1 });
+  });
+
+  it("date_field end: tarefa só no prazo", () => {
+    const segs = weekSegments(week, [mk("a", "task", "2026-12-01", "2026-12-03")], "end");
+    expect(segs.map((s) => [s.from, s.to])).toEqual([[3, 3]]);
+  });
+});

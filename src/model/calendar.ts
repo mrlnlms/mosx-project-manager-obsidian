@@ -106,6 +106,95 @@ export function dragDates(item: Item, mode: DragMode, days: number): { start: st
   return { start, end: e < start ? start : e };
 }
 
+/**
+ * Datas ao arrastar no calendário, como nos apps de calendário: `move` desloca o item inteiro;
+ * `start`/`end` esticam ou encolhem pelas bordas. Item de um dia só (só início ou só fim)
+ * ganha as duas datas ao ser esticado. Horários são mantidos; uma borda não cruza a outra.
+ */
+export function calendarDrag(item: Item, mode: DragMode, days: number): { start: string | null; end: string | null } {
+  const { start, end } = item;
+  if (mode === "move") return { start: start && shift(start, days), end: end && shift(end, days) };
+  const s0 = (start ?? end) as string;
+  const e0 = (end ?? start) as string;
+  if (mode === "start") {
+    let s = shift(s0, days);
+    if (dayOf(s) > dayOf(e0)) s = dayOf(e0) + s0.slice(10);
+    if (s > e0) s = e0;
+    return { start: s, end: e0 };
+  }
+  let e = shift(e0, days);
+  if (dayOf(e) < dayOf(s0)) e = dayOf(s0) + e0.slice(10);
+  if (e < s0) e = s0;
+  return { start: s0, end: e };
+}
+
+export interface WeekSegment {
+  item: Item;
+  /** Colunas da semana (0–6), inclusive. */
+  from: number;
+  to: number;
+  lane: number;
+  /** O item continua antes/depois desta semana. */
+  before: boolean;
+  after: boolean;
+}
+
+/**
+ * Barras de uma semana do calendário: cada item vira um segmento contínuo entre o primeiro
+ * e o último dia em que aparece na semana, em faixas sem sobreposição. As primeiras faixas vão
+ * para o que é do dia a dia (reuniões, depois tarefas); atividades e projetos, que costumam
+ * cobrir semanas inteiras, ficam por último. Dentro do tipo: quem começa antes, mais longo,
+ * reunião por horário, título.
+ */
+export function weekSegments(week: string[], items: Item[], field: DateField): WeekSegment[] {
+  const first = week[0];
+  const last = week[week.length - 1];
+  const segs: Omit<WeekSegment, "lane">[] = [];
+  for (const item of items) {
+    const days = calendarDays(item, field);
+    if (!days.length) continue;
+    const a = days[0];
+    const z = days[days.length - 1];
+    if (z < first || a > last) continue;
+    segs.push({
+      item,
+      from: a < first ? 0 : diffDays(first, a),
+      to: z > last ? week.length - 1 : diffDays(first, z),
+      before: a < first,
+      after: z > last,
+    });
+  }
+  segs.sort((x, y) => {
+    const rx = TYPE_RANK[x.item.type];
+    const ry = TYPE_RANK[y.item.type];
+    if (rx !== ry) return rx - ry;
+    if (x.from !== y.from) return x.from - y.from;
+    const lx = x.to - x.from;
+    const ly = y.to - y.from;
+    if (lx !== ly) return ly - lx;
+    const tx = x.item.type === "meeting" ? (x.item.start ?? "") : "";
+    const ty = y.item.type === "meeting" ? (y.item.start ?? "") : "";
+    return tx !== ty ? (tx < ty ? -1 : 1) : x.item.title.localeCompare(y.item.title, "pt");
+  });
+  const used: boolean[][] = [];
+  return segs.map((sg) => {
+    let lane = 0;
+    for (; ; lane++) {
+      const row = (used[lane] ??= []);
+      let free = true;
+      for (let c = sg.from; c <= sg.to; c++) if (row[c]) free = false;
+      if (free) {
+        for (let c = sg.from; c <= sg.to; c++) row[c] = true;
+        break;
+      }
+    }
+    return { ...sg, lane };
+  });
+}
+
+/** Prioridade de faixa no calendário (menor = mais acima). */
+const TYPE_RANK: Record<Item["type"], number> = { meeting: 0, task: 1, activity: 2, project: 3 };
+
 /** Seta de dependência em conflito: o dependente começa antes de o pré-requisito terminar. */
 export function dependencyConflict(pre: Item, dep: Item): boolean {
   const preEnd = pre.end ?? pre.start;

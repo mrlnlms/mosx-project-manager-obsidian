@@ -91,9 +91,9 @@ Depois de reordenar manualmente, a ordem que vale é a sua, e não mais a data d
 Item sem data não aparece no Cronograma nem no Calendário. Comece pelas datas.
 
 - **Em aberto:** preencha início e fim nas colunas de data; status pelo seletor. Item "Feito" sai desta aba.
-- **Quadro:** arraste cartões entre colunas para mudar o status (só tarefas).
+- **Quadro:** arraste cartões entre colunas para mudar o status (tarefas e reuniões).
 - **Cronograma:** arraste o meio da barra para mover; as bordas mudam só início ou só fim; clique abre a edição rápida.
-- **Calendário:** cada item no seu dia; clique no dia lista tudo.
+- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique abre a edição rápida; "+N" lista o que não coube no dia.
 
 Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depende de `Assinar contrato`:
 
