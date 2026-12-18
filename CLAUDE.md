@@ -23,6 +23,8 @@ Project Manager/            raiz do repo
 
 - **Vault de dev é `Vault/`, não `dev-vault/`.** O vault já existe com plugins de dev instalados. Onde a spec diz `dev-vault/`, ler `Vault/`.
 - **O seed não apaga nada.** A spec pede seed idempotente que "reinicia o vault a partir das amostras". Aqui o seed **sobrescreve** os arquivos que gera (`_data/items.jsonl`, as 14 notas da amostra, `Hub.md`) e não remove arquivos extras (notas criadas durante testes ficam). A config do Obsidian e os plugins de dev (`hot-reload`, `obsidian42-brat`, `dataview`) são preservados. `community-plugins.json` é mesclado (acrescenta `work-items`, mantém o resto).
+- **`Storage` sem `rename`, com `mkdir`.** A escrita do JSONL é direta (SPEC §4 permite): a doc do `adapter.rename` não garante sobrescrever o destino em todas as plataformas. `mkdir` cobre "criar a pasta se preciso".
+- **Lacunas preenchidas:** reunião criada sem data recebe hoje 09:00–10:00 (a spec exige início e fim com hora, mas a linha "+ Novo item" não pede data). Linha inválida (JSON quebrado, sem id, tipo/status desconhecido, título vazio) é ignorada no índice mas **preservada** no arquivo ao reescrever. Regras de data/hierarquia só são checadas nas mutações, não no carregamento.
 - **Versionamento do vault:** versionar só o que for necessário para reproduzir (nada, a princípio — o seed gera tudo). `Vault/` inteiro no `.gitignore`, exceto se decidirmos o contrário.
 
 ---

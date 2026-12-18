@@ -1,0 +1,67 @@
+// Parse, serialização e validação de itens (SPEC §3). Puro.
+import { DATE_RE, DATETIME_RE } from "./dates";
+import { ITEM_TYPES, KNOWN_KEYS, STATUSES, type Item, type ItemType, type Status } from "./types";
+
+const known = new Set<string>(KNOWN_KEYS);
+
+const isStr = (v: unknown): v is string => typeof v === "string";
+const strOrNull = (v: unknown): string | null => (isStr(v) ? v : null);
+
+/**
+ * Converte um objeto lido do JSONL num Item. Devolve string com o motivo se a linha
+ * for inválida (sem id, tipo ou status desconhecido, título vazio). Regras de data e
+ * hierarquia não invalidam a linha no carregamento: são checadas nas mutações.
+ */
+export function parseItem(raw: unknown): Item | string {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "não é um objeto";
+  const o = raw as Record<string, unknown>;
+  if (!isStr(o.id) || !o.id) return "sem id";
+  if (!ITEM_TYPES.includes(o.type as ItemType)) return `tipo inválido: ${String(o.type)}`;
+  if (!STATUSES.includes(o.status as Status)) return `status inválido: ${String(o.status)}`;
+  if (!isStr(o.title) || !o.title.trim()) return "título vazio";
+
+  const extra: Record<string, unknown> = {};
+  for (const k of Object.keys(o)) if (!known.has(k)) extra[k] = o[k];
+
+  const item: Item = {
+    id: o.id,
+    type: o.type as ItemType,
+    parent_id: strOrNull(o.parent_id),
+    title: o.title,
+    status: o.status as Status,
+    start: strOrNull(o.start),
+    end: strOrNull(o.end),
+    tags: Array.isArray(o.tags) ? o.tags.filter(isStr) : [],
+    note: strOrNull(o.note),
+    event_id: strOrNull(o.event_id),
+    created: isStr(o.created) ? o.created : "",
+    updated: isStr(o.updated) ? o.updated : "",
+    deleted: o.deleted === true,
+  };
+  if (Object.keys(extra).length) item.extra = extra;
+  return item;
+}
+
+/** Chaves conhecidas na ordem da tabela, desconhecidas depois, na ordem original. */
+export function serializeItem(item: Item): string {
+  const out: Record<string, unknown> = {};
+  for (const k of KNOWN_KEYS) out[k] = item[k];
+  if (item.extra) for (const [k, v] of Object.entries(item.extra)) if (!known.has(k)) out[k] = v;
+  return JSON.stringify(out);
+}
+
+/** Regras de campo de um item isolado (datas, título). Devolve lista de erros. */
+export function fieldErrors(item: Item): string[] {
+  const errs: string[] = [];
+  if (!item.title.trim()) errs.push("O título não pode ficar vazio.");
+  const re = item.type === "meeting" ? DATETIME_RE : DATE_RE;
+  const fmt = item.type === "meeting" ? "AAAA-MM-DDTHH:mm" : "AAAA-MM-DD";
+  for (const f of ["start", "end"] as const) {
+    const v = item[f];
+    if (v !== null && !re.test(v)) errs.push(`Data inválida em ${f}: "${v}" (esperado ${fmt}).`);
+  }
+  if (item.type === "meeting" && (!item.start || !item.end)) errs.push("Reunião precisa de início e fim com hora.");
+  if (item.start && item.end && item.start > item.end) errs.push("O início não pode ser depois do fim.");
+  if (item.type === "project" && item.parent_id !== null) errs.push("Projeto não tem pai.");
+  return errs;
+}
