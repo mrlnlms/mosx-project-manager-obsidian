@@ -2,16 +2,24 @@
 import { Notice } from "obsidian";
 import type { Item, ItemType } from "../model/types";
 import type WorkItemsPlugin from "../main";
+import { createNote, resolveNote } from "../notes/promote";
 import { ConfirmModal, ItemSuggestModal, PromptModal, moveChoices } from "./modals";
 
+/** Abre a nota do item. Se o arquivo sumiu e não foi achado pelo item_id, oferece criar de novo. */
 export async function openNote(plugin: WorkItemsPlugin, item: Item): Promise<void> {
-  const file = item.note ? plugin.app.vault.getFileByPath(item.note) : null;
-  if (!file) {
-    new Notice(`Nota não encontrada: ${item.note ?? "(sem nota)"}`);
+  const file = resolveNote(plugin, item);
+  if (file) {
+    await plugin.app.workspace.getLeaf(false).openFile(file);
     return;
   }
-  const leaf = plugin.app.workspace.getLeaf(false);
-  await leaf.openFile(file);
+  offerCreateNote(plugin, item, item.note ? `A nota de "${item.title}" não foi encontrada.` : `"${item.title}" não tem nota.`);
+}
+
+export function offerCreateNote(plugin: WorkItemsPlugin, item: Item, message: string): void {
+  new ConfirmModal(plugin.app, "Criar nota", `${message}\nCriar uma nota para este item agora?`, "Criar nota", () => {
+    const cur = plugin.store.get(item.id);
+    if (cur) void createNote(plugin, cur);
+  }, false).open();
 }
 
 export function addChild(plugin: WorkItemsPlugin, parent: Item, type: ItemType): void {

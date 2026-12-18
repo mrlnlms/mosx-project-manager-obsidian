@@ -7,10 +7,12 @@
 
 .wi-error {
   color: var(--text-error);
-  background: var(--background-modifier-error);
-  border: 1px solid var(--text-error);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-inline-start: 3px solid var(--text-error);
   border-radius: var(--radius-s);
   padding: var(--size-4-2) var(--size-4-3);
+  white-space: pre-wrap;
 }
 
 .wi-empty,
@@ -349,4 +351,65 @@
 }
 @media (hover: none) {
   .wi-tree-actions { opacity: 1; }
+}
+
+/* ---------- bloco item ---------- */
+
+.wi-item-panel {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: var(--size-4-2) var(--size-4-3);
+  background: var(--background-secondary);
+}
+
+.wi-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--size-2-2);
+  color: var(--text-muted);
+  margin-bottom: var(--size-4-2);
+}
+.wi-crumb-sep {
+  color: var(--text-faint);
+}
+.wi-crumb-self {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.wi-props {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--size-4-3);
+  align-items: center;
+}
+.wi-prop-label {
+  color: var(--text-muted);
+}
+.wi-prop-value {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.wi-props select.wi-status-select,
+.wi-props input.wi-date-input {
+  width: auto;
+}
+
+.wi-item-actions {
+  margin-top: var(--size-4-2);
+}
+.wi-open-parent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+}
+.wi-btn-icon {
+  display: inline-flex;
+}
+.wi-btn-icon svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
 }

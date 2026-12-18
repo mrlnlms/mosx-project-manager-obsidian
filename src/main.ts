@@ -1,4 +1,10 @@
-import { Editor, Notice, Plugin, normalizePath } from "obsidian";
+import { Editor, Notice, Plugin, TFile, normalizePath } from "obsidian";
+import { ItemBlock } from "./blocks/item-block";
+import { formatDate } from "./model/dates";
+import { createNote, onNoteRenamed } from "./notes/promote";
+import { openNote } from "./ui/actions";
+import { ItemSuggestModal, PromptModal } from "./ui/modals";
+import { guard } from "./views/shared";
 import { ItemsBlock } from "./blocks/items-block";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
@@ -23,6 +29,47 @@ export default class WorkItemsPlugin extends Plugin {
 
     this.registerMarkdownCodeBlockProcessor("items", (source, el, ctx) => {
       ctx.addChild(new ItemsBlock(el, this, source, ctx.sourcePath, ctx.frontmatter));
+    });
+    this.registerMarkdownCodeBlockProcessor("item", (_source, el, ctx) => {
+      ctx.addChild(new ItemBlock(el, this, ctx.sourcePath, ctx.frontmatter));
+    });
+
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        if (file instanceof TFile) void this.ready.then(() => onNoteRenamed(this, file, oldPath));
+      }),
+    );
+
+    this.addCommand({
+      id: "new-project",
+      name: "Novo projeto",
+      callback: () =>
+        new PromptModal(this.app, "Novo projeto", "Título do projeto", (title) => {
+          const item = guard(() => this.store.create({ type: "project", title, start: formatDate(new Date()) }));
+          if (item) void createNote(this, item);
+        }).open(),
+    });
+    this.addCommand({
+      id: "create-note-for-item",
+      name: "Criar nota para o item…",
+      callback: () =>
+        new ItemSuggestModal(
+          this.app,
+          () => this.store.index.all().filter((i) => !i.note).map((i) => ({ item: i, label: this.store.index.pathOf(i.id).text })),
+          "Item sem nota…",
+          (c) => c.item && void createNote(this, c.item),
+        ).open(),
+    });
+    this.addCommand({
+      id: "go-to-item",
+      name: "Ir para item…",
+      callback: () =>
+        new ItemSuggestModal(
+          this.app,
+          () => this.store.index.all().map((i) => ({ item: i, label: this.store.index.pathOf(i.id).text })),
+          "Buscar item por caminho ou título…",
+          (c) => c.item && void openNote(this, c.item),
+        ).open(),
     });
 
     this.addCommand({

@@ -10,6 +10,7 @@ import {
   guard,
   menuButton,
   newItemInput,
+  noteButton,
   orphanMark,
   statusBadge,
   titleText,
@@ -66,6 +67,7 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
     const add = actions.createEl("button", { cls: "wi-icon-btn clickable-icon wi-add-child", attr: { "aria-label": "+ filho" } });
     setIcon(add, "plus");
     add.addEventListener("click", () => addChild(plugin, item, childType(store.index, item.id, ctx.config.new_type)));
+    if (!item.note) noteButton(actions, item, ctx);
     menuButton(actions, item, ctx);
     attachContextMenu(row, item, ctx);
   });

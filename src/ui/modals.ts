@@ -53,6 +53,7 @@ export class ConfirmModal extends Modal {
     private readonly message: string,
     private readonly confirmText: string,
     private readonly onConfirm: () => void,
+    private readonly destructive = true,
   ) {
     super(app);
   }
@@ -63,13 +64,10 @@ export class ConfirmModal extends Modal {
     new Setting(this.contentEl)
       .addButton((b) => b.setButtonText("Cancelar").onClick(() => this.close()))
       .addButton((b) =>
-        b
-          .setButtonText(this.confirmText)
-          .setWarning()
-          .onClick(() => {
-            this.close();
-            this.onConfirm();
-          }),
+        (this.destructive ? b.setWarning() : b.setCta()).setButtonText(this.confirmText).onClick(() => {
+          this.close();
+          this.onConfirm();
+        }),
       );
   }
 

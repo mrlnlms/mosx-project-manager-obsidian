@@ -5,6 +5,7 @@ import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
+import { createNote, noteFile } from "../notes/promote";
 import { addChild, confirmDelete, moveItem, openNote } from "../ui/actions";
 
 export interface ViewContext {
@@ -78,14 +79,21 @@ export function orphanMark(parent: HTMLElement, index: ItemIndex, item: Item): v
   w.title = "Pai ausente: mostrado como raiz";
 }
 
-/** Ícone de nota: abre a nota se houver. */
+/** Ícone de nota: abre a nota se houver; senão, "criar nota". */
 export function noteButton(parent: HTMLElement, item: Item, ctx: ViewContext): void {
-  if (!item.note) return;
-  const b = parent.createEl("button", { cls: "wi-icon-btn wi-note-btn clickable-icon", attr: { "aria-label": "Abrir nota" } });
-  setIcon(b, "file-text");
+  const has = !!item.note && !!noteFile(ctx.plugin, item);
+  const missing = !!item.note && !has;
+  const label = has ? "Abrir nota" : missing ? "Nota não encontrada" : "Criar nota";
+  const b = parent.createEl("button", {
+    cls: `wi-icon-btn wi-note-btn clickable-icon ${has ? "wi-note-open" : "wi-note-create"}`,
+    attr: { "aria-label": label },
+  });
+  setIcon(b, has ? "file-text" : missing ? "file-x" : "file-plus");
   b.addEventListener("click", (e) => {
     e.preventDefault();
-    void openNote(ctx.plugin, item);
+    e.stopPropagation();
+    if (item.note) void openNote(ctx.plugin, item);
+    else void createNote(ctx.plugin, item);
   });
 }
 
@@ -111,6 +119,7 @@ export function childType(index: ItemIndex, parentId: string | null, preferred: 
 export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
   const { plugin } = ctx;
   if (item.note) menu.addItem((m) => m.setTitle("Abrir nota").setIcon("file-text").onClick(() => void openNote(plugin, item)));
+  else menu.addItem((m) => m.setTitle("Criar nota").setIcon("file-plus").onClick(() => void createNote(plugin, item)));
   menu.addItem((m) =>
     m
       .setTitle("Adicionar filho")

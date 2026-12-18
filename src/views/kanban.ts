@@ -10,6 +10,7 @@ import {
   guard,
   menuButton,
   newItemInput,
+  noteButton,
   shortPath,
   titleText,
   typeIcon,
@@ -61,6 +62,7 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
       const top = card.createDiv({ cls: "wi-card-top" });
       typeIcon(top, item.type);
       titleText(top, item, ctx, "wi-card-title");
+      if (!item.note) noteButton(top, item, ctx);
       menuButton(top, item, ctx, columnMenu(item));
       const path = shortPath(store.index, item);
       if (path) card.createDiv({ cls: "wi-card-path", text: path });
