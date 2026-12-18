@@ -190,11 +190,17 @@ export class Store {
   /**
    * Coloca `id` como filho de `parentId` na posição `index` (entre os irmãos, sem contar ele mesmo).
    * Renumera `order` dos irmãos (1, 2, 3…); só as linhas cuja posição muda são reescritas.
+   * Atividade levada para fora de um projeto vira tarefa (arrastar não deve esbarrar na regra de tipo).
    */
-  reorder(id: string, parentId: string | null, index: number): Item {
+  reorder(id: string, parentId: string | null, index: number): { item: Item; converted: boolean } {
     const cur = this.requireItem(id);
+    let type = cur.type;
     if (parentId !== cur.parent_id) {
-      const check = this.index.canMove(id, parentId);
+      let check = this.index.canMove(id, parentId);
+      if (!check.ok && cur.type === "activity" && this.index.canMove(id, parentId, "task").ok) {
+        type = "task";
+        check = { ok: true };
+      }
       if (!check.ok) throw new Error(check.reason);
     }
     const siblings = this.index.children(parentId).filter((s) => s.id !== id);
@@ -203,11 +209,11 @@ export class Store {
     const stamp = formatStamp(this.now());
     siblings.forEach((s, i) => {
       const order = i + 1;
-      if (s.id === id) this.replace({ ...s, parent_id: parentId, order, updated: stamp });
+      if (s.id === id) this.replace({ ...s, type, parent_id: parentId, order, updated: stamp });
       else if (s.order !== order) this.replace({ ...s, order, updated: stamp });
     });
     this.commit();
-    return this.requireItem(id);
+    return { item: this.requireItem(id), converted: type !== cur.type };
   }
 
   /** `id` passa a depender de `onId` (onId termina antes de id começar). */

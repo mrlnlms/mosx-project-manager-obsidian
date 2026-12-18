@@ -48,8 +48,16 @@ describe("ordem manual", () => {
     store.reorder("tsk-escrever-plano-de-pesquisa", "act-recrutamento", 0);
     expect(store.get("tsk-escrever-plano-de-pesquisa")?.parent_id).toBe("act-recrutamento");
     expect(ids(store.children("act-recrutamento"))[0]).toBe("tsk-escrever-plano-de-pesquisa");
-    expect(() => store.reorder("act-planejamento", "act-recrutamento", 0)).toThrow(/projeto/);
     expect(() => store.reorder("act-planejamento", "tsk-construir-roteiro-de-sessao", 0)).toThrow();
+  });
+
+  it("atividade arrastada para dentro de outra atividade vira tarefa", async () => {
+    const { store } = await makeStore();
+    const r = store.reorder("act-planejamento", "act-recrutamento", 0);
+    expect(r.converted).toBe(true);
+    expect(store.get("act-planejamento")?.type).toBe("task");
+    expect(store.get("act-planejamento")?.parent_id).toBe("act-recrutamento");
+    expect(store.reorder("act-recrutamento", "prj-pesquisa-de-usabilidade-app", 0).converted).toBe(false);
   });
 });
 

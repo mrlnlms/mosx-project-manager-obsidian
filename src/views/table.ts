@@ -144,6 +144,11 @@ function renderTitle(
   noteButton(box, item, ctx);
 }
 
+/** Aviso quando a regra de tipo converteu o item ao mover. */
+function moved(r: { item: Item; converted: boolean } | undefined): void {
+  if (r?.converted) new Notice(`"${r.item.title}" virou tarefa: atividade só fica direto dentro de projeto.`);
+}
+
 /** Tab: vira o último filho do irmão de cima. */
 function indent1(item: Item, ctx: ViewContext): void {
   const store = ctx.plugin.store;
@@ -151,7 +156,7 @@ function indent1(item: Item, ctx: ViewContext): void {
   const i = sibs.findIndex((s) => s.id === item.id);
   if (i <= 0) return;
   const parent = sibs[i - 1];
-  guard(() => store.reorder(item.id, parent.id, store.children(parent.id).length));
+  moved(guard(() => store.reorder(item.id, parent.id, store.children(parent.id).length)));
 }
 
 /** Shift+Tab: sobe um nível, logo abaixo do antigo pai. Não sai do escopo do bloco. */
@@ -160,12 +165,33 @@ function outdent(item: Item, ctx: ViewContext): void {
   const parent = item.parent_id ? store.get(item.parent_id) : undefined;
   if (!parent || parent.id === ctx.rootId) return;
   const at = store.children(parent.parent_id).findIndex((s) => s.id === parent.id) + 1;
-  guard(() => store.reorder(item.id, parent.parent_id, at));
+  moved(guard(() => store.reorder(item.id, parent.parent_id, at)));
+}
+
+/** Faixa do meio da linha (fração da altura) que significa "soltar dentro". */
+const INTO_BAND = 0.4;
+/** Distância da borda do painel que dispara a rolagem automática. */
+const SCROLL_EDGE = 48;
+const SCROLL_STEP = 14;
+
+interface DropTarget {
+  parent: string | null;
+  index: number;
+  ok: boolean;
+}
+
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
 }
 
 /**
- * Arrastar pela alça: a altura escolhe entre quais linhas cai; o deslocamento horizontal
- * escolhe o recuo (dentro de qual item fica), limitado pelas linhas vizinhas.
+ * Arrastar pela alça. Sobre o meio de uma linha: entra nela (vira o último filho).
+ * Entre linhas: a altura escolhe a posição e o deslocamento horizontal escolhe o recuo,
+ * limitado pelas linhas vizinhas.
  */
 function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLElement, ctx: ViewContext, baseDepth: number): void {
   if (down.button !== 0) return;
@@ -173,6 +199,7 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   const store = ctx.plugin.store;
   const index = store.index;
   const handle = down.currentTarget as HTMLElement;
+  const doc = handle.ownerDocument;
   const block = wrap.closest(".wi-block");
   const from = shown.findIndex((r) => r.item.id === item.id);
   if (from < 0) return;
@@ -183,23 +210,53 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   const others = [...shown.slice(0, from), ...shown.slice(to)];
   const indentPx = parseFloat(getComputedStyle(self.tr).fontSize) * INDENT_EM;
   const titleCell = self.tr.querySelector<HTMLElement>(".wi-col-title") ?? self.tr;
+  const scroller = scrollParent(wrap);
+  const canGo = (parent: string | null) =>
+    parent === item.parent_id || index.canMove(item.id, parent).ok || (item.type === "activity" && index.canMove(item.id, parent, "task").ok);
+
   const line = wrap.createDiv({ cls: "wi-drop-line" });
   line.hide();
-  let target: { parent: string | null; index: number; ok: boolean } | null = null;
+  let ghost: HTMLElement | null = null;
+  let into: HTMLElement | null = null;
+  let target: DropTarget | null = null;
   let started = false;
+  let last = down;
+  let raf = 0;
   handle.setPointerCapture(down.pointerId);
 
-  const onMove = (e: PointerEvent) => {
-    if (!started) {
-      if (Math.abs(e.clientY - down.clientY) < 3 && Math.abs(e.clientX - down.clientX) < 3) return;
-      started = true;
-      block?.addClass("wi-drag-active");
-      for (const r of moving) r.tr.addClass("wi-row-dragging");
+  const setInto = (tr: HTMLElement | null, ok = true) => {
+    if (into !== tr) into?.removeClass("wi-drop-into", "wi-drop-invalid");
+    into = tr;
+    if (tr) {
+      tr.addClass("wi-drop-into");
+      tr.toggleClass("wi-drop-invalid", !ok);
     }
+  };
+
+  const locate = (e: PointerEvent) => {
+    const y = e.clientY;
+    const over = others.find((r) => {
+      const b = r.tr.getBoundingClientRect();
+      return y >= b.top && y < b.bottom;
+    });
+    if (over) {
+      const b = over.tr.getBoundingClientRect();
+      const f = (y - b.top) / b.height;
+      if (f > (1 - INTO_BAND) / 2 && f < (1 + INTO_BAND) / 2) {
+        const parent = over.item.id;
+        const ok = canGo(parent);
+        target = { parent, index: index.children(parent).filter((s) => s.id !== item.id).length, ok };
+        line.hide();
+        setInto(over.tr, ok);
+        return;
+      }
+    }
+    setInto(null);
+
     let g = 0;
     while (g < others.length) {
       const b = others[g].tr.getBoundingClientRect();
-      if (e.clientY < b.top + b.height / 2) break;
+      if (y < b.top + b.height / 2) break;
       g++;
     }
     const prev = others[g - 1];
@@ -220,37 +277,77 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
       at = index.children(parent).filter((s) => s.id !== item.id).findIndex((s) => s.id === anchor.id) + 1;
     } else {
       parent = next ? next.item.parent_id : item.parent_id;
-      at = 0;
+      at = next ? index.children(parent).filter((s) => s.id !== item.id).findIndex((s) => s.id === next.item.id) : 0;
     }
-    const ok = parent === item.parent_id || index.canMove(item.id, parent).ok;
-    target = { parent, index: at, ok };
+    const ok = canGo(parent);
+    target = { parent, index: Math.max(0, at), ok };
 
     const w = wrap.getBoundingClientRect();
-    const y = prev ? prev.tr.getBoundingClientRect().bottom : (next?.tr.getBoundingClientRect().top ?? w.top);
+    const top = prev ? prev.tr.getBoundingClientRect().bottom : (next?.tr.getBoundingClientRect().top ?? w.top);
     const left = titleCell.getBoundingClientRect().left - w.left + (d - baseDepth) * indentPx + 4;
     line.show();
     line.toggleClass("wi-drop-invalid", !ok);
-    line.style.top = `${y - w.top + wrap.scrollTop - 1}px`;
-    line.style.left = `${left + wrap.scrollLeft}px`;
+    line.style.top = `${top - w.top - 1}px`;
+    line.style.left = `${left}px`;
     line.style.width = `${Math.max(40, w.width - left - 8)}px`;
   };
+
+  const tick = () => {
+    raf = 0;
+    if (!scroller) return;
+    const b = scroller.getBoundingClientRect();
+    let dy = 0;
+    if (last.clientY < b.top + SCROLL_EDGE) dy = -SCROLL_STEP;
+    else if (last.clientY > b.bottom - SCROLL_EDGE) dy = SCROLL_STEP;
+    if (!dy) return;
+    const before = scroller.scrollTop;
+    scroller.scrollTop += dy;
+    if (scroller.scrollTop !== before) {
+      locate(last);
+      raf = requestAnimationFrame(tick);
+    }
+  };
+
+  const onMove = (e: PointerEvent) => {
+    last = e;
+    if (!started) {
+      if (Math.abs(e.clientY - down.clientY) < 3 && Math.abs(e.clientX - down.clientX) < 3) return;
+      started = true;
+      block?.addClass("wi-drag-active");
+      for (const r of moving) r.tr.addClass("wi-row-dragging");
+      ghost = doc.body.createDiv({ cls: "wi-drag-ghost" });
+      typeIcon(ghost, item.type);
+      ghost.createSpan({ text: item.title });
+      if (moving.length > 1) ghost.createSpan({ cls: "wi-drag-ghost-count", text: `+${moving.length - 1}` });
+    }
+    if (ghost) {
+      ghost.style.left = `${e.clientX + 14}px`;
+      ghost.style.top = `${e.clientY + 10}px`;
+    }
+    locate(e);
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+
   const finish = (e: PointerEvent) => {
     handle.removeEventListener("pointermove", onMove);
     handle.removeEventListener("pointerup", finish);
     handle.removeEventListener("pointercancel", finish);
+    if (raf) cancelAnimationFrame(raf);
     line.remove();
+    ghost?.remove();
+    setInto(null);
     for (const r of moving) r.tr.removeClass("wi-row-dragging");
     block?.removeClass("wi-drag-active");
-    if (!started || e.type !== "pointerup" || !target) return;
-    if (!target.ok) {
-      const why = index.canMove(item.id, target.parent);
+    const t = target;
+    if (!started || e.type !== "pointerup" || !t) return;
+    if (!t.ok) {
+      const why = index.canMove(item.id, t.parent);
       new Notice(why.ok ? "Não dá para mover aqui." : why.reason);
       return;
     }
-    const sameSpot = target.parent === item.parent_id && index.children(item.parent_id).findIndex((s) => s.id === item.id) === target.index;
+    const sameSpot = t.parent === item.parent_id && index.children(item.parent_id).findIndex((s) => s.id === item.id) === t.index;
     if (sameSpot) return;
-    const { parent, index: at } = target;
-    guard(() => store.reorder(item.id, parent, at));
+    moved(guard(() => store.reorder(item.id, t.parent, t.index)));
   };
   handle.addEventListener("pointermove", onMove);
   handle.addEventListener("pointerup", finish);

@@ -951,3 +951,37 @@
 .wi-block select.wi-type-select {
   min-width: 7em;
 }
+
+.wi-row.wi-drop-into td {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.wi-row.wi-drop-into td:first-child {
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+.wi-row.wi-drop-into.wi-drop-invalid td {
+  background: color-mix(in srgb, var(--text-error) 12%, transparent);
+}
+.wi-drag-ghost {
+  position: fixed;
+  z-index: var(--layer-tooltip);
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  max-width: 22em;
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--interactive-accent);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wi-drag-ghost-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-row.wi-drop-into .wi-cell-input {
+  background: transparent;
+}

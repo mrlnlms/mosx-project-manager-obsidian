@@ -163,12 +163,12 @@ export class ItemIndex {
     return { ok: true };
   }
 
-  /** canAttach + proibição de ciclos. */
-  canMove(id: string, newParentId: string | null): MoveCheck {
+  /** canAttach + proibição de ciclos. `as` testa o movimento como se o item fosse de outro tipo. */
+  canMove(id: string, newParentId: string | null, as?: ItemType): MoveCheck {
     const it = this.byId.get(id);
     if (!it) return { ok: false, reason: "Item não encontrado." };
     if (newParentId === id) return { ok: false, reason: "Um item não pode ser pai de si mesmo." };
-    const r = this.canAttach(it.type, newParentId);
+    const r = this.canAttach(as ?? it.type, newParentId);
     if (!r.ok) return r;
     if (newParentId !== null && this.isDescendant(newParentId, id))
       return { ok: false, reason: "Não é possível mover um item para dentro de um descendente." };

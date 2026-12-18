@@ -77,7 +77,10 @@ Errou o pai? menu ⋯ → **Mover para…**.
 ### Reorganizar na tabela (aba Em aberto)
 
 - **Mudar o tipo:** a coluna Tipo é um seletor com só o que vale naquele lugar. Atividade só aparece se o pai for projeto.
-- **Arrastar:** passe o mouse na linha e pegue a alça ⋮⋮ à esquerda. Para cima e para baixo muda a posição. Para a direita põe a linha dentro da de cima; para a esquerda tira. Linha vermelha = lugar proibido (ex.: atividade dentro de atividade).
+- **Arrastar:** passe o mouse na linha e pegue a alça ⋮⋮ à esquerda.
+    - Solte **em cima** de uma linha (ela fica destacada) para pôr o item dentro dela.
+    - Solte **entre** linhas (aparece uma linha azul) para mudar a posição. Arrastando para a esquerda ou direita você escolhe o nível: mais à esquerda tira de dentro.
+    - Atividade solta dentro de algo que não é projeto vira tarefa, com um aviso.
 - **Teclado:** no título, **Tab** põe o item dentro do irmão de cima e **Shift+Tab** tira um nível.
 - **Recolher:** a seta ao lado do título esconde ou mostra os filhos.
 
