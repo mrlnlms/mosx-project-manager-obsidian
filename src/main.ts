@@ -11,6 +11,7 @@ import { Store } from "./store/store";
 import { VaultStorage } from "./vault-storage";
 
 const POLL_MS = 5000;
+const MAX_TABS_REMEMBERED = 300;
 
 export default class WorkItemsPlugin extends Plugin {
   override settings: WorkItemsSettings = { ...DEFAULT_SETTINGS };
@@ -20,6 +21,9 @@ export default class WorkItemsPlugin extends Plugin {
   /** Blocos montados (o polling de mudança externa só roda com algum montado). */
   readonly mounted = new Set<object>();
   private readonly listeners = new Set<() => void>();
+  /** Aba escolhida por bloco (nota + hash do bloco), gravada junto das configurações. */
+  private tabs: Record<string, number> = {};
+  private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
 
   override async onload(): Promise<void> {
@@ -99,6 +103,10 @@ export default class WorkItemsPlugin extends Plugin {
 
   override onunload(): void {
     void this.store.flush();
+    if (this.tabSaveTimer !== null) {
+      window.clearTimeout(this.tabSaveTimer);
+      void this.persist();
+    }
     this.unwireStore?.();
   }
 
@@ -133,12 +141,35 @@ export default class WorkItemsPlugin extends Plugin {
     for (const cb of [...this.listeners]) cb();
   }
 
+  getTab(key: string): number {
+    return this.tabs[key] ?? 0;
+  }
+
+  setTab(key: string, index: number): void {
+    delete this.tabs[key];
+    this.tabs[key] = index;
+    const keys = Object.keys(this.tabs);
+    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_TABS_REMEMBERED))) delete this.tabs[k];
+    if (this.tabSaveTimer !== null) window.clearTimeout(this.tabSaveTimer);
+    this.tabSaveTimer = window.setTimeout(() => {
+      this.tabSaveTimer = null;
+      void this.persist();
+    }, 1000);
+  }
+
   async loadSettings(): Promise<void> {
-    this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<WorkItemsSettings> | null) };
+    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number> };
+    const { tabs, ...settings } = data;
+    this.tabs = tabs && typeof tabs === "object" ? tabs : {};
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
   }
 
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    await this.persist();
     this.emitChange();
+  }
+
+  private persist(): Promise<void> {
+    return this.saveData({ ...this.settings, tabs: this.tabs });
   }
 }

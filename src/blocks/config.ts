@@ -105,3 +105,49 @@ export function parseConfig(raw: unknown): BlockConfig {
   if (o.date_field !== undefined) cfg.date_field = oneOf("date_field", o.date_field, DATE_FIELDS);
   return cfg;
 }
+
+export const VIEW_LABEL: Record<ViewKind, string> = {
+  table: "Tabela",
+  kanban: "Kanban",
+  tree: "Árvore",
+  calendar: "Calendário",
+  gantt: "Gantt",
+};
+
+export interface Tab {
+  name: string;
+  config: BlockConfig;
+}
+
+/**
+ * Bloco com abas: `views:` é uma lista de views (forma curta `[table, kanban]`) ou de
+ * mapas com `name`, `view` e chaves próprias. As chaves de fora de `views` valem para
+ * todas as abas; as da aba sobrescrevem. Sem `views`, o bloco tem uma aba só (sem barra).
+ */
+export function parseBlock(raw: unknown): { tabs: Tab[]; tabbed: boolean } {
+  if (raw === null || raw === undefined || typeof raw !== "object" || Array.isArray(raw) || !("views" in raw)) {
+    const config = parseConfig(raw);
+    return { tabs: [{ name: VIEW_LABEL[config.view], config }], tabbed: false };
+  }
+  const { views, ...shared } = raw as Record<string, unknown>;
+  if ("view" in shared) throw new Error("Use view (uma view) ou views (abas), não os dois.");
+  if (!Array.isArray(views) || !views.length) throw new Error("views: esperado uma lista, ex.: views: [table, kanban].");
+  const tabs = views.map((entry, i): Tab => {
+    const pos = `views, aba ${i + 1}`;
+    let own: Record<string, unknown>;
+    if (typeof entry === "string") own = { view: entry };
+    else if (entry && typeof entry === "object" && !Array.isArray(entry)) own = { ...(entry as Record<string, unknown>) };
+    else throw new Error(`${pos}: use o nome de uma view ou um mapa com view.`);
+    const name = own.name;
+    delete own.name;
+    if (name !== undefined && (typeof name !== "string" || !name.trim())) throw new Error(`${pos}: name precisa ser um texto.`);
+    let config: BlockConfig;
+    try {
+      config = parseConfig({ ...shared, ...own });
+    } catch (e) {
+      throw new Error(`${pos}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return { name: typeof name === "string" ? name.trim() : VIEW_LABEL[config.view], config };
+  });
+  return { tabs, tabbed: true };
+}

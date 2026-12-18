@@ -659,3 +659,35 @@
 .wi-quick-edit .wi-props {
   margin-top: var(--size-4-2);
 }
+
+/* ---------- abas ---------- */
+
+.wi-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: var(--size-4-2);
+  overflow-x: auto;
+}
+.wi-block button.wi-tab {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: var(--size-4-1) var(--size-4-3);
+  height: auto;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+  cursor: var(--cursor);
+}
+.wi-block button.wi-tab:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+.wi-block button.wi-tab.is-active {
+  color: var(--text-normal);
+  border-bottom-color: var(--interactive-accent);
+  font-weight: var(--font-semibold);
+}

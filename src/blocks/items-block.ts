@@ -9,7 +9,7 @@ import { renderKanban } from "../views/kanban";
 import { renderTree } from "../views/tree";
 import { renderCalendar } from "../views/calendar";
 import { renderGantt } from "../views/gantt";
-import { parseConfig, type BlockConfig, type ViewKind } from "./config";
+import { VIEWS, parseBlock, type BlockConfig, type ViewKind } from "./config";
 
 const RENDER_DEBOUNCE_MS = 50;
 
@@ -26,6 +26,13 @@ const RENDERERS: Record<ViewKind, Renderer> = {
 const TREE_ORDER: ViewKind[] = ["tree", "gantt"];
 
 /** item_id do frontmatter da nota (cache de metadados, com o frontmatter do contexto como reserva). */
+/** Chave da aba lembrada: nota + conteúdo do bloco (hash). */
+function tabKey(sourcePath: string, source: string): string {
+  let h = 5381;
+  for (let i = 0; i < source.length; i++) h = ((h << 5) + h + source.charCodeAt(i)) | 0;
+  return `${sourcePath}#${(h >>> 0).toString(36)}`;
+}
+
 export function noteItemId(plugin: WorkItemsPlugin, sourcePath: string, ctxFrontmatter: unknown): string | null {
   const fm = plugin.app.metadataCache.getCache(sourcePath)?.frontmatter ?? (ctxFrontmatter as Record<string, unknown> | null);
   const v = fm?.item_id;
@@ -39,7 +46,6 @@ export function noteItemId(plugin: WorkItemsPlugin, sourcePath: string, ctxFront
 export abstract class LiveBlock extends MarkdownRenderChild {
   private timer: number | null = null;
   private pending = false;
-  protected readonly viewState: ViewState = { collapsed: new Set(), month: null };
 
   constructor(
     el: HTMLElement,
@@ -133,14 +139,42 @@ export class ItemsBlock extends LiveBlock {
     super(el, plugin, sourcePath, ctxFrontmatter);
   }
 
+  /** Estado de cada aba (recolhidos, mês do calendário), só em memória. */
+  private readonly tabStates: ViewState[] = [];
+
   protected draw(el: HTMLElement): void {
-    let config: BlockConfig;
+    let parsed: ReturnType<typeof parseBlock>;
     try {
-      config = parseConfig(this.source.trim() ? parseYaml(this.source) : null);
+      parsed = parseBlock(this.source.trim() ? parseYaml(this.source) : null);
     } catch (e) {
       this.error(`Configuração inválida do bloco items: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
+    const { tabs } = parsed;
+    const key = tabKey(this.sourcePath, this.source);
+    const active = Math.min(this.plugin.getTab(key), tabs.length - 1);
+    if (parsed.tabbed) {
+      const bar = el.createDiv({ cls: "wi-tabs", attr: { role: "tablist" } });
+      tabs.forEach((t, i) => {
+        const b = bar.createEl("button", {
+          cls: `wi-tab${i === active ? " is-active" : ""}`,
+          text: t.name,
+          attr: { role: "tab", "aria-selected": String(i === active), "data-wi-key": `tab:${i}` },
+        });
+        b.addEventListener("click", () => {
+          if (i === this.plugin.getTab(key)) return;
+          this.plugin.setTab(key, i);
+          this.render();
+        });
+      });
+    }
+    const config = tabs[active].config;
+    const state = (this.tabStates[active] ??= { collapsed: new Set(), month: null });
+    const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
+    this.drawView(body, config, state);
+  }
+
+  private drawView(el: HTMLElement, config: BlockConfig, state: ViewState): void {
     const store = this.plugin.store;
     let rootId: string | null = null;
     if (config.scope === "this") {
@@ -175,9 +209,10 @@ export class ItemsBlock extends LiveBlock {
       rootId,
       sourcePath: this.sourcePath,
       today: formatDate(new Date()),
-      state: this.viewState,
+      state,
     };
-    el.addClass(`wi-view-${config.view}`);
+    this.containerEl.removeClass(...VIEWS.map((v) => `wi-view-${v}`));
+    this.containerEl.addClass(`wi-view-${config.view}`);
     RENDERERS[config.view](el, ctx);
   }
 }
