@@ -151,6 +151,10 @@ function enableDateDrag(
     let delta = 0;
     let tip: HTMLElement | null = null;
     mark.setPointerCapture(down.pointerId);
+    // trava o redesenho já no clique (ver table.ts: startRowDrag); sem arrastar, o pointerup libera
+    block?.addClass("wi-drag-active");
+    const focused = mark.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
 
     const place = (left: number, width: number) => {
       mark.style.left = `${left}px`;
@@ -162,9 +166,9 @@ function enableDateDrag(
       link.style.left = `${linkLeft0}px`;
     };
     const finish = () => {
-      mark.removeEventListener("pointermove", onMove);
-      mark.removeEventListener("pointerup", onUp);
-      mark.removeEventListener("pointercancel", onCancel);
+      mark.ownerDocument.removeEventListener("pointermove", onMove);
+      mark.ownerDocument.removeEventListener("pointerup", onUp);
+      mark.ownerDocument.removeEventListener("pointercancel", onCancel);
       block?.removeClass("wi-drag-active");
       mark.removeClass("wi-dragging");
       tip?.remove();
@@ -176,7 +180,6 @@ function enableDateDrag(
       if (!moved && Math.abs(dx) < DRAG_THRESHOLD) return;
       if (!moved) {
         moved = true;
-        block?.addClass("wi-drag-active");
         mark.addClass("wi-dragging");
         for (const g of related) g.addClass("wi-dep-hidden");
         tip = track.createDiv({ cls: "wi-gantt-drag-tip" });
@@ -207,9 +210,9 @@ function enableDateDrag(
       if (delta === 0) return restore();
       if (!guard(() => ctx.plugin.store.update(item.id, dragDates(item, mode, delta)))) restore();
     };
-    mark.addEventListener("pointermove", onMove);
-    mark.addEventListener("pointerup", onUp);
-    mark.addEventListener("pointercancel", onCancel);
+    mark.ownerDocument.addEventListener("pointermove", onMove);
+    mark.ownerDocument.addEventListener("pointerup", onUp);
+    mark.ownerDocument.addEventListener("pointercancel", onCancel);
   });
 }
 
@@ -221,6 +224,8 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
     down.stopPropagation();
     const block = link.closest(".wi-block");
     block?.addClass("wi-drag-active");
+    const focused = link.ownerDocument.activeElement;
+    if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
     link.addClass("wi-link-source");
     link.setPointerCapture(down.pointerId);
     const origin = svg.getBoundingClientRect();
@@ -250,9 +255,9 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
       }
     };
     const onUp = (e: PointerEvent) => {
-      link.removeEventListener("pointermove", onMove);
-      link.removeEventListener("pointerup", onUp);
-      link.removeEventListener("pointercancel", onUp);
+      link.ownerDocument.removeEventListener("pointermove", onMove);
+      link.ownerDocument.removeEventListener("pointerup", onUp);
+      link.ownerDocument.removeEventListener("pointercancel", onUp);
       ghost.remove();
       link.removeClass("wi-link-source");
       target?.removeClass("wi-link-target", "wi-link-invalid");
@@ -260,9 +265,9 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
       const r = e.type === "pointerup" ? rowAt(e) : null;
       if (r) guard(() => ctx.plugin.store.addDependency(r.dataset.id as string, item.id));
     };
-    link.addEventListener("pointermove", onMove);
-    link.addEventListener("pointerup", onUp);
-    link.addEventListener("pointercancel", onUp);
+    link.ownerDocument.addEventListener("pointermove", onMove);
+    link.ownerDocument.addEventListener("pointerup", onUp);
+    link.ownerDocument.addEventListener("pointercancel", onUp);
   });
 }
 

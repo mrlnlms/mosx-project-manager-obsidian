@@ -222,7 +222,11 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   let started = false;
   let last = down;
   let raf = 0;
-  handle.setPointerCapture(down.pointerId);
+  // trava o redesenho já no clique: um blur de campo pode redesenhar a tabela antes do primeiro movimento
+  block?.addClass("wi-drag-active");
+  // quem arrasta não está editando: sem isto o campo focado adia o redesenho até o blur e a tela parece travada
+  const focused = doc.activeElement;
+  if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
 
   const setInto = (tr: HTMLElement | null, ok = true) => {
     if (into !== tr) into?.removeClass("wi-drop-into", "wi-drop-invalid");
@@ -309,11 +313,11 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   };
 
   const onMove = (e: PointerEvent) => {
+    if (e.pointerId !== down.pointerId) return;
     last = e;
     if (!started) {
       if (Math.abs(e.clientY - down.clientY) < 3 && Math.abs(e.clientX - down.clientX) < 3) return;
       started = true;
-      block?.addClass("wi-drag-active");
       for (const r of moving) r.tr.addClass("wi-row-dragging");
       ghost = doc.body.createDiv({ cls: "wi-drag-ghost" });
       typeIcon(ghost, item.type);
@@ -329,9 +333,10 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   };
 
   const finish = (e: PointerEvent) => {
-    handle.removeEventListener("pointermove", onMove);
-    handle.removeEventListener("pointerup", finish);
-    handle.removeEventListener("pointercancel", finish);
+    if (e.pointerId !== down.pointerId) return;
+    doc.removeEventListener("pointermove", onMove);
+    doc.removeEventListener("pointerup", finish);
+    doc.removeEventListener("pointercancel", finish);
     if (raf) cancelAnimationFrame(raf);
     line.remove();
     ghost?.remove();
@@ -349,9 +354,10 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
     if (sameSpot) return;
     moved(guard(() => store.reorder(item.id, t.parent, t.index)));
   };
-  handle.addEventListener("pointermove", onMove);
-  handle.addEventListener("pointerup", finish);
-  handle.addEventListener("pointercancel", finish);
+  // no documento, não na alça: se a tabela for redesenhada a alça sai do DOM, mas o soltar ainda chega
+  doc.addEventListener("pointermove", onMove);
+  doc.addEventListener("pointerup", finish);
+  doc.addEventListener("pointercancel", finish);
 }
 
 function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext): void {
