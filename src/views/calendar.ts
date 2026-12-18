@@ -135,15 +135,27 @@ function startDrag(
   };
   const from = dayAt(down.clientX, down.clientY);
   let started = false;
-  let delta = 0;
-  let ghost: HTMLElement | null = null;
-  let lit: HTMLElement[] = [];
+  let delta = -Infinity;
+  let previews: HTMLElement[] = [];
 
-  const light = (days: string[]) => {
-    for (const c of lit) c.removeClass("wi-cal-drop");
-    const set = new Set(days);
-    lit = [...cal.querySelectorAll<HTMLElement>(".wi-cal-day")].filter((c) => set.has(c.dataset.day as string));
-    for (const c of lit) c.addClass("wi-cal-drop");
+  /** A barra acompanha o cursor: um pedaço por semana que o novo intervalo cobre, já com as datas novas. */
+  const preview = (next: Item | null) => {
+    for (const p of previews) p.remove();
+    previews = [];
+    if (!next) return;
+    const days = new Set(calendarDays(next, ctx.config.date_field));
+    for (const wk of weeks) {
+      const cols = wk.days.map((d, i) => (days.has(d) ? i : -1)).filter((i) => i >= 0);
+      if (!cols.length) continue;
+      const p = wk.el.createDiv({ cls: `wi-cal-bar wi-cal-preview wi-status-${item.status} wi-type-${item.type}` });
+      p.style.gridColumn = `${cols[0] + 1} / ${cols[cols.length - 1] + 2}`;
+      p.style.gridRow = bar.style.gridRow || "2";
+      if (wk.days[0] > [...days][0]) p.addClass("wi-cont-before");
+      if (wk.days[6] < [...days][days.size - 1]) p.addClass("wi-cont-after");
+      p.createSpan({ cls: "wi-chip-title", text: item.title });
+      p.createSpan({ cls: "wi-cal-preview-dates", text: fmtRange(next) });
+      previews.push(p);
+    }
   };
 
   const onMove = (e: PointerEvent) => {
@@ -152,24 +164,18 @@ function startDrag(
       if (Math.abs(e.clientX - down.clientX) < DRAG_THRESHOLD && Math.abs(e.clientY - down.clientY) < DRAG_THRESHOLD) return;
       started = true;
       bar.addClass("wi-dragging");
-      ghost = doc.body.createDiv({ cls: "wi-drag-ghost" });
     }
-    delta = diffDays(from, dayAt(e.clientX, e.clientY));
-    const next = { ...item, ...calendarDrag(item, mode, delta) };
-    light(calendarDays(next, ctx.config.date_field));
-    if (ghost) {
-      ghost.setText(`${item.title} · ${fmtRange(next)}`);
-      ghost.style.left = `${e.clientX + 14}px`;
-      ghost.style.top = `${e.clientY + 10}px`;
-    }
+    const d = diffDays(from, dayAt(e.clientX, e.clientY));
+    if (d === delta) return;
+    delta = d;
+    preview({ ...item, ...calendarDrag(item, mode, delta) });
   };
   const finish = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
     doc.removeEventListener("pointermove", onMove);
     doc.removeEventListener("pointerup", finish);
     doc.removeEventListener("pointercancel", finish);
-    ghost?.remove();
-    light([]);
+    preview(null);
     bar.removeClass("wi-dragging");
     block?.removeClass("wi-drag-active");
     if (e.type !== "pointerup") return;
@@ -177,7 +183,7 @@ function startDrag(
       new QuickEditModal(ctx.plugin, item).open();
       return;
     }
-    if (delta !== 0) guard(() => ctx.plugin.store.update(item.id, calendarDrag(item, mode, delta)));
+    if (delta !== 0 && delta !== -Infinity) guard(() => ctx.plugin.store.update(item.id, calendarDrag(item, mode, delta)));
   };
   // no documento: o soltar chega mesmo se o bloco for redesenhado no meio
   doc.addEventListener("pointermove", onMove);
