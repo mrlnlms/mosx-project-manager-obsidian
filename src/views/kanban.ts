@@ -62,12 +62,12 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
       const top = card.createDiv({ cls: "wi-card-top" });
       typeIcon(top, item.type);
       titleText(top, item, ctx, "wi-card-title");
-      if (!item.note) noteButton(top, item, ctx);
-      menuButton(top, item, ctx, columnMenu(item));
       const path = shortPath(store.index, item);
       if (path) card.createDiv({ cls: "wi-card-path", text: path });
-      const dates = fmtRange(item);
-      if (dates) card.createDiv({ cls: "wi-card-dates", text: dates });
+      const foot = card.createDiv({ cls: "wi-card-foot" });
+      foot.createSpan({ cls: "wi-card-dates", text: fmtRange(item) });
+      if (!item.note) noteButton(foot, item, ctx);
+      menuButton(foot, item, ctx, columnMenu(item));
       attachContextMenu(card, item, ctx, columnMenu(item));
       card.addEventListener("dragstart", (e) => {
         e.dataTransfer?.setData(DRAG_TYPE, item.id);

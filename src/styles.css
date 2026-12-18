@@ -285,6 +285,14 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.wi-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.wi-card-foot .wi-card-dates {
+  flex: 1;
+}
 .wi-card-path,
 .wi-card-dates {
   color: var(--text-muted);

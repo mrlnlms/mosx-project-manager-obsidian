@@ -25,6 +25,13 @@ Project Manager/            raiz do repo
 - **O seed não apaga nada.** A spec pede seed idempotente que "reinicia o vault a partir das amostras". Aqui o seed **sobrescreve** os arquivos que gera (`_data/items.jsonl`, as 14 notas da amostra, `Hub.md`) e não remove arquivos extras (notas criadas durante testes ficam). A config do Obsidian e os plugins de dev (`hot-reload`, `obsidian42-brat`, `dataview`) são preservados. `community-plugins.json` é mesclado (acrescenta `work-items`, mantém o resto).
 - **`Storage` sem `rename` e sem `list`, com `mkdir`.** Nada no plugin lista pastas. A escrita do JSONL é direta (SPEC §4 permite): a doc do `adapter.rename` não garante sobrescrever o destino em todas as plataformas. `mkdir` cobre "criar a pasta se preciso".
 - **Lacunas preenchidas:** reunião criada sem data recebe hoje 09:00–10:00 (a spec exige início e fim com hora, mas a linha "+ Novo item" não pede data). Linha inválida (JSON quebrado, sem id, tipo/status desconhecido, título vazio) é ignorada no índice mas **preservada** no arquivo ao reescrever. Regras de data/hierarquia só são checadas nas mutações, não no carregamento.
+- **Decisões de interface onde a spec é aberta:**
+  - Tabela: o título é um campo editável, então a nota abre pelo ícone ao lado do título (ou pela coluna `note`), não pelo clique no título. Nas outras views o título é clicável.
+  - Árvore e Gantt sempre listam em ordem de árvore, qualquer que seja o `sort`.
+  - Kanban: a coluna `cancelled` aparece se estiver em `status` ou, quando o bloco não define `status`, se "Mostrar cancelados" estiver ligado.
+  - Calendário: com `date_field: start`, item só com `end` aparece no `end`. No dia, reuniões vêm primeiro (por hora); depois o resto, por título.
+  - Gantt: eixo = intervalo dos itens ± 3 dias; px/dia por zoom (dia 28, semana 10, mês 3,5).
+  - Nota sumida: procura pelo `item_id` no frontmatter e corrige `note`; se não achar, `note` vira `null` e o item volta a "sem nota". "Ir para item…" num item sem nota oferece criar.
 - **Versionamento do vault:** versionar só o que for necessário para reproduzir (nada, a princípio — o seed gera tudo). `Vault/` inteiro no `.gitignore`, exceto se decidirmos o contrário.
 
 ---
@@ -44,6 +51,14 @@ Project Manager/            raiz do repo
 - `obsidian vault=Vault dev:errors` / `dev:console level=warn` — erros e console capturados.
 - `obsidian vault=Vault dev:screenshot path=<arquivo>` — screenshot.
 - `obsidian vault=Vault open path="Projetos/…md"`, `command id=work-items:<id>`, `plugin:reload id=work-items`.
+Armadilhas do smoke (verificadas):
+
+- `dev:screenshot` devolve frame velho com a janela em segundo plano: rodar antes `dev:cdp method=Emulation.setFocusEmulationEnabled params='{"enabled":true}'`.
+- macOS usa menus nativos: `Menu` não aparece no DOM. Para clicar em itens de menu no teste, `app.vault.setConfig('nativeMenus', false)` e depois remover a chave.
+- Live Preview só monta os blocos visíveis: rolar o editor (`editor.scrollIntoView`) antes de procurar um bloco mais abaixo.
+- Comandos `editorCallback` não agem com a nota em modo leitura.
+- Fechar modal: `.modal .modal-header-button` (não existe `.modal-close-button` no 1.16).
+- Renomear pasta dispara `vault.on('rename')` para cada arquivo dentro dela.
 
 ### Plugins de dev instalados em `Vault/`
 
