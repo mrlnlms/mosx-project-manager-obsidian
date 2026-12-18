@@ -1,7 +1,7 @@
 // Acesso a disco (SPEC §8). Puro: produção implementa sobre app.vault.adapter,
 // testes sobre memória.
 //
-// Desvio da spec: sem rename(). A escrita é direta (SPEC §4 permite) porque a
+// Desvio da spec: sem rename() nem list() (nada no plugin precisa listar). A escrita é direta (SPEC §4 permite) porque a
 // documentação do adapter.rename não garante sobrescrever o destino em todas as
 // plataformas. Em troca, mkdir() para criar a pasta de dados.
 
@@ -16,7 +16,6 @@ export interface Storage {
   stat(path: string): Promise<FileStat | null>;
   exists(path: string): Promise<boolean>;
   mkdir(path: string): Promise<void>;
-  list(dir: string): Promise<string[]>;
 }
 
 /** Implementação em memória, para testes. mtime é um contador (cada escrita avança). */
@@ -44,8 +43,5 @@ export class MemoryStorage implements Storage {
   }
   async mkdir(path: string): Promise<void> {
     this.dirs.add(path);
-  }
-  async list(dir: string): Promise<string[]> {
-    return [...this.files.keys()].filter((p) => p.startsWith(dir + "/"));
   }
 }

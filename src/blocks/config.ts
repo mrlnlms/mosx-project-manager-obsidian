@@ -1,0 +1,107 @@
+// Configuração do bloco `items` (SPEC §6.1). Puro: recebe o objeto já lido do YAML.
+import { SORT_KEYS, type SortKey } from "../model/query";
+import { ITEM_TYPES, STATUSES, type ItemType, type Status } from "../model/types";
+
+export const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"] as const;
+export type ViewKind = (typeof VIEWS)[number];
+export const COLUMNS = ["title", "type", "status", "start", "end", "tags", "path", "note", "parent"] as const;
+export type Column = (typeof COLUMNS)[number];
+export const ZOOMS = ["day", "week", "month"] as const;
+export type Zoom = (typeof ZOOMS)[number];
+export const DATE_FIELDS = ["start", "end", "span"] as const;
+export type DateField = (typeof DATE_FIELDS)[number];
+
+export interface BlockConfig {
+  view: ViewKind;
+  /** "this" | "all" | id */
+  scope: string;
+  include_self: boolean;
+  types: ItemType[] | null;
+  status: Status[] | null;
+  tags: string[];
+  depth: number;
+  sort: SortKey;
+  columns: Column[];
+  new_type: ItemType;
+  zoom: Zoom;
+  show_undated: boolean;
+  date_field: DateField;
+}
+
+export const DEFAULT_COLUMNS: Column[] = ["title", "status", "start", "end", "path"];
+
+const KEYS = [
+  "view", "scope", "include_self", "types", "status", "tags", "depth", "sort",
+  "columns", "new_type", "zoom", "show_undated", "date_field",
+] as const;
+
+function oneOf<T extends string>(key: string, v: unknown, allowed: readonly T[]): T {
+  if (typeof v !== "string" || !allowed.includes(v as T))
+    throw new Error(`${key}: valor "${String(v)}" desconhecido (use ${allowed.join(" | ")}).`);
+  return v as T;
+}
+
+function listOf<T extends string>(key: string, v: unknown, allowed: readonly T[] | null): T[] {
+  const arr = Array.isArray(v) ? v : typeof v === "string" ? [v] : null;
+  if (!arr) throw new Error(`${key}: esperado uma lista.`);
+  return arr.map((x) => {
+    const s = typeof x === "number" ? String(x) : x;
+    if (typeof s !== "string") throw new Error(`${key}: valor "${String(x)}" inválido.`);
+    if (allowed && !allowed.includes(s as T)) throw new Error(`${key}: valor "${s}" desconhecido (use ${allowed.join(", ")}).`);
+    return s as T;
+  });
+}
+
+function bool(key: string, v: unknown): boolean {
+  if (typeof v !== "boolean") throw new Error(`${key}: esperado true ou false.`);
+  return v;
+}
+
+/** Valida o objeto do YAML. Lança Error com mensagem em português. */
+export function parseConfig(raw: unknown): BlockConfig {
+  const cfg: BlockConfig = {
+    view: "table",
+    scope: "this",
+    include_self: false,
+    types: null,
+    status: null,
+    tags: [],
+    depth: 0,
+    sort: "tree",
+    columns: DEFAULT_COLUMNS,
+    new_type: "task",
+    zoom: "week",
+    show_undated: false,
+    date_field: "end",
+  };
+  if (raw === null || raw === undefined) return cfg;
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("A configuração precisa ser um mapa YAML (chave: valor).");
+  const o = raw as Record<string, unknown>;
+  for (const k of Object.keys(o)) {
+    if (!(KEYS as readonly string[]).includes(k)) throw new Error(`Chave desconhecida: "${k}".`);
+  }
+  if (o.view !== undefined) cfg.view = oneOf("view", o.view, VIEWS);
+  if (o.scope !== undefined) {
+    if (typeof o.scope !== "string" || !o.scope.trim()) throw new Error("scope: use this, all ou o id de um item.");
+    cfg.scope = o.scope.trim();
+  }
+  if (o.include_self !== undefined) cfg.include_self = bool("include_self", o.include_self);
+  if (o.types !== undefined && o.types !== null) cfg.types = listOf("types", o.types, ITEM_TYPES);
+  if (o.status !== undefined && o.status !== null) cfg.status = listOf("status", o.status, STATUSES);
+  if (o.tags !== undefined && o.tags !== null) cfg.tags = listOf("tags", o.tags, null).map((t) => t.replace(/^#/, ""));
+  if (o.depth !== undefined) {
+    if (typeof o.depth !== "number" || !Number.isInteger(o.depth) || o.depth < 0)
+      throw new Error("depth: esperado um inteiro maior ou igual a 0.");
+    cfg.depth = o.depth;
+  }
+  if (o.sort !== undefined) cfg.sort = oneOf("sort", o.sort, SORT_KEYS);
+  if (o.columns !== undefined) {
+    cfg.columns = listOf("columns", o.columns, COLUMNS);
+    if (!cfg.columns.length) throw new Error("columns: informe ao menos uma coluna.");
+  }
+  if (o.new_type !== undefined) cfg.new_type = oneOf("new_type", o.new_type, ITEM_TYPES);
+  if (o.zoom !== undefined) cfg.zoom = oneOf("zoom", o.zoom, ZOOMS);
+  if (o.show_undated !== undefined) cfg.show_undated = bool("show_undated", o.show_undated);
+  if (o.date_field !== undefined) cfg.date_field = oneOf("date_field", o.date_field, DATE_FIELDS);
+  return cfg;
+}

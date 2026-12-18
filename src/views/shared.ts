@@ -1,0 +1,183 @@
+// Peças comuns às views (SPEC §6.1 "Comportamento comum").
+import { Menu, Notice, setIcon } from "obsidian";
+import type { BlockConfig } from "../blocks/config";
+import type { Row } from "../model/query";
+import type { ItemIndex } from "../model/tree";
+import type { Item, ItemType, Status } from "../model/types";
+import type WorkItemsPlugin from "../main";
+import { addChild, confirmDelete, moveItem, openNote } from "../ui/actions";
+
+export interface ViewContext {
+  plugin: WorkItemsPlugin;
+  config: BlockConfig;
+  rows: Row[];
+  /** Pai dos itens novos: raiz do escopo (this/<id>) ou null (all). */
+  rootId: string | null;
+  sourcePath: string;
+  today: string;
+}
+
+export const STATUS_LABEL: Record<Status, string> = {
+  todo: "A fazer",
+  doing: "Fazendo",
+  blocked: "Bloqueado",
+  done: "Feito",
+  cancelled: "Cancelado",
+};
+
+export const TYPE_LABEL: Record<ItemType, string> = {
+  project: "Projeto",
+  activity: "Atividade",
+  meeting: "Reunião",
+  task: "Tarefa",
+};
+
+const TYPE_ICON: Record<ItemType, string> = {
+  project: "folder-kanban",
+  activity: "layers",
+  meeting: "calendar-clock",
+  task: "square-check",
+};
+
+/** Executa uma mutação; erro de validação vira Notice. */
+export function guard<T>(fn: () => T): T | undefined {
+  try {
+    return fn();
+  } catch (e) {
+    new Notice(e instanceof Error ? e.message : String(e));
+    return undefined;
+  }
+}
+
+export function typeIcon(parent: HTMLElement, type: ItemType): HTMLElement {
+  const span = parent.createSpan({ cls: `wi-type-icon wi-type-${type}`, attr: { "aria-label": TYPE_LABEL[type] } });
+  setIcon(span, TYPE_ICON[type]);
+  return span;
+}
+
+/** Os n últimos níveis do caminho, sem o próprio item. */
+export function shortPath(index: ItemIndex, item: Item, n = 2): string {
+  return index
+    .pathOf(item.id)
+    .ancestors.slice(-n)
+    .map((a) => a.title)
+    .join(" / ");
+}
+
+export function orphanMark(parent: HTMLElement, index: ItemIndex, item: Item): void {
+  if (!index.pathOf(item.id).orphan) return;
+  const w = parent.createSpan({ cls: "wi-orphan", text: "⚠", attr: { "aria-label": "Pai ausente: mostrado como raiz" } });
+  w.title = "Pai ausente: mostrado como raiz";
+}
+
+/** Ícone de nota: abre a nota se houver. */
+export function noteButton(parent: HTMLElement, item: Item, ctx: ViewContext): void {
+  if (!item.note) return;
+  const b = parent.createEl("button", { cls: "wi-icon-btn wi-note-btn clickable-icon", attr: { "aria-label": "Abrir nota" } });
+  setIcon(b, "file-text");
+  b.addEventListener("click", (e) => {
+    e.preventDefault();
+    void openNote(ctx.plugin, item);
+  });
+}
+
+/** Título clicável: abre a nota se houver. */
+export function titleText(parent: HTMLElement, item: Item, ctx: ViewContext, cls = "wi-title"): HTMLElement {
+  const el = parent.createSpan({ cls, text: item.title });
+  if (item.note) {
+    el.addClass("wi-has-note");
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void openNote(ctx.plugin, item);
+    });
+  }
+  return el;
+}
+
+/** Tipo de filho: new_type do bloco se for válido sob o pai, senão tarefa. */
+export function childType(index: ItemIndex, parentId: string | null, preferred: ItemType): ItemType {
+  return index.canAttach(preferred, parentId).ok ? preferred : "task";
+}
+
+export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
+  const { plugin } = ctx;
+  if (item.note) menu.addItem((m) => m.setTitle("Abrir nota").setIcon("file-text").onClick(() => void openNote(plugin, item)));
+  menu.addItem((m) =>
+    m
+      .setTitle("Adicionar filho")
+      .setIcon("plus")
+      .onClick(() => addChild(plugin, item, childType(plugin.store.index, item.id, ctx.config.new_type))),
+  );
+  menu.addItem((m) => m.setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, item)));
+  menu.addSeparator();
+  menu.addItem((m) => m.setTitle("Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
+}
+
+/** Botão "⋯" que abre o menu do item; o menu de contexto do elemento abre o mesmo menu. */
+export function menuButton(parent: HTMLElement, item: Item, ctx: ViewContext, extra?: (menu: Menu) => void): HTMLElement {
+  const b = parent.createEl("button", { cls: "wi-icon-btn wi-menu-btn clickable-icon", attr: { "aria-label": "Ações" } });
+  setIcon(b, "more-horizontal");
+  const open = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menu = new Menu();
+    extra?.(menu);
+    fillItemMenu(menu, item, ctx);
+    menu.showAtMouseEvent(e);
+  };
+  b.addEventListener("click", open);
+  return b;
+}
+
+export function attachContextMenu(el: HTMLElement, item: Item, ctx: ViewContext, extra?: (menu: Menu) => void): void {
+  el.addEventListener("contextmenu", (e) => {
+    if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+    e.preventDefault();
+    const menu = new Menu();
+    extra?.(menu);
+    fillItemMenu(menu, item, ctx);
+    menu.showAtMouseEvent(e);
+  });
+}
+
+/**
+ * Campo "+ Novo item": Enter cria. `key` identifica o campo para devolver o foco
+ * depois do re-render (ver ItemsBlock).
+ */
+export function newItemInput(
+  parent: HTMLElement,
+  ctx: ViewContext,
+  opts: { key: string; status?: Status; placeholder?: string },
+): HTMLInputElement {
+  const input = parent.createEl("input", {
+    type: "text",
+    cls: "wi-new-input",
+    attr: { placeholder: opts.placeholder ?? "+ Novo item", "data-wi-key": opts.key },
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      input.value = "";
+      input.blur();
+      return;
+    }
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    const title = input.value.trim();
+    if (!title) return;
+    const created = guard(() =>
+      ctx.plugin.store.create({
+        type: childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type),
+        title,
+        parent_id: ctx.rootId,
+        status: opts.status,
+      }),
+    );
+    if (created) input.value = "";
+  });
+  return input;
+}
+
+export function emptyState(parent: HTMLElement, text = "Nenhum item."): void {
+  parent.createDiv({ cls: "wi-empty", text });
+}

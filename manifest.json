@@ -2,7 +2,7 @@
   "id": "work-items",
   "name": "Work Items",
   "version": "0.1.0",
-  "minAppVersion": "1.5.0",
+  "minAppVersion": "1.5.7",
   "description": "Gestão de projetos leve: itens num único JSONL, com tabela, Kanban, árvore, calendário e Gantt embutidos nas notas.",
   "author": "Marlon Lemes",
   "isDesktopOnly": false
