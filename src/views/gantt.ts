@@ -13,6 +13,8 @@ const PAD_DAYS = 3;
 /** Altura de cada linha (igual ao CSS .wi-gantt-row). */
 const ROW_H = 24;
 const DRAG_THRESHOLD = 3;
+/** Distância da bolinha de dependência até o fim da barra. */
+const LINK_GAP = 12;
 
 interface GanttRow {
   item: Item;
@@ -114,15 +116,22 @@ function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContex
   }
   mark.title = tip;
   const link = track.createDiv({ cls: "wi-gantt-link", attr: { "aria-label": "Arraste até outra linha: ela passa a depender desta" } });
-  link.style.left = `${endX + 7}px`;
+  link.style.left = `${endX + LINK_GAP}px`;
 
-  enableDateDrag(mark, item, ctx, geo);
+  enableDateDrag(mark, link, svg, item, ctx, geo);
   enableLinkDrag(link, svg, body, item, ctx);
   label.addEventListener("click", () => new QuickEditModal(ctx.plugin, item).open());
 }
 
 /** Arrastar a barra (move), as bordas (início/fim) ou o marco. Clique sem arrastar abre o modal. */
-function enableDateDrag(mark: HTMLElement, item: Item, ctx: ViewContext, geo: Geometry): void {
+function enableDateDrag(
+  mark: HTMLElement,
+  link: HTMLElement,
+  svg: SVGSVGElement,
+  item: Item,
+  ctx: ViewContext,
+  geo: Geometry,
+): void {
   mark.addEventListener("pointerdown", (down) => {
     if (down.button !== 0) return;
     down.preventDefault();
@@ -130,11 +139,37 @@ function enableDateDrag(mark: HTMLElement, item: Item, ctx: ViewContext, geo: Ge
     const handle = (down.target as HTMLElement).closest<HTMLElement>(".wi-gantt-handle");
     const mode: DragMode = handle ? (handle.dataset.mode as DragMode) : "move";
     const block = mark.closest(".wi-block");
+    const track = mark.parentElement as HTMLElement;
+    const isBar = mark.matches(".wi-gantt-bar") && item.type !== "meeting";
     const left0 = parseFloat(mark.style.left);
-    const width0 = mark.offsetWidth;
+    const width0 = parseFloat(mark.style.width) || 0;
+    const linkLeft0 = parseFloat(link.style.left);
+    const related = [...svg.querySelectorAll<SVGGElement>(".wi-dep-link")].filter(
+      (g) => g.dataset.from === item.id || g.dataset.to === item.id,
+    );
     let moved = false;
     let delta = 0;
+    let tip: HTMLElement | null = null;
     mark.setPointerCapture(down.pointerId);
+
+    const place = (left: number, width: number) => {
+      mark.style.left = `${left}px`;
+      if (width) mark.style.width = `${width}px`;
+      link.style.left = `${linkLeft0 + (left + width) - (left0 + width0)}px`;
+    };
+    const restore = () => {
+      place(left0, width0);
+      link.style.left = `${linkLeft0}px`;
+    };
+    const finish = () => {
+      mark.removeEventListener("pointermove", onMove);
+      mark.removeEventListener("pointerup", onUp);
+      mark.removeEventListener("pointercancel", onCancel);
+      block?.removeClass("wi-drag-active");
+      mark.removeClass("wi-dragging");
+      tip?.remove();
+      for (const g of related) g.removeClass("wi-dep-hidden");
+    };
 
     const onMove = (e: PointerEvent) => {
       const dx = e.clientX - down.clientX;
@@ -143,42 +178,38 @@ function enableDateDrag(mark: HTMLElement, item: Item, ctx: ViewContext, geo: Ge
         moved = true;
         block?.addClass("wi-drag-active");
         mark.addClass("wi-dragging");
+        for (const g of related) g.addClass("wi-dep-hidden");
+        tip = track.createDiv({ cls: "wi-gantt-drag-tip" });
       }
       delta = Math.round(dx / geo.px);
       const shift = delta * geo.px;
-      if (mode === "move" || !mark.matches(".wi-gantt-bar") || item.type === "meeting") mark.style.left = `${left0 + shift}px`;
+      if (mode === "move" || !isBar) place(left0 + shift, width0);
       else if (mode === "start") {
         const s = Math.min(shift, width0 - geo.px);
-        mark.style.left = `${left0 + s}px`;
-        mark.style.width = `${width0 - s}px`;
-      } else mark.style.width = `${Math.max(geo.px, width0 + shift)}px`;
+        place(left0 + s, width0 - s);
+      } else place(left0, Math.max(geo.px, width0 + shift));
       const next = dragDates(item, mode, delta);
-      mark.title = `${next.start ?? "—"} → ${next.end ?? "—"}`;
+      if (tip) {
+        tip.setText(fmtRange({ ...item, ...next }));
+        tip.style.left = mark.style.left;
+      }
+    };
+    const onCancel = () => {
+      finish();
+      restore();
     };
     const onUp = () => {
-      mark.removeEventListener("pointermove", onMove);
-      mark.removeEventListener("pointerup", onUp);
-      mark.removeEventListener("pointercancel", onUp);
-      block?.removeClass("wi-drag-active");
-      mark.removeClass("wi-dragging");
+      finish();
       if (!moved) {
         new QuickEditModal(ctx.plugin, item).open();
         return;
       }
-      if (delta === 0) {
-        mark.style.left = `${left0}px`;
-        mark.style.width = `${width0}px`;
-        return;
-      }
-      const next = dragDates(item, mode, delta);
-      if (!guard(() => ctx.plugin.store.update(item.id, next))) {
-        mark.style.left = `${left0}px`;
-        mark.style.width = `${width0}px`;
-      }
+      if (delta === 0) return restore();
+      if (!guard(() => ctx.plugin.store.update(item.id, dragDates(item, mode, delta)))) restore();
     };
     mark.addEventListener("pointermove", onMove);
     mark.addEventListener("pointerup", onUp);
-    mark.addEventListener("pointercancel", onUp);
+    mark.addEventListener("pointercancel", onCancel);
   });
 }
 
@@ -190,6 +221,7 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
     down.stopPropagation();
     const block = link.closest(".wi-block");
     block?.addClass("wi-drag-active");
+    link.addClass("wi-link-source");
     link.setPointerCapture(down.pointerId);
     const origin = svg.getBoundingClientRect();
     const r0 = link.getBoundingClientRect();
@@ -222,6 +254,7 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
       link.removeEventListener("pointerup", onUp);
       link.removeEventListener("pointercancel", onUp);
       ghost.remove();
+      link.removeClass("wi-link-source");
       target?.removeClass("wi-link-target", "wi-link-invalid");
       block?.removeClass("wi-drag-active");
       const r = e.type === "pointerup" ? rowAt(e) : null;
@@ -263,7 +296,10 @@ function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext
           ? `M${x1},${y1} H${x1 + 6} V${y2} H${x2}`
           : `M${x1},${y1} H${x1 + 6} V${(y1 + y2) / 2} H${x2 - 8} V${y2} H${x2}`;
       const conflict = dependencyConflict(pre, r.item);
-      const g = svg.createSvg("g", { cls: conflict ? ["wi-dep-link", "wi-conflict"] : ["wi-dep-link"] });
+      const g = svg.createSvg("g", {
+        cls: conflict ? ["wi-dep-link", "wi-conflict"] : ["wi-dep-link"],
+        attr: { "data-from": pre.id, "data-to": r.item.id },
+      });
       g.createSvg("path", { attr: { d }, cls: "wi-dep-hit" });
       g.createSvg("path", { attr: { d, "marker-end": `url(#${conflict ? "wi-arrow-conflict" : "wi-arrow"})` }, cls: "wi-dep-path" });
       const title = g.createSvg("title");

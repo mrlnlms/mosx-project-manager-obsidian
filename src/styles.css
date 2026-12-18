@@ -562,7 +562,7 @@
 .wi-gantt-label {
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 3;
   width: var(--wi-gantt-label);
   flex: none;
   display: flex;
@@ -604,8 +604,8 @@
 
 .wi-gantt-bar {
   position: absolute;
-  top: 6px;
-  height: 12px;
+  top: 4px;
+  height: 16px;
   border-radius: var(--radius-s);
   background: var(--text-faint);
 }
@@ -805,17 +805,46 @@
 }
 .wi-gantt-handle {
   position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 7px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  max-width: 35%;
   cursor: ew-resize;
+  border-radius: var(--radius-s);
 }
-.wi-handle-start { left: -3px; }
-.wi-handle-end { right: -3px; }
+.wi-handle-start { left: 0; }
+.wi-handle-end { right: 0; }
+.wi-gantt-bar:hover .wi-gantt-handle {
+  background: color-mix(in srgb, var(--text-on-accent) 35%, transparent);
+}
+
+.wi-gantt-drag-tip {
+  position: absolute;
+  top: -18px;
+  z-index: 2;
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--interactive-accent);
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wi-gantt-row:has(.wi-gantt-drag-tip) {
+  overflow: visible;
+  z-index: 2;
+  position: relative;
+}
+.wi-dep-link.wi-dep-hidden {
+  display: none;
+}
 
 .wi-gantt-link {
   position: absolute;
   top: 7px;
+  z-index: 1;
   width: 10px;
   height: 10px;
   margin-left: -5px;
@@ -824,11 +853,16 @@
   background: var(--background-primary);
   cursor: crosshair;
   touch-action: none;
-  z-index: 2;
   opacity: 0;
 }
-.wi-gantt-row:hover .wi-gantt-link,
-.wi-drag-active .wi-gantt-link {
+.wi-gantt-row:hover .wi-gantt-link {
+  opacity: 1;
+}
+/* durante qualquer arraste, esconder as bolinhas (exceto a da aresta sendo desenhada) */
+.wi-drag-active .wi-gantt-row .wi-gantt-link {
+  opacity: 0;
+}
+.wi-drag-active .wi-gantt-link.wi-link-source {
   opacity: 1;
 }
 @media (hover: none) {
