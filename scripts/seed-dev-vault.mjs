@@ -44,8 +44,6 @@ for (const line of jsonl.split("\n")) {
 writeFileSync(
   join(VAULT, "Hub.md"),
   [
-    "# Hub",
-    "",
     "```items",
     "view: table",
     "scope: all",

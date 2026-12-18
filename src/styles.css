@@ -196,3 +196,157 @@
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
+
+/* ---------- status ---------- */
+
+.wi-badge {
+  display: inline-block;
+  padding: 0 var(--size-4-2);
+  border-radius: var(--radius-l);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.6;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.wi-badge-todo { color: var(--text-muted); }
+.wi-badge-doing { color: var(--color-blue); }
+.wi-badge-blocked { color: var(--color-red); }
+.wi-badge-done { color: var(--color-green); }
+.wi-badge-cancelled { color: var(--text-faint); }
+
+/* ---------- kanban ---------- */
+
+.wi-kanban {
+  display: flex;
+  gap: var(--size-4-2);
+  overflow-x: auto;
+  align-items: flex-start;
+  padding-bottom: var(--size-4-1);
+}
+
+.wi-kanban-col {
+  flex: 1 0 13em;
+  min-width: 13em;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: var(--size-4-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+.wi-kanban-col.wi-drop-target {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.wi-kanban-head {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.wi-kanban-count {
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.wi-kanban-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  min-height: 1.5em;
+}
+
+.wi-card {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: var(--size-4-1) var(--size-4-2);
+  cursor: grab;
+}
+.wi-card.wi-dragging {
+  opacity: 0.5;
+}
+.wi-card.wi-overdue {
+  box-shadow: inset 3px 0 0 var(--text-error);
+}
+.wi-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-1);
+}
+.wi-card-top .wi-type-icon {
+  margin-top: 2px;
+}
+.wi-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wi-card-path,
+.wi-card-dates {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-card.wi-status-done .wi-card-title,
+.wi-card.wi-status-cancelled .wi-card-title {
+  color: var(--text-muted);
+}
+
+/* ---------- árvore ---------- */
+
+.wi-tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: 2px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.wi-tree-row.wi-overdue .wi-tree-dates {
+  color: var(--text-error);
+}
+.wi-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--icon-xs) + 4px);
+  flex: none;
+  padding: 0;
+  color: var(--text-muted);
+}
+.wi-tree-toggle.clickable-icon {
+  padding: 0;
+}
+.wi-tree-toggle svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.wi-block input.wi-tree-check {
+  margin: 0;
+  flex: none;
+}
+.wi-tree-title {
+  flex: 1;
+  min-width: 0;
+}
+.wi-tree-row.wi-status-done .wi-tree-title,
+.wi-tree-row.wi-status-cancelled .wi-tree-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.wi-tree-dates {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+.wi-tree-actions {
+  display: inline-flex;
+  opacity: 0;
+}
+.wi-tree-row:hover .wi-tree-actions,
+.wi-tree-actions:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .wi-tree-actions { opacity: 1; }
+}

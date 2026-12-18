@@ -15,6 +15,14 @@ export interface ViewContext {
   rootId: string | null;
   sourcePath: string;
   today: string;
+  /** Estado da view que sobrevive a re-renders do mesmo bloco (só em memória). */
+  state: ViewState;
+}
+
+export interface ViewState {
+  collapsed: Set<string>;
+  /** Mês exibido no calendário, "YYYY-MM". */
+  month: string | null;
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -176,6 +184,28 @@ export function newItemInput(
     if (created) input.value = "";
   });
   return input;
+}
+
+/** "2026-12-18" → "18/12/2026"; com hora, "18/12/2026 10:00". */
+export function fmtDate(s: string | null): string {
+  if (!s) return "";
+  const [y, m, d] = s.slice(0, 10).split("-");
+  const t = s.length > 10 ? ` ${s.slice(11, 16)}` : "";
+  return `${d}/${m}/${y}${t}`;
+}
+
+/** Intervalo de datas legível: "01/12/2026 → 18/12/2026", "→ 18/12/2026" (prazo), "01/12/2026 →". */
+export function fmtRange(item: Item): string {
+  if (item.type === "meeting" && item.start && item.end && item.start.slice(0, 10) === item.end.slice(0, 10))
+    return `${fmtDate(item.start)}–${item.end.slice(11, 16)}`;
+  if (item.start && item.end) return `${fmtDate(item.start)} → ${fmtDate(item.end)}`;
+  if (item.end) return `→ ${fmtDate(item.end)}`;
+  if (item.start) return `${fmtDate(item.start)} →`;
+  return "";
+}
+
+export function statusBadge(parent: HTMLElement, status: Status): HTMLElement {
+  return parent.createSpan({ cls: `wi-badge wi-badge-${status}`, text: STATUS_LABEL[status] });
 }
 
 export function emptyState(parent: HTMLElement, text = "Nenhum item."): void {

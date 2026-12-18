@@ -4,7 +4,9 @@ import { formatDate } from "../model/dates";
 import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
 import { renderTable } from "../views/table";
-import type { ViewContext } from "../views/shared";
+import type { ViewContext, ViewState } from "../views/shared";
+import { renderKanban } from "../views/kanban";
+import { renderTree } from "../views/tree";
 import { parseConfig, type BlockConfig, type ViewKind } from "./config";
 
 const RENDER_DEBOUNCE_MS = 50;
@@ -12,7 +14,12 @@ const RENDER_DEBOUNCE_MS = 50;
 type Renderer = (el: HTMLElement, ctx: ViewContext) => void;
 const RENDERERS: Partial<Record<ViewKind, Renderer>> = {
   table: renderTable,
+  kanban: renderKanban,
+  tree: renderTree,
 };
+
+/** Views que sempre listam em ordem de árvore, qualquer que seja o sort. */
+const TREE_ORDER: ViewKind[] = ["tree", "gantt"];
 
 /** item_id do frontmatter da nota (cache de metadados, com o frontmatter do contexto como reserva). */
 export function noteItemId(plugin: WorkItemsPlugin, sourcePath: string, ctxFrontmatter: unknown): string | null {
@@ -28,6 +35,7 @@ export function noteItemId(plugin: WorkItemsPlugin, sourcePath: string, ctxFront
 export abstract class LiveBlock extends MarkdownRenderChild {
   private timer: number | null = null;
   private pending = false;
+  protected readonly viewState: ViewState = { collapsed: new Set(), month: null };
 
   constructor(
     el: HTMLElement,
@@ -152,7 +160,7 @@ export class ItemsBlock extends LiveBlock {
         status: config.status,
         tags: config.tags,
         depth: config.depth,
-        sort: config.sort,
+        sort: TREE_ORDER.includes(config.view) ? "tree" : config.sort,
       },
       { showCancelled: this.plugin.settings.showCancelled },
     );
@@ -163,6 +171,7 @@ export class ItemsBlock extends LiveBlock {
       rootId,
       sourcePath: this.sourcePath,
       today: formatDate(new Date()),
+      state: this.viewState,
     };
     const render = RENDERERS[config.view];
     if (!render) {
