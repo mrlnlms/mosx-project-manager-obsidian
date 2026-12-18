@@ -1,0 +1,109 @@
+# Work Items — plugin Obsidian
+
+Plugin Obsidian (`id: work-items`) de gestão de projetos: itens leves (projetos, atividades, reuniões, tarefas) num único `_data/items.jsonl` dentro do vault, com views embutidas editáveis (tabela, Kanban, árvore, calendário, Gantt) via blocos de código `items` e `item`.
+
+**Fonte da verdade da especificação: `SPEC.md`.** Este arquivo resume regras operacionais e convenções. Em caso de dúvida ou conflito com a spec, a spec manda — exceto nos desvios listados em §Desvios da spec.
+
+---
+
+## Layout do repositório
+
+```
+Project Manager/            raiz do repo
+  SPEC.md                   especificação completa (ler inteira antes de codar)
+  CLAUDE.md
+  src/                      código (estrutura em SPEC §8)
+  tests/                    vitest, fixture = samples/items.jsonl
+  samples/items.jsonl       fixture oficial (120 itens)
+  scripts/seed-dev-vault.mjs
+  Vault/                    vault de desenvolvimento (abre no Obsidian)
+```
+
+### Desvios da spec
+
+- **Vault de dev é `Vault/`, não `dev-vault/`.** O vault já existe com plugins de dev instalados. Onde a spec diz `dev-vault/`, ler `Vault/`.
+- **O seed não apaga nada.** A spec pede seed idempotente que "reinicia o vault a partir das amostras". Aqui o seed **sobrescreve** os arquivos que gera (`_data/items.jsonl`, as 14 notas da amostra, `Hub.md`) e não remove arquivos extras (notas criadas durante testes ficam). A config do Obsidian e os plugins de dev (`hot-reload`, `obsidian42-brat`, `dataview`) são preservados. `community-plugins.json` é mesclado (acrescenta `work-items`, mantém o resto).
+- **Versionamento do vault:** versionar só o que for necessário para reproduzir (nada, a princípio — o seed gera tudo). `Vault/` inteiro no `.gitignore`, exceto se decidirmos o contrário.
+
+---
+
+## Loop de desenvolvimento
+
+- `npm run dev` — esbuild em watch. Saída (`main.js`) vai **direto** para `Vault/.obsidian/plugins/work-items/`, junto com cópia de `manifest.json` e `styles.css`. Evitar symlink: não está verificado que o watcher do Obsidian segue symlink dentro de `.obsidian/`.
+- `npm run build` — build de produção (tsc --noEmit + esbuild minificado).
+- `npm test` — vitest.
+- `npm run seed` (`scripts/seed-dev-vault.mjs`) — (re)gera dados e notas do vault de dev. Com o Obsidian aberto, plugin novo só aparece depois de `app.plugins.loadManifests()` + `enablePluginAndSave('work-items')` (via `obsidian eval`).
+
+### Smoke em runtime: CLI do Obsidian
+
+`obsidian` (em `~/.local/bin`, app 1.16) fala com o app aberto. Sempre com `vault=Vault`:
+
+- `obsidian vault=Vault eval code="<expr>"` — avalia JS no app (expressão; sem `return` no topo, usar IIFE async para `await`).
+- `obsidian vault=Vault dev:errors` / `dev:console level=warn` — erros e console capturados.
+- `obsidian vault=Vault dev:screenshot path=<arquivo>` — screenshot.
+- `obsidian vault=Vault open path="Projetos/…md"`, `command id=work-items:<id>`, `plugin:reload id=work-items`.
+
+### Plugins de dev instalados em `Vault/`
+
+| Plugin | Para quê |
+|---|---|
+| `hot-reload` (pjeby) | Recarrega o plugin quando `main.js`/`styles.css` mudam. Só observa pastas de plugin que têm `.git` ou um arquivo `.hotreload` — o seed/build deve criar `Vault/.obsidian/plugins/work-items/.hotreload` (vazio). |
+| `obsidian42-brat` | Instalar versões beta de plugins a partir do GitHub (teste da release). |
+| `dataview` | Já estava no vault. Não é dependência do plugin; útil só para inspecionar. |
+
+### Hot-reload preserva o módulo JS
+
+Desabilitar/reabilitar descarta a classe do plugin, mas o módulo continua carregado: estado em module scope (`Map`, `WeakMap`, arrays, singletons) sobrevive entre reloads. Não guardar estado de sessão em module scope; se inevitável, resetar no `onunload`. Store, fila de escrita, timers de polling e listeners vivem na instância do plugin.
+
+---
+
+## Regras de arquitetura (cravadas pela spec)
+
+- **`model/` e `store/` não importam `obsidian`.** Módulos puros, testáveis com vitest. Disco só via interface `Storage` (`list`, `read`, `write`, `stat`, `exists`, `rename`), com uma implementação sobre `app.vault.adapter` e outra em memória/`fs` para testes.
+- **Zero dependências de runtime.** Tabela, Kanban, calendário e Gantt feitos à mão (DOM/CSS/SVG). Dev deps livres.
+- **Mobile:** `isDesktopOnly: false`. Nada de `fs`, `path`, `process`, `require('electron')` no código de produção.
+- **CSS:** só variáveis do tema do Obsidian; toda classe com prefixo `wi-`.
+- **"Verifique" na spec = verificar na API real do Obsidian** (`obsidian.d.ts` em `node_modules/obsidian`, ou teste no vault). Não inventar método.
+- **Fora do escopo (SPEC §2) é fora do escopo.** Mas nenhuma decisão pode impedir o que está em SPEC §12 (espelho no frontmatter, Google Calendar via `event_id`, projeção para planilha). Mudanças no esquema só aditivas.
+
+### Dados (resumo — detalhes em SPEC §3 e §4)
+
+- Ordem de chaves fixa ao serializar; chaves desconhecidas preservadas, depois das conhecidas, na ordem original. `event_id` sempre preservado.
+- `path` nunca é armazenado; é calculado.
+- Ordem das linhas não tem significado (filho pode vir antes do pai). Id repetido: vale o maior `updated`. Linha inválida: ignorar com `console.warn`.
+- Edição atualiza a linha **no lugar**; item novo vai ao **fim**. Diff mínimo é critério de aceite.
+- Escrita por fila serial + debounce ~300 ms + flush no `onunload`.
+- Mudança externa: **não depender de `vault.on('modify')` para `.jsonl`**. Comparar `mtime` via `adapter.stat` no focus da janela e a cada ~5 s enquanto houver view montada e aba visível.
+
+### Datas
+
+- `YYYY-MM-DD` é data local. **Nunca** `new Date("YYYY-MM-DD")` (interpreta como UTC). Montar com `new Date(y, m - 1, d)`.
+- Comparar strings ISO lexicograficamente é correto.
+- "Hoje" nos testes/aceites é `2026-12-18` — os testes devem injetar a data, não depender do relógio.
+
+### Blocos e views
+
+- Cada bloco renderizado usa `MarkdownRenderChild`; todo listener/timer é removido no `onunload` dele (Live Preview monta e desmonta blocos várias vezes).
+- **Não re-renderizar com campo focado dentro do bloco**: aplicar a atualização pendente no blur.
+- Erro de config ou `item_id` ausente vira mensagem dentro do bloco, nunca exceção.
+
+---
+
+## Marcos
+
+Implementar na ordem de SPEC §10 (M0 → M6). Cada marco: testes passando, **smoke no Obsidian real** e um commit. Parar e relatar ao fim de cada marco.
+
+Os números de aceite (21 itens em aberto no projeto de pesquisa, Kanban 6/7/2/21, subtree 61/26/17/11 etc.) viram asserções literais nos testes.
+
+### Checkpoint de runtime é obrigatório
+
+Testes vitest validam `model/` e `store/`. Não validam blocos, views, Live Preview, foco, `vault.on('rename')` nem `adapter`. A partir do M2, todo marco só fecha depois de abrir `Vault/` no Obsidian e rodar os cenários de aceite daquele marco. Relatar o que foi testado em runtime e o que não foi — "N testes verdes" não é critério de pronto.
+
+---
+
+## Convenções
+
+- TypeScript strict. Sem `any` que dê para tipar; sem `as` escondendo shape errado.
+- Commits: `~/.claude/scripts/commit.sh "mensagem"` (nunca `git commit` direto). Conventional commits em português (`feat:`, `fix:`, `chore:`, `test:`, `docs:`, `refactor:`), sem emoji.
+- Textos de interface em português (como na spec: "+ Novo item", "Mover para…", "Recarregar dados").
+- Não criar docs avulsos em `docs/`. Decisões novas que desviem da spec entram em §Desvios da spec deste arquivo.

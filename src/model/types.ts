@@ -1,0 +1,42 @@
+// Modelo de dados (SPEC §3). Puro, sem 'obsidian'.
+
+export const ITEM_TYPES = ["project", "activity", "meeting", "task"] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
+
+export const STATUSES = ["todo", "doing", "blocked", "done", "cancelled"] as const;
+export type Status = (typeof STATUSES)[number];
+
+/** Ordem canônica das chaves ao serializar. */
+export const KNOWN_KEYS = [
+  "id",
+  "type",
+  "parent_id",
+  "title",
+  "status",
+  "start",
+  "end",
+  "tags",
+  "note",
+  "event_id",
+  "created",
+  "updated",
+  "deleted",
+] as const;
+
+export interface Item {
+  id: string;
+  type: ItemType;
+  parent_id: string | null;
+  title: string;
+  status: Status;
+  start: string | null;
+  end: string | null;
+  tags: string[];
+  note: string | null;
+  event_id: string | null;
+  created: string;
+  updated: string;
+  deleted: boolean;
+  /** Chaves desconhecidas, preservadas na ordem original. */
+  extra?: Record<string, unknown>;
+}
