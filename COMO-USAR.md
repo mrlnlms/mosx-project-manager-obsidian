@@ -76,7 +76,7 @@ Errou o pai? menu ⋯ → **Mover para…**.
 
 ### Reorganizar na tabela (aba Em aberto)
 
-- **Mudar o tipo:** a coluna Tipo é um seletor com só o que vale naquele lugar. Atividade só aparece se o pai for projeto.
+- **Mudar o tipo:** a coluna Tipo é um seletor com só o que vale naquele lugar. Atividade só aparece se o pai for projeto. Reunião aparece sempre: o item ganha horário das 09:00 às 10:00 no dia dele (ou hoje), para você ajustar.
 - **Arrastar:** passe o mouse na linha e pegue a alça ⋮⋮ à esquerda.
     - Solte **em cima** de uma linha (ela fica destacada) para pôr o item dentro dela.
     - Solte **entre** linhas (aparece uma linha azul) para mudar a posição. Arrastando para a esquerda ou direita você escolhe o nível: mais à esquerda tira de dentro.

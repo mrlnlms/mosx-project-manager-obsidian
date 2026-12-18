@@ -65,23 +65,34 @@ describe("mudar tipo", () => {
   it("tarefa filha de projeto vira atividade e volta", async () => {
     const { store } = await makeStore();
     const t = store.create({ type: "task", title: "Solta", parent_id: "prj-pesquisa-de-usabilidade-app" });
-    expect(store.index.typeChoices(t.id)).toEqual(["activity", "task"]);
+    expect(store.index.typeChoices(t.id)).toEqual(["activity", "meeting", "task"]);
     expect(store.changeType(t.id, "activity").type).toBe("activity");
     expect(store.changeType(t.id, "task").type).toBe("task");
   });
 
   it("tarefa dentro de atividade não vira atividade; atividade com filhos vira tarefa", async () => {
     const { store } = await makeStore();
-    expect(store.index.typeChoices("tsk-escrever-plano-de-pesquisa")).toEqual(["task"]);
+    expect(store.index.typeChoices("tsk-escrever-plano-de-pesquisa")).toEqual(["meeting", "task"]);
     expect(() => store.changeType("tsk-escrever-plano-de-pesquisa", "activity")).toThrow(/projeto/);
-    expect(store.index.typeChoices("act-planejamento")).toEqual(["activity", "task"]);
-    expect(store.index.typeChoices("mtg-kickoff-com-stakeholders")).toEqual(["meeting"]);
+    expect(store.index.typeChoices("act-planejamento")).toEqual(["activity", "meeting", "task"]);
+    expect(store.index.typeChoices("mtg-kickoff-com-stakeholders")).toEqual(["meeting", "task"]);
   });
 
   it("projeto com atividades não deixa de ser projeto; tarefa raiz pode virar projeto", async () => {
     const { store } = await makeStore();
     expect(store.index.typeChoices("prj-pesquisa-de-usabilidade-app")).toEqual(["project"]);
     const t = store.create({ type: "task", title: "Raiz" });
-    expect(store.index.typeChoices(t.id)).toEqual(["project", "task"]);
+    expect(store.index.typeChoices(t.id)).toEqual(["project", "meeting", "task"]);
+  });
+
+  it("tarefa vira reunião no dia dela, 09:00–10:00; reunião volta a tarefa só com o dia", async () => {
+    const { store } = await makeStore();
+    const t = store.create({ type: "task", title: "Sync", parent_id: "act-planejamento", start: "2026-12-20", end: "2026-12-22" });
+    const m = store.changeType(t.id, "meeting");
+    expect([m.start, m.end]).toEqual(["2026-12-20T09:00", "2026-12-20T10:00"]);
+    const back = store.changeType(t.id, "task");
+    expect([back.start, back.end]).toEqual(["2026-12-20", "2026-12-20"]);
+    const u = store.create({ type: "task", title: "Sem data", parent_id: "act-planejamento" });
+    expect(store.changeType(u.id, "meeting").start).toBe("2026-12-18T09:00");
   });
 });

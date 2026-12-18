@@ -181,6 +181,15 @@ export class Store {
       throw new Error(attach.ok ? "Um item com atividades dentro só pode ser projeto." : attach.reason);
     }
     const next: Item = { ...cur, type, updated: formatStamp(this.now()) };
+    if (type === "meeting") {
+      // reunião exige início e fim com hora: o dia do item (ou hoje), 09:00–10:00
+      const day = (cur.start ?? cur.end ?? formatDate(this.now())).slice(0, 10);
+      next.start = `${day}T09:00`;
+      next.end = `${day}T10:00`;
+    } else if (cur.type === "meeting") {
+      next.start = cur.start?.slice(0, 10) ?? null;
+      next.end = cur.end?.slice(0, 10) ?? null;
+    }
     this.assertValid(next);
     this.replace(next);
     this.commit();

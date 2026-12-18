@@ -10,6 +10,7 @@ import {
   TYPE_LABEL,
   attachContextMenu,
   emptyState,
+  fmtRange,
   guard,
   menuButton,
   newItemInput,
@@ -414,7 +415,9 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       for (const t of choices) sel.createEl("option", { value: t, text: TYPE_LABEL[t] });
       sel.value = item.type;
       sel.addEventListener("change", () => {
-        if (!guard(() => store.changeType(item.id, sel.value as ItemType))) sel.value = item.type;
+        const next = guard(() => store.changeType(item.id, sel.value as ItemType));
+        if (!next) sel.value = item.type;
+        else if (next.type === "meeting") new Notice(`"${next.title}" virou reunião: ${fmtRange(next)}. Ajuste o horário nas colunas de data.`);
       });
       return;
     }

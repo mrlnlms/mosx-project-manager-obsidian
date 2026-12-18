@@ -182,13 +182,12 @@ export class ItemIndex {
     return it.depends_on.map((d) => this.byId.get(d)).filter((d): d is Item => !!d);
   }
 
-  /** Tipos que `id` pode assumir onde está: respeita o pai e os filhos. Reunião não entra (exige hora). */
+  /** Tipos que `id` pode assumir onde está: respeita o pai e os filhos (atividade dentro → só projeto). */
   typeChoices(id: string): ItemType[] {
     const it = this.byId.get(id);
     if (!it) return [];
-    if (it.type === "meeting") return ["meeting"];
     const kids = this.children(id);
-    return (["project", "activity", "task"] as const).filter(
+    return (["project", "activity", "meeting", "task"] as const).filter(
       (t) => t === it.type || (this.canAttach(t, it.parent_id).ok && kids.every((k) => k.type !== "activity" || t === "project")),
     );
   }
