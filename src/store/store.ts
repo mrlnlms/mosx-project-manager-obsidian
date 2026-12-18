@@ -144,6 +144,7 @@ export class Store {
       updated: stamp,
       deleted: false,
       depends_on: [],
+      order: null,
     };
     this.assertValid(item);
     this.lines.push({ raw: serializeItem(item), item });
@@ -169,6 +170,44 @@ export class Store {
     this.replace(next);
     this.commit();
     return next;
+  }
+
+  /** Muda o tipo (projeto/atividade/tarefa), se for válido onde o item está. */
+  changeType(id: string, type: ItemType): Item {
+    const cur = this.requireItem(id);
+    if (cur.type === type) return cur;
+    if (!this.index.typeChoices(id).includes(type)) {
+      const attach = this.index.canAttach(type, cur.parent_id);
+      throw new Error(attach.ok ? "Um item com atividades dentro só pode ser projeto." : attach.reason);
+    }
+    const next: Item = { ...cur, type, updated: formatStamp(this.now()) };
+    this.assertValid(next);
+    this.replace(next);
+    this.commit();
+    return next;
+  }
+
+  /**
+   * Coloca `id` como filho de `parentId` na posição `index` (entre os irmãos, sem contar ele mesmo).
+   * Renumera `order` dos irmãos (1, 2, 3…); só as linhas cuja posição muda são reescritas.
+   */
+  reorder(id: string, parentId: string | null, index: number): Item {
+    const cur = this.requireItem(id);
+    if (parentId !== cur.parent_id) {
+      const check = this.index.canMove(id, parentId);
+      if (!check.ok) throw new Error(check.reason);
+    }
+    const siblings = this.index.children(parentId).filter((s) => s.id !== id);
+    const at = Math.max(0, Math.min(index, siblings.length));
+    siblings.splice(at, 0, cur);
+    const stamp = formatStamp(this.now());
+    siblings.forEach((s, i) => {
+      const order = i + 1;
+      if (s.id === id) this.replace({ ...s, parent_id: parentId, order, updated: stamp });
+      else if (s.order !== order) this.replace({ ...s, order, updated: stamp });
+    });
+    this.commit();
+    return this.requireItem(id);
   }
 
   /** `id` passa a depender de `onId` (onId termina antes de id começar). */

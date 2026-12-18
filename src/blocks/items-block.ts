@@ -98,6 +98,8 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     const a = this.containerEl.ownerDocument.activeElement;
     if (!(a instanceof HTMLElement) || !this.containerEl.contains(a)) return false;
     if (!a.matches("input, select, textarea")) return false;
+    // a própria ação do campo pediu redesenho (ex.: Tab na tabela muda o recuo); o foco volta por data-wi-key
+    if (a.dataset.wiRerender) return false;
     if (a.matches(".wi-new-input") && !(a as HTMLInputElement).value) return false;
     return true;
   }
@@ -124,7 +126,11 @@ export abstract class LiveBlock extends MarkdownRenderChild {
         s.scrollTop = top;
       }
     }
-    if (focusKey) el.querySelector<HTMLElement>(`[data-wi-key="${focusKey}"]`)?.focus();
+    if (focusKey) {
+      const f = el.querySelector<HTMLElement>(`[data-wi-key="${focusKey}"]`);
+      f?.focus();
+      if (f instanceof HTMLInputElement && f.type === "text") f.setSelectionRange(f.value.length, f.value.length);
+    }
   }
 
   protected error(message: string): void {

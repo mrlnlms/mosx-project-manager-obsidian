@@ -1,0 +1,170 @@
+# Como usar o Work Items
+
+Roteiro para testar do zero: criar um projeto, pôr atividades e tarefas dentro dele e ver tudo nas abas.
+
+**Você não escreve YAML para criar nada.** Projetos, atividades e tarefas nascem por comandos e botões. O YAML só aparece se você quiser montar uma visão sua numa nota qualquer (última seção).
+
+Hierarquia: **projeto → atividade → tarefa**. Atividade só existe dentro de projeto. Tarefa pode ficar no projeto, numa atividade ou dentro de outra tarefa (subtarefa). Tudo fica gravado em `Vault/_data/items.jsonl`, uma linha por item.
+
+---
+
+## 1. Criar o projeto
+
+1. No Obsidian, `Cmd+P` → **Work Items: Novo projeto**.
+2. Digite o nome (ex.: `Mudança de apartamento`) → Enter.
+3. A nota do projeto abre sozinha em `Projetos/`. O plugin já escreve nela:
+
+````markdown
+---
+item_id: prj-mudanca-de-apartamento
+---
+
+```item
+```
+
+## Itens
+```items
+scope: this
+views:
+  - name: Em aberto
+    view: table
+    status: [todo, doing, blocked]
+    columns: [title, type, status, start, end, path]
+    sort: tree
+  - name: Quadro
+    view: kanban
+    types: [task]
+  - name: Cronograma
+    view: gantt
+  - name: Calendário
+    view: calendar
+```
+
+## Notas
+````
+
+Esse texto não precisa ser tocado. No modo de leitura ou Live Preview ele vira:
+
+- **Painel** (bloco `item`): título, status, datas, tags, "Depende de" e os botões **+ Atividade** e **+ Tarefa**.
+- **Abas** (bloco `items`): Em aberto, Quadro, Cronograma, Calendário, com os filhos deste projeto.
+
+## 2. Adicionar atividades
+
+1. Na nota do projeto, clique em **+ Atividade** no painel do topo.
+2. Digite `Escolher apartamento` → Enter. Repita com `Fazer a mudança`.
+3. As duas aparecem na aba **Em aberto**.
+
+Para dar nota própria a uma atividade (com painel e abas iguais): ícone de nota ao lado do título na tabela, ou menu ⋯ da linha → **Criar nota**.
+
+## 3. Adicionar tarefas
+
+| Onde você está | Como criar | A tarefa fica dentro de |
+|---|---|---|
+| Nota do projeto, linha da atividade | menu ⋯ → **Adicionar filho** | da atividade |
+| Nota da atividade | **+ Novo item** no fim da tabela, ou **+ Tarefa** no painel | da atividade |
+| Nota do projeto, fim da tabela | **+ Novo item** | do projeto (sem atividade) |
+| Linha de uma tarefa | menu ⋯ → **Adicionar filho** | da tarefa (subtarefa) |
+| Aba Quadro | **+ Novo** no pé de uma coluna | do item da nota, já com o status da coluna |
+
+Sugestão:
+
+- Em "Escolher apartamento": `Listar bairros`, `Visitar 3 apartamentos`, `Assinar contrato`.
+- Em "Fazer a mudança": `Contratar transportadora`, `Empacotar`, `Trocar endereço no banco`.
+- Em "Empacotar": `Comprar caixas` (subtarefa).
+
+Errou o pai? menu ⋯ → **Mover para…**.
+
+### Reorganizar na tabela (aba Em aberto)
+
+- **Mudar o tipo:** a coluna Tipo é um seletor com só o que vale naquele lugar. Atividade só aparece se o pai for projeto.
+- **Arrastar:** passe o mouse na linha e pegue a alça ⋮⋮ à esquerda. Para cima e para baixo muda a posição. Para a direita põe a linha dentro da de cima; para a esquerda tira. Linha vermelha = lugar proibido (ex.: atividade dentro de atividade).
+- **Teclado:** no título, **Tab** põe o item dentro do irmão de cima e **Shift+Tab** tira um nível.
+- **Recolher:** a seta ao lado do título esconde ou mostra os filhos.
+
+Depois de reordenar manualmente, a ordem que vale é a sua, e não mais a data de início. Itens novos entram no fim.
+
+## 4. Datas, status, abas e dependências
+
+Item sem data não aparece no Cronograma nem no Calendário. Comece pelas datas.
+
+- **Em aberto:** preencha início e fim nas colunas de data; status pelo seletor. Item "Feito" sai desta aba.
+- **Quadro:** arraste cartões entre colunas para mudar o status (só tarefas).
+- **Cronograma:** arraste o meio da barra para mover; as bordas mudam só início ou só fim; clique abre a edição rápida.
+- **Calendário:** cada item no seu dia; clique no dia lista tudo.
+
+Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depende de `Assinar contrato`:
+
+1. No Cronograma, passe o mouse na linha de "Assinar contrato": aparece uma bolinha na ponta direita da barra.
+2. Arraste até a linha de "Empacotar" e solte. Surge uma seta (vermelha se "Empacotar" começa antes do fim de "Assinar contrato").
+3. Para remover: clique na seta, ou o × no campo "Depende de".
+
+Sem o Gantt: menu ⋯ → **Adicionar dependência…**, ou o **+** do campo "Depende de".
+
+## 5. Apagar o teste
+
+Abra a nota **Hub** (lista tudo em aberto) → menu ⋯ da linha do projeto → **Excluir**. O aviso diz quantos filhos vão junto. A nota não é apagada.
+
+---
+
+## Snippets (opcional): sua própria visão em qualquer nota
+
+`Cmd+P` → **Work Items: Inserir bloco items** cola um bloco mínimo. Exemplos:
+
+Tudo o que está em aberto no vault, por data:
+
+````markdown
+```items
+view: table
+scope: all
+status: [todo, doing, blocked]
+sort: start
+columns: [title, type, status, start, end, path]
+```
+````
+
+Quadro de tarefas de um projeto específico (pelo id, visto no frontmatter da nota dele):
+
+````markdown
+```items
+view: kanban
+scope: prj-mudanca-de-apartamento
+types: [task]
+```
+````
+
+Várias abas num bloco só:
+
+````markdown
+```items
+scope: all
+views: [table, kanban, gantt, calendar]
+```
+````
+
+Painel de propriedades da nota (precisa de `item_id` no frontmatter):
+
+````markdown
+```item
+```
+````
+
+### Chaves do bloco `items`
+
+| Chave | Valores | Padrão |
+|---|---|---|
+| `view` | `table`, `kanban`, `tree`, `calendar`, `gantt` | `table` |
+| `views` | lista de views ou de `{name, view, ...chaves}` (abas) | — |
+| `scope` | `this` (item da nota), `all`, ou um id | `this` |
+| `include_self` | `true`/`false` (mostra o próprio item do escopo) | `false` |
+| `types` | `[project, activity, meeting, task]` | todos |
+| `status` | `[todo, doing, blocked, done, cancelled]` | todos |
+| `tags` | lista de tags | — |
+| `depth` | níveis abaixo do escopo (`0` = todos) | `0` |
+| `sort` | `tree`, `start`, `end`, `title`, `created`, `updated` | `tree` |
+| `columns` | `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`, `depends` | `title, status, start, end, path` |
+| `new_type` | tipo criado por "+ Novo item" | `task` |
+| `zoom` (Gantt) | `day`, `week`, `month` | `week` |
+| `show_undated` (Gantt) | `true`/`false` | `false` |
+| `date_field` (Calendário) | `start`, `end`, `span` | `end` |
+
+`view` e `views` juntos dão erro. Erro de configuração aparece dentro do bloco, em vez de quebrar a nota.

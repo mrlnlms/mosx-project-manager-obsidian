@@ -22,6 +22,7 @@ export const KNOWN_KEYS = [
   "updated",
   "deleted",
   "depends_on",
+  "order",
 ] as const;
 
 export interface Item {
@@ -43,6 +44,11 @@ export interface Item {
    * Campo acrescentado depois da spec: só é gravado quando não está vazio.
    */
   depends_on: string[];
+  /**
+   * Posição manual entre os irmãos (menor vem antes). Acrescentado depois da spec:
+   * só existe depois que o usuário reordena; ausente = ordem por data (siblingOrder).
+   */
+  order: number | null;
   /** Chaves desconhecidas, preservadas na ordem original. */
   extra?: Record<string, unknown>;
 }

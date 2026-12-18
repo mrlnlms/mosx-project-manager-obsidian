@@ -12,8 +12,16 @@ export interface PathInfo {
 
 export type MoveCheck = { ok: true } | { ok: false; reason: string };
 
-/** Ordem de irmãos: start (sem data por último), depois created. */
+/**
+ * Ordem de irmãos: posição manual (`order`) primeiro; quem não tem vem depois,
+ * por start (sem data por último), depois created.
+ */
 export function siblingOrder(a: Item, b: Item): number {
+  if (a.order !== b.order) {
+    if (a.order === null) return 1;
+    if (b.order === null) return -1;
+    return a.order - b.order;
+  }
   if (a.start !== b.start) {
     if (a.start === null) return 1;
     if (b.start === null) return -1;
@@ -172,6 +180,17 @@ export class ItemIndex {
     const it = this.byId.get(id);
     if (!it) return [];
     return it.depends_on.map((d) => this.byId.get(d)).filter((d): d is Item => !!d);
+  }
+
+  /** Tipos que `id` pode assumir onde está: respeita o pai e os filhos. Reunião não entra (exige hora). */
+  typeChoices(id: string): ItemType[] {
+    const it = this.byId.get(id);
+    if (!it) return [];
+    if (it.type === "meeting") return ["meeting"];
+    const kids = this.children(id);
+    return (["project", "activity", "task"] as const).filter(
+      (t) => t === it.type || (this.canAttach(t, it.parent_id).ok && kids.every((k) => k.type !== "activity" || t === "project")),
+    );
   }
 
   /** `id` pode passar a depender de `onId`? Sem auto-dependência, sem ancestral/descendente, sem ciclo. */

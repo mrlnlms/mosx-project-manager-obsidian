@@ -878,3 +878,76 @@
 .wi-gantt-row.wi-link-invalid .wi-gantt-track {
   background: color-mix(in srgb, var(--text-error) 12%, transparent);
 }
+
+/* ---------- tabela: ordem manual, recuo e tipo ---------- */
+
+.wi-table-wrap {
+  position: relative;
+}
+.wi-table th.wi-col-handle,
+.wi-table td.wi-col-handle {
+  width: 18px;
+  padding: 0;
+}
+.wi-table td.wi-col-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  text-align: center;
+}
+.wi-drag-active,
+.wi-drag-active * {
+  user-select: none;
+}
+.wi-drag-handle {
+  display: inline-flex;
+  padding: 2px 0;
+  color: var(--text-faint);
+  opacity: 0;
+}
+.wi-drag-handle svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.wi-row:hover .wi-drag-handle,
+.wi-row-dragging .wi-drag-handle {
+  opacity: 1;
+}
+@media (hover: none) {
+  .wi-drag-handle { opacity: 0.6; }
+}
+.wi-row-dragging {
+  opacity: 0.4;
+}
+.wi-drag-active .wi-drag-handle {
+  cursor: grabbing;
+}
+.wi-drop-line {
+  position: absolute;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+  z-index: 3;
+}
+.wi-drop-line::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--interactive-accent);
+  background: var(--background-primary);
+  box-sizing: border-box;
+}
+.wi-drop-line.wi-drop-invalid {
+  background: var(--text-error);
+}
+.wi-drop-line.wi-drop-invalid::before {
+  border-color: var(--text-error);
+}
+.wi-block select.wi-type-select {
+  min-width: 7em;
+}

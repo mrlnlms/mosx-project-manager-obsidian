@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { fileLines, makeStore, SAMPLE } from "./helpers";
+
+const lines = SAMPLE.trimEnd().split("\n");
+const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+
+describe("ordem manual", () => {
+  it("reorder renumera os irmãos e muda só as linhas deles", async () => {
+    const { store, storage } = await makeStore();
+    expect(ids(store.children("act-planejamento"))).toEqual([
+      "mtg-kickoff-com-stakeholders",
+      "tsk-escrever-plano-de-pesquisa",
+      "tsk-construir-roteiro-de-sessao",
+    ]);
+    store.reorder("tsk-construir-roteiro-de-sessao", "act-planejamento", 0);
+    expect(ids(store.children("act-planejamento"))).toEqual([
+      "tsk-construir-roteiro-de-sessao",
+      "mtg-kickoff-com-stakeholders",
+      "tsk-escrever-plano-de-pesquisa",
+    ]);
+    await store.flush();
+    const after = fileLines(storage);
+    const changed = after.map((l, i) => (l && l !== lines[i] ? i : -1)).filter((i) => i >= 0);
+    expect(changed.length).toBe(3);
+    expect(Object.keys(JSON.parse(after[changed[0]])).at(-1)).toBe("order");
+  });
+
+  it("segundo reorder só reescreve quem mudou de posição", async () => {
+    const { store, storage } = await makeStore();
+    store.reorder("tsk-construir-roteiro-de-sessao", "act-planejamento", 0);
+    await store.flush();
+    const before = fileLines(storage);
+    store.reorder("tsk-escrever-plano-de-pesquisa", "act-planejamento", 1);
+    await store.flush();
+    const after = fileLines(storage);
+    expect(after.filter((l, i) => l !== before[i]).length).toBe(2);
+  });
+
+  it("item novo sem order vai para o fim do grupo ordenado", async () => {
+    const { store } = await makeStore();
+    store.reorder("tsk-construir-roteiro-de-sessao", "act-planejamento", 0);
+    const n = store.create({ type: "task", title: "Nova", parent_id: "act-planejamento", start: "2026-01-01" });
+    expect(ids(store.children("act-planejamento")).at(-1)).toBe(n.id);
+  });
+
+  it("reorder com outro pai move e valida a hierarquia", async () => {
+    const { store } = await makeStore();
+    store.reorder("tsk-escrever-plano-de-pesquisa", "act-recrutamento", 0);
+    expect(store.get("tsk-escrever-plano-de-pesquisa")?.parent_id).toBe("act-recrutamento");
+    expect(ids(store.children("act-recrutamento"))[0]).toBe("tsk-escrever-plano-de-pesquisa");
+    expect(() => store.reorder("act-planejamento", "act-recrutamento", 0)).toThrow(/projeto/);
+    expect(() => store.reorder("act-planejamento", "tsk-construir-roteiro-de-sessao", 0)).toThrow();
+  });
+});
+
+describe("mudar tipo", () => {
+  it("tarefa filha de projeto vira atividade e volta", async () => {
+    const { store } = await makeStore();
+    const t = store.create({ type: "task", title: "Solta", parent_id: "prj-pesquisa-de-usabilidade-app" });
+    expect(store.index.typeChoices(t.id)).toEqual(["activity", "task"]);
+    expect(store.changeType(t.id, "activity").type).toBe("activity");
+    expect(store.changeType(t.id, "task").type).toBe("task");
+  });
+
+  it("tarefa dentro de atividade não vira atividade; atividade com filhos vira tarefa", async () => {
+    const { store } = await makeStore();
+    expect(store.index.typeChoices("tsk-escrever-plano-de-pesquisa")).toEqual(["task"]);
+    expect(() => store.changeType("tsk-escrever-plano-de-pesquisa", "activity")).toThrow(/projeto/);
+    expect(store.index.typeChoices("act-planejamento")).toEqual(["activity", "task"]);
+    expect(store.index.typeChoices("mtg-kickoff-com-stakeholders")).toEqual(["meeting"]);
+  });
+
+  it("projeto com atividades não deixa de ser projeto; tarefa raiz pode virar projeto", async () => {
+    const { store } = await makeStore();
+    expect(store.index.typeChoices("prj-pesquisa-de-usabilidade-app")).toEqual(["project"]);
+    const t = store.create({ type: "task", title: "Raiz" });
+    expect(store.index.typeChoices(t.id)).toEqual(["project", "task"]);
+  });
+});
