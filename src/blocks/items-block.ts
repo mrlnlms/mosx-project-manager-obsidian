@@ -7,15 +7,19 @@ import { renderTable } from "../views/table";
 import type { ViewContext, ViewState } from "../views/shared";
 import { renderKanban } from "../views/kanban";
 import { renderTree } from "../views/tree";
+import { renderCalendar } from "../views/calendar";
+import { renderGantt } from "../views/gantt";
 import { parseConfig, type BlockConfig, type ViewKind } from "./config";
 
 const RENDER_DEBOUNCE_MS = 50;
 
 type Renderer = (el: HTMLElement, ctx: ViewContext) => void;
-const RENDERERS: Partial<Record<ViewKind, Renderer>> = {
+const RENDERERS: Record<ViewKind, Renderer> = {
   table: renderTable,
   kanban: renderKanban,
   tree: renderTree,
+  calendar: renderCalendar,
+  gantt: renderGantt,
 };
 
 /** Views que sempre listam em ordem de árvore, qualquer que seja o sort. */
@@ -173,12 +177,7 @@ export class ItemsBlock extends LiveBlock {
       today: formatDate(new Date()),
       state: this.viewState,
     };
-    const render = RENDERERS[config.view];
-    if (!render) {
-      this.error(`A view "${config.view}" ainda não está disponível.`);
-      return;
-    }
     el.addClass(`wi-view-${config.view}`);
-    render(el, ctx);
+    RENDERERS[config.view](el, ctx);
   }
 }

@@ -1,9 +1,9 @@
 // Bloco `item`: painel de propriedades da nota (SPEC §6.3).
 import { setIcon } from "obsidian";
-import { STATUSES, type Item } from "../model/types";
+import type { Item } from "../model/types";
 import { noteFile } from "../notes/promote";
 import { openNote } from "../ui/actions";
-import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
+import { renderItemFields } from "../ui/fields";
 import { LiveBlock, noteItemId } from "./items-block";
 
 export class ItemBlock extends LiveBlock {
@@ -31,60 +31,7 @@ export class ItemBlock extends LiveBlock {
     crumbs.createSpan({ cls: "wi-crumb wi-crumb-self", text: item.title });
     if (path.orphan) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ pai ausente" });
 
-    const grid = el.createDiv({ cls: "wi-props" });
-    const row = (label: string) => {
-      grid.createDiv({ cls: "wi-prop-label", text: label });
-      return grid.createDiv({ cls: "wi-prop-value" });
-    };
-
-    const typeCell = row("Tipo");
-    typeIcon(typeCell, item.type);
-    typeCell.createSpan({ text: ` ${TYPE_LABEL[item.type]}` });
-
-    const title = row("Título").createEl("input", { type: "text", cls: "wi-cell-input", value: item.title });
-    title.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) title.blur();
-      else if (e.key === "Escape") {
-        title.value = item.title;
-        title.blur();
-      }
-    });
-    title.addEventListener("change", () => {
-      const v = title.value.trim();
-      if (v !== item.title && !guard(() => store.update(item.id, { title: v }))) title.value = item.title;
-    });
-
-    const sel = row("Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
-    for (const s of STATUSES) sel.createEl("option", { value: s, text: STATUS_LABEL[s] });
-    sel.value = item.status;
-    sel.addEventListener("change", () => {
-      if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = item.status;
-    });
-
-    for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
-      const input = row(label).createEl("input", {
-        type: item.type === "meeting" ? "datetime-local" : "date",
-        cls: "wi-cell-input wi-date-input",
-      });
-      input.value = item[field] ?? "";
-      input.addEventListener("change", () => {
-        const v = input.value || null;
-        if (v !== item[field] && !guard(() => store.update(item.id, { [field]: v }))) input.value = item[field] ?? "";
-      });
-    }
-
-    const tagsText = item.tags.join(", ");
-    const tags = row("Tags").createEl("input", { type: "text", cls: "wi-cell-input", value: tagsText, attr: { placeholder: "separadas por vírgula" } });
-    tags.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) tags.blur();
-    });
-    tags.addEventListener("change", () => {
-      const list = tags.value
-        .split(",")
-        .map((t) => t.trim().replace(/^#/, ""))
-        .filter(Boolean);
-      if (list.join(", ") !== tagsText && !guard(() => store.update(item.id, { tags: list }))) tags.value = tagsText;
-    });
+    renderItemFields(el, item, store);
 
     const parent = item.parent_id ? store.get(item.parent_id) : undefined;
     if (parent) {
