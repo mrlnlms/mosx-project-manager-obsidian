@@ -1,8 +1,8 @@
 // Bloco `item`: painel de propriedades da nota (SPEC §6.3).
 import { setIcon } from "obsidian";
-import type { Item, ItemType } from "../model/types";
+import type { Item } from "../model/types";
 import { noteFile } from "../notes/promote";
-import { addChild, openNote } from "../ui/actions";
+import { addChildButtons, openNote } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
 import { LiveBlock, noteItemId } from "./items-block";
 
@@ -41,14 +41,7 @@ export class ItemBlock extends LiveBlock {
       b.createSpan({ text: parent.note ? `Abrir pai: ${parent.title}` : `Pai: ${parent.title} (criar nota)` });
       b.addEventListener("click", () => void openNote(this.plugin, parent));
     }
-    // Atividade só pode nascer dentro de projeto e "+ Novo item" cria tarefa (SPEC §6.1): o painel é o caminho.
-    const kinds: [ItemType, string][] = item.type === "project" ? [["activity", "Atividade"], ["task", "Tarefa"]] : [["task", "Tarefa"]];
-    for (const [type, label] of kinds) {
-      const b = actions.createEl("button", { cls: "wi-add-child-btn" });
-      setIcon(b.createSpan({ cls: "wi-btn-icon" }), "plus");
-      b.createSpan({ text: label });
-      b.addEventListener("click", () => addChild(this.plugin, item, type));
-    }
+    addChildButtons(actions, this.plugin, item);
   }
 
   private crumb(parent: HTMLElement, a: Item): void {

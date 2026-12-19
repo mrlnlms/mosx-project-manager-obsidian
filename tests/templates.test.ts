@@ -4,9 +4,11 @@ import { noteTemplate } from "../src/notes/templates";
 import { parse as parseYamlLite } from "yaml";
 
 describe("noteTemplate", () => {
-  it("projeto: frontmatter, bloco item e um bloco items com 4 abas", () => {
+  it("projeto: frontmatter sem bloco item e um bloco items com 4 abas", () => {
     const t = noteTemplate("project", "prj-x");
-    expect(t.startsWith("---\nitem_id: prj-x\n---\n\n```item\n```\n")).toBe(true);
+    expect(t.startsWith("---\nitem_id: prj-x\n---\n\n## Itens\n")).toBe(true);
+    expect(t).not.toContain("```item\n");
+    expect(noteTemplate("activity", "act-x").startsWith("---\nitem_id: act-x\n---\n\n```item\n```\n")).toBe(true);
     expect(t.match(/```items/g)?.length).toBe(1);
     const yaml = t.slice(t.indexOf("```items\n") + 9, t.indexOf("```", t.indexOf("```items\n") + 9));
     const { tabs } = parseBlock(parseYamlLite(yaml));

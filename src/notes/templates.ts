@@ -3,8 +3,9 @@ import type { ItemType } from "../model/types";
 
 const FENCE = "```";
 
-function header(id: string): string {
-  return `---\nitem_id: ${id}\n---\n\n${FENCE}item\n${FENCE}\n`;
+/** Frontmatter e, fora de projeto, o painel `item` (o projeto abre os campos pelo cabeçalho da aba). */
+function header(id: string, panel = true): string {
+  return `---\nitem_id: ${id}\n---\n` + (panel ? `\n${FENCE}item\n${FENCE}\n` : "");
 }
 
 function itemsBlock(lines: string[]): string {
@@ -16,7 +17,7 @@ export function noteTemplate(type: ItemType, id: string): string {
     case "project":
     case "activity":
       return [
-        header(id),
+        header(id, type !== "project"),
         "## Itens",
         itemsBlock([
           "scope: this",

@@ -104,4 +104,22 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
     if (list.join(", ") !== cur().tags.join(", ") && !guard(() => store.update(item.id, { tags: list })))
       tags.value = cur().tags.join(", ");
   });
+
+  const desc = row("Descrição").createEl("textarea", {
+    cls: "wi-cell-input wi-desc-input",
+    attr: { rows: "3", placeholder: "Texto livre" },
+  });
+  desc.value = item.description ?? "";
+  desc.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      desc.value = cur().description ?? "";
+      desc.blur();
+    }
+  });
+  desc.addEventListener("change", () => {
+    const v = desc.value.trim() || null;
+    if (v !== cur().description && !guard(() => store.update(item.id, { description: v })))
+      desc.value = cur().description ?? "";
+  });
 }

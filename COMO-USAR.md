@@ -19,9 +19,6 @@ Hierarquia: **projeto → atividade → tarefa**. Atividade só existe dentro de
 item_id: prj-mudanca-de-apartamento
 ---
 
-```item
-```
-
 ## Itens
 ```items
 scope: this
@@ -33,11 +30,12 @@ views:
     sort: tree
   - name: Quadro
     view: kanban
-    types: [task]
+    types: [task, meeting]
   - name: Cronograma
     view: gantt
   - name: Calendário
     view: calendar
+    date_field: span
 ```
 
 ## Notas
@@ -45,16 +43,17 @@ views:
 
 Esse texto não precisa ser tocado. No modo de leitura ou Live Preview ele vira:
 
-- **Painel** (bloco `item`): título, status, datas, tags, "Depende de" e os botões **+ Atividade** e **+ Tarefa**.
 - **Abas** (bloco `items`): Em aberto, Quadro, Cronograma, Calendário, com os filhos deste projeto.
+
+Os campos do próprio projeto (status, datas, tags, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre a edição rápida com os botões **+ Atividade** e **+ Tarefa**.
 
 ## 2. Adicionar atividades
 
-1. Na nota do projeto, clique em **+ Atividade** no painel do topo.
+1. Na nota do projeto, clique em **Editar projeto** (canto superior direito da aba) → **+ Atividade**.
 2. Digite `Escolher apartamento` → Enter. Repita com `Fazer a mudança`.
 3. As duas aparecem na aba **Em aberto**.
 
-Para dar nota própria a uma atividade (com painel e abas iguais): ícone de nota ao lado do título na tabela, ou menu ⋯ da linha → **Criar nota**.
+Para dar nota própria a uma atividade (com painel de campos no topo e as mesmas abas): ícone de nota ao lado do título na tabela, ou menu ⋯ da linha → **Criar nota**.
 
 ## 3. Adicionar tarefas
 
@@ -144,7 +143,7 @@ views: [table, kanban, gantt, calendar]
 ```
 ````
 
-Painel de propriedades da nota (precisa de `item_id` no frontmatter):
+Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; as notas de atividade, reunião e tarefa já vêm com ele, as de projeto não):
 
 ````markdown
 ```item

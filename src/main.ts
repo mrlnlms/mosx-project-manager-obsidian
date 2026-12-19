@@ -1,11 +1,13 @@
-import { Editor, Notice, Plugin, TFile, normalizePath } from "obsidian";
+import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
 import { openNote } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
 import { guard } from "./views/shared";
-import { ItemsBlock } from "./blocks/items-block";
+import { ItemsBlock, noteItemId } from "./blocks/items-block";
+import type { Item } from "./model/types";
+import { QuickEditModal } from "./ui/quick-edit";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
 import { VaultStorage } from "./vault-storage";
@@ -25,6 +27,8 @@ export default class WorkItemsPlugin extends Plugin {
   private tabs: Record<string, number> = {};
   private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
+  /** Botão "Editar projeto" no cabeçalho de cada aba que mostra uma nota de projeto. */
+  private readonly headerActions = new Map<MarkdownView, HTMLElement>();
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -92,6 +96,14 @@ export default class WorkItemsPlugin extends Plugin {
       },
     });
 
+    // Nota de projeto não traz o bloco `item`: os campos abrem por um botão no cabeçalho da aba.
+    const sync = () => this.syncHeaderActions();
+    this.registerEvent(this.app.workspace.on("layout-change", sync));
+    this.registerEvent(this.app.workspace.on("file-open", sync));
+    this.registerEvent(this.app.metadataCache.on("changed", sync));
+    this.register(this.subscribe(sync));
+    this.app.workspace.onLayoutReady(() => void this.ready.then(sync));
+
     // Mudança externa: foco da janela e polling enquanto houver bloco montado e aba visível.
     this.registerDomEvent(window, "focus", () => void this.store.checkExternal());
     this.registerInterval(
@@ -108,6 +120,35 @@ export default class WorkItemsPlugin extends Plugin {
       void this.persist();
     }
     this.unwireStore?.();
+    for (const el of this.headerActions.values()) el.remove();
+    this.headerActions.clear();
+  }
+
+  /** Projeto cuja nota está aberta na view (item_id do frontmatter), se houver. */
+  private projectOf(view: MarkdownView): Item | null {
+    const id = view.file ? noteItemId(this, view.file.path, null) : null;
+    const item = id ? this.store.get(id) : undefined;
+    return item && item.type === "project" ? item : null;
+  }
+
+  private syncHeaderActions(): void {
+    const keep = new Set<MarkdownView>();
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      const view = leaf.view;
+      if (!(view instanceof MarkdownView) || !this.projectOf(view)) continue;
+      keep.add(view);
+      if (this.headerActions.has(view)) continue;
+      const el = view.addAction("folder-kanban", "Editar projeto", () => {
+        const item = this.projectOf(view);
+        if (item) new QuickEditModal(this, item).open();
+      });
+      this.headerActions.set(view, el);
+    }
+    for (const [view, el] of this.headerActions)
+      if (!keep.has(view)) {
+        el.remove();
+        this.headerActions.delete(view);
+      }
   }
 
   private openStore(): void {

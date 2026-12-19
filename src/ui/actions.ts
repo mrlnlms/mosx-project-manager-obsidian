@@ -1,5 +1,5 @@
 // Ações de item disparadas pelas views e comandos.
-import { Notice } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 import type { Item, ItemType } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { createNote, resolveNote } from "../notes/promote";
@@ -31,6 +31,23 @@ export function addChild(plugin: WorkItemsPlugin, parent: Item, type: ItemType):
       new Notice(e instanceof Error ? e.message : String(e));
     }
   }).open();
+}
+
+/**
+ * Botões "+ Atividade" (só em projeto) e "+ Tarefa": painel do bloco `item` e edição rápida.
+ * Atividade só nasce dentro de projeto e "+ Novo item" cria tarefa (SPEC §6.1): estes são o caminho.
+ */
+export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, item: Item, before?: () => void): void {
+  const kinds: [ItemType, string][] = item.type === "project" ? [["activity", "Atividade"], ["task", "Tarefa"]] : [["task", "Tarefa"]];
+  for (const [type, label] of kinds) {
+    const b = parent.createEl("button", { cls: "wi-add-child-btn" });
+    setIcon(b.createSpan({ cls: "wi-btn-icon" }), "plus");
+    b.createSpan({ text: label });
+    b.addEventListener("click", () => {
+      before?.();
+      addChild(plugin, item, type);
+    });
+  }
 }
 
 export function moveItem(plugin: WorkItemsPlugin, item: Item): void {

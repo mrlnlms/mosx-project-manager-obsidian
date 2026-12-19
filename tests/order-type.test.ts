@@ -96,3 +96,24 @@ describe("mudar tipo", () => {
     expect(store.changeType(u.id, "meeting").start).toBe("2026-12-18T09:00");
   });
 });
+
+describe("descrição", () => {
+  it("grava só quando tem texto, no fim, e só na linha do item", async () => {
+    const { store, storage } = await makeStore();
+    store.update("tsk-escrever-plano-de-pesquisa", { description: "  Linha 1\nLinha 2  " });
+    await store.flush();
+    let after = fileLines(storage);
+    const changed = after.map((l, i) => (l && l !== lines[i] ? i : -1)).filter((i) => i >= 0);
+    expect(changed.length).toBe(1);
+    const obj = JSON.parse(after[changed[0]]);
+    expect(Object.keys(obj).at(-1)).toBe("description");
+    expect(obj.description).toBe("Linha 1\nLinha 2");
+    expect(after[changed[0]]).not.toContain("\n");
+
+    store.update("tsk-escrever-plano-de-pesquisa", { description: "   " });
+    await store.flush();
+    after = fileLines(storage);
+    expect(store.get("tsk-escrever-plano-de-pesquisa")?.description).toBeNull();
+    expect(after[changed[0]]).not.toContain("description");
+  });
+});

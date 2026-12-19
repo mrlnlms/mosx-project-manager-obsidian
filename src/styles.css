@@ -404,6 +404,23 @@
 .wi-props input.wi-date-input {
   width: auto;
 }
+/* Fora de .wi-block o seletor mantém a seta do tema; o background de .wi-cell-input zerou repetição e posição. */
+.wi-quick-edit .wi-props select.dropdown {
+  background-repeat: no-repeat;
+  background-position: right var(--size-2-3) center;
+  background-size: 1em auto;
+  padding-right: var(--size-4-6);
+}
+.wi-prop-label:has(+ .wi-prop-value textarea) {
+  align-self: start;
+  padding-top: var(--size-4-1);
+}
+.wi-props textarea.wi-desc-input {
+  width: 100%;
+  min-height: 4em;
+  resize: vertical;
+  font-family: inherit;
+}
 
 .wi-item-actions {
   display: flex;

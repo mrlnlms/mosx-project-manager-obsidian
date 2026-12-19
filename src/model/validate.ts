@@ -39,6 +39,7 @@ export function parseItem(raw: unknown): Item | string {
     deleted: o.deleted === true,
     depends_on: Array.isArray(o.depends_on) ? o.depends_on.filter(isStr) : [],
     order: typeof o.order === "number" && Number.isFinite(o.order) ? o.order : null,
+    description: isStr(o.description) && o.description ? o.description : null,
   };
   if (Object.keys(extra).length) item.extra = extra;
   return item;
@@ -50,6 +51,7 @@ export function serializeItem(item: Item): string {
   for (const k of KNOWN_KEYS) {
     if (k === "depends_on" && !item.depends_on.length) continue;
     if (k === "order" && item.order === null) continue;
+    if (k === "description" && !item.description) continue;
     out[k] = item[k];
   }
   if (item.extra) for (const [k, v] of Object.entries(item.extra)) if (!known.has(k)) out[k] = v;

@@ -17,7 +17,7 @@ export interface NewItem {
   tags?: string[];
 }
 
-export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note">>;
+export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description">>;
 
 export interface StoreOptions {
   /** Caminho do arquivo no vault, ex.: "_data/items.jsonl". */
@@ -145,6 +145,7 @@ export class Store {
       deleted: false,
       depends_on: [],
       order: null,
+      description: null,
     };
     this.assertValid(item);
     this.lines.push({ raw: serializeItem(item), item });
@@ -156,6 +157,7 @@ export class Store {
     const cur = this.requireItem(id);
     const next: Item = { ...cur, ...patch, updated: formatStamp(this.now()) };
     if (patch.title !== undefined) next.title = patch.title.trim();
+    if (patch.description !== undefined) next.description = patch.description?.trim() || null;
     this.assertValid(next);
     this.replace(next);
     this.commit();

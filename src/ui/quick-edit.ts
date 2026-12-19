@@ -1,9 +1,9 @@
-// Modal rápido de edição (calendário, Gantt).
+// Modal rápido de edição (views e botão do cabeçalho da nota de projeto).
 import { App, Modal, setIcon } from "obsidian";
 import type { Item } from "../model/types";
 import { createNote, noteFile } from "../notes/promote";
 import type WorkItemsPlugin from "../main";
-import { openNote } from "./actions";
+import { addChildButtons, openNote } from "./actions";
 import { renderItemFields } from "./fields";
 import { STATUS_LABEL, fmtRange, typeIcon } from "../views/shared";
 
@@ -26,16 +26,21 @@ export class QuickEditModal extends Modal {
 
     const actions = this.contentEl.createDiv({ cls: "wi-item-actions" });
     const has = !!item.note && !!noteFile(this.plugin, item);
-    const b = actions.createEl("button");
-    setIcon(b.createSpan({ cls: "wi-btn-icon" }), has ? "file-text" : "file-plus");
-    b.createSpan({ text: has ? " Abrir nota" : " Criar nota" });
-    b.addEventListener("click", () => {
-      this.close();
-      const cur = store.get(item.id);
-      if (!cur) return;
-      if (cur.note) void openNote(this.plugin, cur);
-      else void createNote(this.plugin, cur);
-    });
+    // aberta pelo cabeçalho da própria nota: "Abrir nota" não faria nada
+    const here = has && this.plugin.app.workspace.getActiveFile()?.path === item.note;
+    if (!here) {
+      const b = actions.createEl("button");
+      setIcon(b.createSpan({ cls: "wi-btn-icon" }), has ? "file-text" : "file-plus");
+      b.createSpan({ text: has ? " Abrir nota" : " Criar nota" });
+      b.addEventListener("click", () => {
+        this.close();
+        const cur = store.get(item.id);
+        if (!cur) return;
+        if (cur.note) void openNote(this.plugin, cur);
+        else void createNote(this.plugin, cur);
+      });
+    }
+    if (item.type === "project") addChildButtons(actions, this.plugin, item, () => this.close());
   }
 
   override onClose(): void {
