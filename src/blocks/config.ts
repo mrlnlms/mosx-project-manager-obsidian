@@ -10,6 +10,8 @@ export const ZOOMS = ["day", "week", "month"] as const;
 export type Zoom = (typeof ZOOMS)[number];
 export const DATE_FIELDS = ["start", "end", "span"] as const;
 export type DateField = (typeof DATE_FIELDS)[number];
+export const WIDTHS = ["readable", "full"] as const;
+export type Width = (typeof WIDTHS)[number];
 
 export interface BlockConfig {
   view: ViewKind;
@@ -26,13 +28,15 @@ export interface BlockConfig {
   zoom: Zoom;
   show_undated: boolean;
   date_field: DateField;
+  /** "full": ocupa a largura do painel mesmo com "Readable line length" ligado. */
+  width: Width;
 }
 
 export const DEFAULT_COLUMNS: Column[] = ["title", "status", "start", "end", "path"];
 
 const KEYS = [
   "view", "scope", "include_self", "types", "status", "tags", "depth", "sort",
-  "columns", "new_type", "zoom", "show_undated", "date_field",
+  "columns", "new_type", "zoom", "show_undated", "date_field", "width",
 ] as const;
 
 function oneOf<T extends string>(key: string, v: unknown, allowed: readonly T[]): T {
@@ -73,6 +77,7 @@ export function parseConfig(raw: unknown): BlockConfig {
     zoom: "week",
     show_undated: false,
     date_field: "end",
+    width: "readable",
   };
   if (raw === null || raw === undefined) return cfg;
   if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("A configuração precisa ser um mapa YAML (chave: valor).");
@@ -103,6 +108,7 @@ export function parseConfig(raw: unknown): BlockConfig {
   if (o.zoom !== undefined) cfg.zoom = oneOf("zoom", o.zoom, ZOOMS);
   if (o.show_undated !== undefined) cfg.show_undated = bool("show_undated", o.show_undated);
   if (o.date_field !== undefined) cfg.date_field = oneOf("date_field", o.date_field, DATE_FIELDS);
+  if (o.width !== undefined) cfg.width = oneOf("width", o.width, WIDTHS);
   return cfg;
 }
 

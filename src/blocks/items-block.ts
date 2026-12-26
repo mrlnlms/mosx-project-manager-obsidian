@@ -181,6 +181,7 @@ export class ItemsBlock extends LiveBlock {
       });
     }
     const config = tabs[active].config;
+    el.toggleClass("wi-full-width", config.width === "full");
     const state = (this.tabStates[active] ??= { collapsed: new Set(), month: null });
     const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
     this.drawView(body, config, state);

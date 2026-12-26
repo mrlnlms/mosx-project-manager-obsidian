@@ -34,6 +34,12 @@ describe("parseBlock (abas)", () => {
     expect(b.tabs[1].config.status).toEqual(["todo", "done"]);
   });
 
+  it("width vale para o bloco ou só para a aba", () => {
+    expect(parseConfig(null).width).toBe("readable");
+    expect(parseBlock({ width: "full", views: ["table", { view: "gantt", width: "readable" }] }).tabs.map((t) => t.config.width)).toEqual(["full", "readable"]);
+    expect(() => parseConfig({ width: "enorme" })).toThrow(/enorme/);
+  });
+
   it("erros apontam a aba", () => {
     expect(() => parseBlock({ views: ["table", "pizza"] })).toThrow(/aba 2/);
     expect(() => parseBlock({ view: "table", views: ["kanban"] })).toThrow(/não os dois/);

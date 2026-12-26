@@ -5,6 +5,24 @@
   margin: var(--size-4-2) 0;
 }
 
+/*
+ * `width: full`: o bloco sai da coluna do "Readable line length" e ocupa o painel.
+ * O painel que rola vira container, então 100cqw é a largura útil dele (sem o padding).
+ * No Live Preview quem alarga é o invólucro do CodeMirror, que tem contain: paint e
+ * cortaria o bloco. O deslocamento usa inset porque o Obsidian controla as margens ali.
+ */
+.cm-scroller:has(.wi-full-width),
+.markdown-preview-view:has(.wi-full-width) {
+  container-type: inline-size;
+}
+.is-readable-line-width .cm-embed-block:has(> .wi-full-width),
+.markdown-preview-view.is-readable-line-width .wi-full-width {
+  position: relative;
+  width: 100cqw;
+  max-width: none;
+  inset-inline-start: calc((100% - 100cqw) / 2);
+}
+
 .wi-error {
   color: var(--text-error);
   background: var(--background-secondary);
