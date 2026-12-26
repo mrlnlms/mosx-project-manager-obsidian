@@ -76,7 +76,7 @@ export function parseConfig(raw: unknown): BlockConfig {
     new_type: "task",
     zoom: "week",
     show_undated: false,
-    date_field: "end",
+    date_field: "span",
     width: "readable",
   };
   if (raw === null || raw === undefined) return cfg;

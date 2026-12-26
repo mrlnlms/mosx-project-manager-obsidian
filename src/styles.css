@@ -10,13 +10,14 @@
  * O painel que rola vira container, então 100cqw é a largura útil dele (sem o padding).
  * No Live Preview quem alarga é o invólucro do CodeMirror, que tem contain: paint e
  * cortaria o bloco. O deslocamento usa inset porque o Obsidian controla as margens ali.
+ * Dentro de callout o bloco fica na largura do callout, que cortaria o excesso.
  */
 .cm-scroller:has(.wi-full-width),
 .markdown-preview-view:has(.wi-full-width) {
   container-type: inline-size;
 }
 .is-readable-line-width .cm-embed-block:has(> .wi-full-width),
-.markdown-preview-view.is-readable-line-width .wi-full-width {
+.markdown-preview-view.is-readable-line-width .wi-full-width:not(.callout *) {
   position: relative;
   width: 100cqw;
   max-width: none;
@@ -325,6 +326,7 @@
 
 .wi-tree-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--size-4-2);
   padding: 2px 0;
@@ -354,7 +356,8 @@
   flex: none;
 }
 .wi-tree-title {
-  flex: 1;
+  /* abaixo de 8em o título não encolhe: status, datas e ações vão para a linha de baixo */
+  flex: 1 1 8em;
   min-width: 0;
 }
 .wi-tree-row.wi-status-done .wi-tree-title,
