@@ -5,6 +5,7 @@ import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
+import type { RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
 import { addChild, confirmDelete, moveItem, openNote, pickDependency } from "../ui/actions";
@@ -48,6 +49,7 @@ export interface ViewState {
   ganttOrder: Map<string, number>;
   /** Linhas marcadas na tabela. */
   selected: Set<string>;
+  heights: RowHeights;
 }
 
 export interface Draft {

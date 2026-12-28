@@ -21,6 +21,7 @@ import {
   type ViewContext,
   type ViewState,
 } from "./shared";
+import { LazyRows, scrollParent } from "./lazy";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 
 /** Recuo por nível na coluna de título (igual à árvore). */
@@ -123,6 +124,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
 
   const body = table.createEl("tbody");
   const selection = new Selection(ctx, wrap, headCheck);
+  const lazy = new LazyRows(el, state.heights);
   const minDepth = rows.reduce((m, r) => Math.min(m, r.depth), Infinity);
   const shown: DragRow[] = [];
   let hideBelow = Infinity;
@@ -136,31 +138,34 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
 
     const tr = body.createEl("tr", { cls: `wi-row wi-status-${item.status}`, attr: { "data-id": item.id } });
     if (isOverdue(item, ctx.today)) tr.addClass("wi-overdue");
-    if (tree) {
-      const cell = tr.createEl("td", { cls: "wi-col-handle" });
-      // sem aria-label: o tooltip do Obsidian ficaria por cima da linha durante o arraste
-      setIcon(cell.createSpan({ cls: "wi-drag-handle" }), "grip-vertical");
-      cell.addEventListener("pointerdown", (e) => startRowDrag(e, item, shown, wrap, ctx, minDepth));
-    }
-    selection.addRow(tr, item);
-    for (const col of config.columns) {
-      const td = tr.createEl("td", { cls: `wi-col-${col}` });
-      if (col === "title" && tree) {
-        renderTitle(td, item, ctx, depth - minDepth, hasKids ? { collapsed, rerender: () => {
-          if (state.collapsed.has(item.id)) state.collapsed.delete(item.id);
-          else state.collapsed.add(item.id);
-          redraw();
-        } } : null);
-      } else if (col === "title") renderTitle(td, item, ctx, 0, null);
-      else renderCell(td, col, item, ctx);
-    }
-    const actions = tr.createEl("td", { cls: "wi-col-actions" }).createDiv({ cls: "wi-row-actions" });
-    // filho além da profundidade do bloco, ou de tipo filtrado, sumiria ao ser gravado
-    if ((!config.depth || depth < config.depth) && creatableTypes(ctx, item.id).length) {
-      addInside(actions, "list-end", "Adicionar dentro, no fim", () => open("last", item.id));
-      addInside(actions, "list-start", "Adicionar dentro, no início", () => open("first", item.id));
-    }
+    const addBox = selection.addRow(tr, item);
     attachContextMenu(tr, item, ctx);
+    lazy.add(tr, item.id, () => {
+      if (tree) {
+        const cell = tr.createEl("td", { cls: "wi-col-handle" });
+        // sem aria-label: o tooltip do Obsidian ficaria por cima da linha durante o arraste
+        setIcon(cell.createSpan({ cls: "wi-drag-handle" }), "grip-vertical");
+        cell.addEventListener("pointerdown", (e) => startRowDrag(e, item, shown, wrap, ctx, minDepth));
+      }
+      addBox();
+      for (const col of config.columns) {
+        const td = tr.createEl("td", { cls: `wi-col-${col}` });
+        if (col === "title" && tree) {
+          renderTitle(td, item, ctx, depth - minDepth, hasKids ? { collapsed, rerender: () => {
+            if (state.collapsed.has(item.id)) state.collapsed.delete(item.id);
+            else state.collapsed.add(item.id);
+            redraw();
+          } } : null);
+        } else if (col === "title") renderTitle(td, item, ctx, 0, null);
+        else renderCell(td, col, item, ctx);
+      }
+      const actions = tr.createEl("td", { cls: "wi-col-actions" }).createDiv({ cls: "wi-row-actions" });
+      // filho além da profundidade do bloco, ou de tipo filtrado, sumiria ao ser gravado
+      if ((!config.depth || depth < config.depth) && creatableTypes(ctx, item.id).length) {
+        addInside(actions, "list-end", "Adicionar dentro, no fim", () => open("last", item.id));
+        addInside(actions, "list-start", "Adicionar dentro, no início", () => open("first", item.id));
+      }
+    });
     shown.push({ item, depth, tr });
   });
 
@@ -181,11 +186,12 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   const foot = el.createDiv({ cls: "wi-add-row" });
   selection.attachBar(foot.createDiv({ cls: "wi-bulk" }));
   if (canAdd) addButton(foot, () => open(undefined));
+  lazy.start();
 }
 
 /** Caixas de seleção da tabela e a barra de ações em lote, que fica no rodapé para nada sair do lugar. */
 class Selection {
-  private readonly boxes: { id: string; tr: HTMLElement; box: HTMLInputElement }[] = [];
+  private readonly boxes: { id: string; tr: HTMLElement; box: HTMLInputElement | null }[] = [];
   private readonly all: HTMLInputElement;
   private bar: HTMLElement | null = null;
   /** Última caixa clicada: com Shift, marca tudo até ela. */
@@ -209,23 +215,28 @@ class Selection {
     });
   }
 
-  addRow(tr: HTMLElement, item: Item): void {
+  /** Registra a linha; a função devolvida cria a caixa quando ela é preenchida. */
+  addRow(tr: HTMLElement, item: Item): () => void {
     const { selected } = this.ctx.state;
-    const box = tr.createEl("td", { cls: "wi-col-check" }).createEl("input", {
-      type: "checkbox",
-      cls: "wi-check",
-      attr: { "aria-label": `Selecionar ${item.title}`, "data-wi-key": `check:${item.id}` },
-    });
-    const at = this.boxes.push({ id: item.id, tr, box }) - 1;
-    box.addEventListener("click", (e) => {
-      const from = e.shiftKey && this.last >= 0 ? this.last : at;
-      for (const b of this.boxes.slice(Math.min(from, at), Math.max(from, at) + 1)) {
-        if (box.checked) selected.add(b.id);
-        else selected.delete(b.id);
-      }
-      this.last = at;
-      this.refresh();
-    });
+    const at = this.boxes.push({ id: item.id, tr, box: null }) - 1;
+    return () => {
+      const box = tr.createEl("td", { cls: "wi-col-check" }).createEl("input", {
+        type: "checkbox",
+        cls: "wi-check",
+        attr: { "aria-label": `Selecionar ${item.title}`, "data-wi-key": `check:${item.id}` },
+      });
+      box.checked = selected.has(item.id);
+      this.boxes[at].box = box;
+      box.addEventListener("click", (e) => {
+        const from = e.shiftKey && this.last >= 0 ? this.last : at;
+        for (const b of this.boxes.slice(Math.min(from, at), Math.max(from, at) + 1)) {
+          if (box.checked) selected.add(b.id);
+          else selected.delete(b.id);
+        }
+        this.last = at;
+        this.refresh();
+      });
+    };
   }
 
   attachBar(bar: HTMLElement): void {
@@ -238,8 +249,9 @@ class Selection {
     const { selected } = state;
     const n = selected.size;
     for (const b of this.boxes) {
-      b.box.checked = selected.has(b.id);
-      b.tr.toggleClass("wi-selected", b.box.checked);
+      const on = selected.has(b.id);
+      if (b.box) b.box.checked = on;
+      b.tr.toggleClass("wi-selected", on);
     }
     this.all.checked = n > 0 && n === rows.length;
     this.all.indeterminate = n > 0 && n < rows.length;
@@ -461,14 +473,6 @@ interface DropTarget {
   parent: string | null;
   index: number;
   ok: boolean;
-}
-
-function scrollParent(el: HTMLElement): HTMLElement | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const oy = getComputedStyle(p).overflowY;
-    if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight) return p;
-  }
-  return null;
 }
 
 /**

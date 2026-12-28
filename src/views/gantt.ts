@@ -8,6 +8,7 @@ import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
+import { LazyRows } from "./lazy";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
@@ -135,14 +136,16 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   defineArrowheads(svg);
 
   const shown: DragRow[] = [];
+  const lazy = new LazyRows(el, ctx.state.heights);
   for (const r of rows) {
-    const tr = row(body, svg, r, ctx, geo, redraw);
+    const tr = body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
     shown.push({ item: r.item, depth: r.depth, tr });
-    const handle = tr.querySelector(".wi-gantt-label")?.createSpan({ cls: "wi-drag-handle" });
-    if (!handle) continue;
-    setIcon(handle, "grip-vertical");
-    handle.addEventListener("click", (e) => e.stopPropagation());
-    handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder));
+    lazy.add(tr, r.item.id, () => {
+      const handle = fillRow(tr, body, svg, r, ctx, geo, redraw).createSpan({ cls: "wi-drag-handle" });
+      setIcon(handle, "grip-vertical");
+      handle.addEventListener("click", (e) => e.stopPropagation());
+      handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder));
+    });
   }
   drawDependencies(svg, rows, ctx, geo);
   if (draft && !draft.place) draftRow(scroller, draft, ctx, types, onDraftClose);
@@ -153,6 +156,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
     // abre no hoje; um redesenho repõe a posição em que estava
     if (width > room) scroller.scrollLeft = Math.max(0, geo.x(ctx.today) - room / 4);
   }
+  lazy.start();
 }
 
 /** Linha nova: o nome na coluna de nomes e o tipo ao lado. */
@@ -163,9 +167,9 @@ function draftRow(parent: HTMLElement, draft: Draft, ctx: ViewContext, types: It
   bindDraft(line, draftTitle(label, draft), draftType(track, draft, types), ctx, onClose);
 }
 
-function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContext, geo: Geometry, redraw: () => void): HTMLElement {
+/** Conteúdo de uma linha; devolve a célula do nome. */
+function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContext, geo: Geometry, redraw: () => void): HTMLElement {
   const { item, span } = r;
-  const line = body.createDiv({ cls: `wi-gantt-row wi-status-${item.status}`, attr: { "data-id": item.id } });
   const label = line.createDiv({ cls: "wi-gantt-label" });
   label.style.paddingInlineStart = `calc(var(--wi-gantt-grip) + ${r.depth * INDENT_EM}em)`;
   treeToggle(label, r.collapsed, () => {
@@ -178,7 +182,7 @@ function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContex
   const track = line.createDiv({ cls: "wi-gantt-track" });
   label.addEventListener("click", () => void editItem(ctx.plugin, item));
   enableDraw(track, item, ctx, geo);
-  if (span.shape === "none") return line;
+  if (span.shape === "none") return label;
   const from = span.from as string;
   const to = span.to as string;
   const tip = `${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`;
@@ -206,7 +210,7 @@ function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContex
 
   enableDateDrag(mark, link, svg, item, ctx, geo);
   enableLinkDrag(link, svg, body, item, ctx);
-  return line;
+  return label;
 }
 
 /**

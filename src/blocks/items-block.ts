@@ -5,6 +5,7 @@ import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
 import { renderTable } from "../views/table";
 import type { ViewContext, ViewState } from "../views/shared";
+import { newRowHeights } from "../views/lazy";
 import { renderKanban } from "../views/kanban";
 import { renderTree } from "../views/tree";
 import { renderCalendar } from "../views/calendar";
@@ -46,6 +47,8 @@ export function noteItemId(plugin: WorkItemsPlugin, sourcePath: string, ctxFront
 export abstract class LiveBlock extends MarkdownRenderChild {
   private timer: number | null = null;
   private pending = false;
+  /** Escondido (outra aba, cópia do editor em modo leitura), o bloco só se redesenha ao aparecer. */
+  private stale = false;
 
   constructor(
     el: HTMLElement,
@@ -78,7 +81,22 @@ export abstract class LiveBlock extends MarkdownRenderChild {
         if (this.pending && !this.isEditing()) this.render();
       }, 0);
     });
-    void this.plugin.ready.then(() => this.render());
+    const shown = new ResizeObserver(() => {
+      if (!this.stale || !this.containerEl.isShown()) return;
+      // fora do observador: o desenho muda o tamanho do próprio bloco
+      window.setTimeout(() => {
+        if (this.stale) this.renderIfShown();
+      }, 0);
+    });
+    shown.observe(this.containerEl);
+    this.register(() => shown.disconnect());
+    void this.plugin.ready.then(() => this.renderIfShown());
+  }
+
+  private renderIfShown(): void {
+    // na exportação para PDF o bloco nunca chega a aparecer
+    if (this.containerEl.isShown() || this.containerEl.closest(".print")) this.render();
+    else this.stale = true;
   }
 
   override onunload(): void {
@@ -92,7 +110,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     this.timer = window.setTimeout(() => {
       this.timer = null;
       if (this.isEditing()) this.pending = true;
-      else this.render();
+      else this.renderIfShown();
     }, RENDER_DEBOUNCE_MS);
   }
 
@@ -110,6 +128,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
 
   render(): void {
     this.pending = false;
+    this.stale = false;
     const el = this.containerEl;
     const active = el.ownerDocument.activeElement;
     const focusKey = active instanceof HTMLElement && el.contains(active) ? active.getAttribute("data-wi-key") : null;
@@ -164,7 +183,7 @@ export class ItemsBlock extends LiveBlock {
   }
 
   protected initialState(_active: number): ViewState {
-    return { collapsed: new Set(), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set() };
+    return { collapsed: new Set(), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set(), heights: newRowHeights() };
   }
 
   /** Barra entre as abas e a view (filtros do hub); null se não houver. */

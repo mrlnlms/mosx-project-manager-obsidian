@@ -16,6 +16,7 @@ import {
   typeIcon,
   type ViewContext,
 } from "./shared";
+import { LazyRows } from "./lazy";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft } from "./draft";
 
 const BASE_COLUMNS: Status[] = ["todo", "doing", "blocked", "done"];
@@ -38,6 +39,7 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
   // o filtro mudou e o rascunho não cabe mais aqui
   if (state.draft && (!types.includes(state.draft.type) || !state.draft.status || !columns.includes(state.draft.status))) state.draft = null;
   const board = el.createDiv({ cls: "wi-kanban", attr: { "data-wi-scroll": "kanban" } });
+  const lazy = new LazyRows(el, state.heights);
 
   const moveTo = (item: Item, status: Status) => {
     if (item.status !== status) guard(() => store.update(item.id, { status }));
@@ -63,15 +65,17 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
     for (const item of items) {
       const card = list.createDiv({ cls: `wi-card wi-status-${item.status}`, attr: { draggable: "true", "data-id": item.id } });
       if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
-      const top = card.createDiv({ cls: "wi-card-top" });
-      typeIcon(top, item.type);
-      titleText(top, item, ctx, "wi-card-title");
-      const path = shortPath(store.index, item);
-      if (path) card.createDiv({ cls: "wi-card-path", text: path });
-      const foot = card.createDiv({ cls: "wi-card-foot" });
-      foot.createSpan({ cls: "wi-card-dates", text: fmtRange(item) });
-      if (!item.note) noteButton(foot, item, ctx);
-      menuButton(foot, item, ctx, columnMenu(item));
+      lazy.add(card, item.id, () => {
+        const top = card.createDiv({ cls: "wi-card-top" });
+        typeIcon(top, item.type);
+        titleText(top, item, ctx, "wi-card-title");
+        const path = shortPath(store.index, item);
+        if (path) card.createDiv({ cls: "wi-card-path", text: path });
+        const foot = card.createDiv({ cls: "wi-card-foot" });
+        foot.createSpan({ cls: "wi-card-dates", text: fmtRange(item) });
+        if (!item.note) noteButton(foot, item, ctx);
+        menuButton(foot, item, ctx, columnMenu(item));
+      });
       attachContextMenu(card, item, ctx, columnMenu(item));
       card.addEventListener("dragstart", (e) => {
         e.dataTransfer?.setData(DRAG_TYPE, item.id);
@@ -120,4 +124,5 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
       if (item) moveTo(item, status);
     });
   }
+  lazy.start();
 }
