@@ -2,7 +2,6 @@
 import { ItemView, type WorkspaceLeaf } from "obsidian";
 import { ItemsBlock } from "../blocks/items-block";
 import {
-  HUB_ARCHIVED,
   HUB_STATUS,
   HUB_TABS,
   HUB_TYPE,
@@ -17,7 +16,6 @@ import {
 } from "../blocks/hub-config";
 import { parseBlock } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
-import { newLooseTask } from "../ui/actions";
 import type { ViewState } from "./shared";
 
 export const HUB_VIEW = "work-items-hub";
@@ -47,7 +45,7 @@ class HubBlock extends ItemsBlock {
   /** Projetos começam recolhidos: a tabela geral abre como lista de projetos e itens soltos. */
   protected override initialState(): ViewState {
     const projects = this.plugin.store.index.all().filter((i) => i.type === "project");
-    return { collapsed: new Set(projects.map((p) => p.id)), month: null };
+    return { collapsed: new Set(projects.map((p) => p.id)), month: null, draft: null };
   }
 
   protected override drawToolbar(el: HTMLElement, active: number, state: ViewState): void {
@@ -69,10 +67,9 @@ class HubBlock extends ItemsBlock {
     };
     const entries = (o: Record<string, { label: string }>) => Object.entries(o).map(([k, v]): [string, string] => [k, v.label]);
 
-    const wanted = HUB_ARCHIVED[f.archived].value;
     const projects = index
       .all()
-      .filter((i) => i.type === "project" && (wanted === "all" || i.archived === wanted || i.id === f.project))
+      .filter((i) => i.type === "project")
       .sort((a, b) => a.title.localeCompare(b.title, "pt"));
     select(
       "Projeto",
@@ -81,28 +78,16 @@ class HubBlock extends ItemsBlock {
       (v) => {
         // o projeto escolhido abre expandido
         state.collapsed.delete(v);
-        apply({ project: v || null, ...(v === NO_PROJECT ? { category: null } : {}) });
+        apply({ project: v || null });
       },
     );
     select("Tipo", entries(HUB_TYPE), f.type, (v) => apply({ type: v as HubFilters["type"] }));
     // no quadro, o status já são as colunas
     if (tab !== "kanban") select("Status", entries(HUB_STATUS), f.status, (v) => apply({ status: v as HubFilters["status"] }));
-    if (f.project !== NO_PROJECT) {
-      const used = new Set(index.all().map((i) => i.category).filter((c): c is string => !!c));
-      if (f.category) used.add(f.category);
-      const cats = [...used].sort((a, b) => a.localeCompare(b, "pt"));
-      select("Categoria", [["", "Todas"], ...cats.map((c): [string, string] => [c, c])], f.category ?? "", (v) => apply({ category: v || null }));
-    }
-    select("Situação", entries(HUB_ARCHIVED), f.archived, (v) => apply({ archived: v as HubFilters["archived"] }));
 
     if (!isDefault(tab, f)) {
       const clear = bar.createEl("button", { cls: "wi-hub-clear", text: "Limpar filtros" });
       clear.addEventListener("click", () => apply(hubDefaults(tab)));
-    }
-    // a linha "+ Novo" da tabela geral cria projeto; tarefa solta tem o seu botão
-    if (tab === "table" && f.type === "all" && !f.project && !f.category && f.archived !== "archived") {
-      const add = bar.createEl("button", { cls: "wi-hub-add", text: "+ Tarefa sem projeto" });
-      add.addEventListener("click", () => newLooseTask(this.plugin));
     }
   }
 }

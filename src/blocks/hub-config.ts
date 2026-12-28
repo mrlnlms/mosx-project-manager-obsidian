@@ -38,31 +38,23 @@ export const HUB_STATUS = {
   all: { label: "Todos", value: ALL_STATUS },
 } satisfies Record<string, Option<Status[]>>;
 
-export const HUB_ARCHIVED = {
-  active: { label: "Ativos", value: false },
-  archived: { label: "Arquivados", value: true },
-  all: { label: "Todos", value: "all" },
-} satisfies Record<string, Option<boolean | "all">>;
-
 /** Valor de `project` para "itens fora de qualquer projeto". */
 export const NO_PROJECT = "none";
 
 export interface HubFilters {
   type: keyof typeof HUB_TYPE;
   status: keyof typeof HUB_STATUS;
-  archived: keyof typeof HUB_ARCHIVED;
   /** Id de um projeto, NO_PROJECT ou null (todos). */
   project: string | null;
-  category: string | null;
 }
 
 export type HubState = Record<HubTab, HubFilters>;
 
 const DEFAULTS: HubState = {
-  table: { type: "all", status: "open", archived: "active", project: null, category: null },
-  kanban: { type: "work", status: "all", archived: "active", project: null, category: null },
-  calendar: { type: "work", status: "open", archived: "active", project: null, category: null },
-  gantt: { type: "plan", status: "open", archived: "active", project: null, category: null },
+  table: { type: "all", status: "open", project: null },
+  kanban: { type: "work", status: "all", project: null },
+  calendar: { type: "work", status: "open", project: null },
+  gantt: { type: "plan", status: "open", project: null },
 };
 
 const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
@@ -78,9 +70,7 @@ export function hubState(raw: unknown): HubState {
     return {
       type: keyOf(HUB_TYPE, s.type, d.type),
       status: keyOf(HUB_STATUS, s.status, d.status),
-      archived: keyOf(HUB_ARCHIVED, s.archived, d.archived),
       project: text(s.project),
-      category: text(s.category),
     };
   };
   return { table: one("table"), kanban: one("kanban"), calendar: one("calendar"), gantt: one("gantt") };
@@ -94,19 +84,19 @@ export function hubDefaults(tab: HubTab): HubFilters {
   return { ...DEFAULTS[tab] };
 }
 
-/** Tipo criado pela linha "+ Novo": segue o filtro; na tabela geral, projeto. */
-function newType(tab: HubTab, f: HubFilters): ItemType {
+/** Tipo sugerido ao adicionar: segue o filtro; sem filtro, tarefa. */
+function newType(f: HubFilters): ItemType {
   if (f.type === "meeting" || f.type === "task") return f.type;
   if (f.type === "activity") return f.project && f.project !== NO_PROJECT ? "activity" : "task";
-  return tab === "table" && f.type !== "work" && !f.project ? "project" : "task";
+  return (f.type === "project" || f.type === "plan") && !f.project ? "project" : "task";
 }
 
 export function hubConfig(state: HubState): Record<string, unknown> {
   const view = (tab: HubTab, name: string): Record<string, unknown> => {
     const f = state[tab];
     const inProject = f.project !== null && f.project !== NO_PROJECT;
-    const columns: Column[] = ["title", "type", "status", "category", "start", "end", "note", "archived"];
-    if (f.project === NO_PROJECT) columns.splice(3, 1, "parent"); // sem projeto não há categoria; entra "Mover para…"
+    const columns: Column[] = ["title", "type", "status", "start", "end", "note"];
+    if (f.project === NO_PROJECT) columns.splice(3, 0, "parent"); // traz o "Mover para…"
     return {
       name,
       view: tab satisfies ViewKind,
@@ -116,9 +106,9 @@ export function hubConfig(state: HubState): Record<string, unknown> {
       types: HUB_TYPE[f.type].value,
       // no quadro as colunas são os status (pausado e cancelado seguem a regra do quadro)
       status: tab === "kanban" ? null : HUB_STATUS[f.status].value,
-      archived: HUB_ARCHIVED[f.archived].value,
-      category: f.category ? [f.category] : [],
-      new_type: newType(tab, f),
+      // sem controle de arquivado no hub: mostra tudo, para nada ficar escondido sem saída
+      archived: "all",
+      new_type: newType(f),
       ...(tab === "table" ? { columns } : {}),
       ...(tab === "gantt" ? { zoom: "month" } : {}),
     };

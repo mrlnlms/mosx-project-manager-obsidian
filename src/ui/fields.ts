@@ -7,6 +7,7 @@ import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
 import { openNote, pickDependency } from "./actions";
 import { noteTitle } from "../model/project";
 import { pickNote, unlinkNote } from "../notes/link";
+import { createNote } from "../notes/promote";
 
 /** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
 export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
@@ -40,12 +41,20 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
   fill();
 }
 
-/** Nota do projeto: abre, desvincula ou, sem nota, vincula. */
+/** Nota do item: link (projeto pode desvincular) ou, sem nota, só um ícone para criar ou vincular. */
 export function renderNoteLink(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
   const box = parent.createDiv({ cls: "wi-note-cell" });
   if (!item.note) {
-    const b = box.createEl("button", { cls: "wi-move-btn", text: "Vincular…" });
-    b.addEventListener("click", () => pickNote(plugin, item));
+    const project = item.type === "project";
+    const b = box.createEl("button", {
+      cls: "wi-icon-btn clickable-icon wi-note-create",
+      attr: { "aria-label": project ? "Vincular ou criar nota" : "Criar nota" },
+    });
+    setIcon(b, "file-plus");
+    b.addEventListener("click", () => {
+      if (project) pickNote(plugin, item);
+      else void createNote(plugin, item);
+    });
     return;
   }
   const a = box.createEl("a", { cls: "wi-note-link", text: noteTitle(item.note) });
@@ -53,6 +62,7 @@ export function renderNoteLink(parent: HTMLElement, item: Item, plugin: WorkItem
     e.preventDefault();
     void openNote(plugin, item);
   });
+  if (item.type !== "project") return;
   const x = box.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Desvincular nota" } });
   setIcon(x, "unlink");
   x.addEventListener("click", () => void unlinkNote(plugin, item));

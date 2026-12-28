@@ -25,6 +25,8 @@ export interface ViewState {
   collapsed: Set<string>;
   /** Mês exibido no calendário, "YYYY-MM". */
   month: string | null;
+  /** Linha aberta por "+ Adicionar", ainda não gravada. */
+  draft: { type: ItemType; title: string } | null;
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -141,13 +143,8 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
   menu.addItem((m) => m.setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, item)));
   menu.addItem((m) => m.setTitle("Adicionar dependência…").setIcon("git-merge").onClick(() => pickDependency(plugin, item)));
   menu.addSeparator();
-  if (item.type === "project")
-    menu.addItem((m) =>
-      m
-        .setTitle(item.archived ? "Desarquivar" : "Arquivar projeto")
-        .setIcon(item.archived ? "archive-restore" : "archive")
-        .onClick(() => setArchived(plugin, item, !item.archived)),
-    );
+  if (item.type === "project" && item.archived)
+    menu.addItem((m) => m.setTitle("Desarquivar").setIcon("archive-restore").onClick(() => setArchived(plugin, item, false)));
   menu.addItem((m) => m.setTitle(item.type === "project" ? "Excluir projeto e itens…" : "Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
 }
 
@@ -180,10 +177,34 @@ export function attachContextMenu(el: HTMLElement, item: Item, ctx: ViewContext,
 
 /** O item criado aqui apareceria aqui? Sem isto ele nasceria fora do filtro, e pareceria ter sumido. */
 export function canCreateHere(ctx: ViewContext): boolean {
-  const { config, rootId } = ctx;
-  if (rootId !== null) return true;
-  const type = childType(ctx.plugin.store.index, null, config.new_type);
-  return config.archived !== true && (type === "project" || !config.category.length);
+  return visibleType(ctx, childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type));
+}
+
+function visibleType({ config, rootId }: ViewContext, type: ItemType): boolean {
+  if (config.types && !config.types.includes(type)) return false;
+  if (config.unassigned && type === "project") return false;
+  return rootId !== null || (config.archived !== true && (type === "project" || !config.category.length));
+}
+
+/** Tipos que dá para adicionar aqui: válidos sob a raiz do bloco e visíveis com os filtros atuais. */
+export function creatableTypes(ctx: ViewContext): ItemType[] {
+  const { index } = ctx.plugin.store;
+  return (["task", "meeting", "activity", "project"] as const).filter((t) => index.canAttach(t, ctx.rootId).ok && visibleType(ctx, t));
+}
+
+/** Cria um item no contexto do bloco, com status e categoria que passam nos filtros. */
+export function createHere(ctx: ViewContext, type: ItemType, title: string, status?: Status): Item | undefined {
+  const { config } = ctx;
+  return guard(() =>
+    ctx.plugin.store.create({
+      type,
+      title,
+      parent_id: ctx.rootId,
+      // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
+      status: status ?? (config.status && !config.status.includes("todo") ? config.status[0] : undefined),
+      category: config.category[0],
+    }),
+  );
 }
 
 /**
@@ -198,7 +219,7 @@ export function newItemInput(
   const input = parent.createEl("input", {
     type: "text",
     cls: "wi-new-input",
-    attr: { placeholder: opts.placeholder ?? (childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type) === "project" ? "+ Novo projeto" : "+ Novo item"), "data-wi-key": opts.key },
+    attr: { placeholder: opts.placeholder ?? "+ Novo item", "data-wi-key": opts.key },
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
@@ -210,17 +231,7 @@ export function newItemInput(
     e.preventDefault();
     const title = input.value.trim();
     if (!title) return;
-    const created = guard(() =>
-      ctx.plugin.store.create({
-        type: childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type),
-        title,
-        parent_id: ctx.rootId,
-        // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
-        status: opts.status ?? (ctx.config.status && !ctx.config.status.includes("todo") ? ctx.config.status[0] : undefined),
-        category: ctx.config.category[0],
-      }),
-    );
-    if (created) input.value = "";
+    if (createHere(ctx, childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type), title, opts.status)) input.value = "";
   });
   return input;
 }

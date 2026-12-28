@@ -54,20 +54,10 @@ export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, it
 export function setArchived(plugin: WorkItemsPlugin, project: Item, archived: boolean): void {
   try {
     plugin.store.update(project.id, { archived });
-    new Notice(archived ? `"${project.title}" foi arquivado com os itens. Para ver, use o filtro Situação do hub.` : `"${project.title}" foi desarquivado.`);
+    new Notice(archived ? `"${project.title}" foi arquivado com os itens.` : `"${project.title}" foi desarquivado.`);
   } catch (e) {
     new Notice(e instanceof Error ? e.message : String(e));
   }
-}
-
-export function newLooseTask(plugin: WorkItemsPlugin): void {
-  new PromptModal(plugin.app, "Nova tarefa sem projeto", "Título", (title) => {
-    try {
-      plugin.store.create({ type: "task", title });
-    } catch (e) {
-      new Notice(e instanceof Error ? e.message : String(e));
-    }
-  }).open();
 }
 
 export function moveItem(plugin: WorkItemsPlugin, item: Item): void {
@@ -93,7 +83,7 @@ export function confirmDelete(plugin: WorkItemsPlugin, item: Item): void {
   ];
   const isProject = plugin.store.isNoteProject(item.id);
   if (isProject) lines.push("A nota continua no vault, com o texto e as propriedades.");
-  if (item.type === "project" && !item.archived) lines.push('Para só tirar das views sem excluir, use "Arquivar projeto".');
+  if (item.type === "project") lines.push("Para só tirar da lista de abertos, mude o status para Pausado ou Cancelado.");
   if (withNotes && !isProject)
     lines.push(
       withNotes === 1

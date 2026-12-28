@@ -164,7 +164,7 @@ export class ItemsBlock extends LiveBlock {
   }
 
   protected initialState(): ViewState {
-    return { collapsed: new Set(), month: null };
+    return { collapsed: new Set(), month: null, draft: null };
   }
 
   /** Espaço entre as abas e a view (filtros do hub). */
@@ -206,7 +206,8 @@ export class ItemsBlock extends LiveBlock {
     const state = (this.tabStates[active] ??= this.initialState());
     const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
     this.drawToolbar(body, active, state);
-    this.drawView(body, config, state);
+    // elemento próprio: a view se redesenha sozinha (recolher) sem apagar a barra de filtros
+    this.drawView(parsed.tabbed ? body.createDiv() : body, config, state);
   }
 
   private drawView(el: HTMLElement, config: BlockConfig, state: ViewState): void {

@@ -202,6 +202,13 @@
 .wi-new-row {
   padding: var(--size-4-1) 0;
 }
+.wi-add-row {
+  padding: var(--size-4-2) 0;
+}
+.wi-draft .wi-title-cell .wi-type-select {
+  flex: none;
+  width: auto;
+}
 .wi-block input.wi-new-input {
   width: 100%;
   background: transparent;
@@ -1109,11 +1116,30 @@
   gap: var(--size-4-2) var(--size-4-4);
   margin: var(--size-4-2) 0 var(--size-4-3);
 }
-.wi-hub-add {
-  margin-inline-start: auto;
+/* na lista longa o botão fica à vista, junto de onde a linha nova aparece */
+.wi-hub .wi-add-row {
+  position: sticky;
+  bottom: 0;
+  background: var(--background-primary);
 }
 .wi-hub-filters select {
   max-width: 16em;
+}
+.wi-row-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+/* discretos até o cursor (ou o foco) chegar na linha; no toque ficam sempre à vista */
+@media (hover: hover) {
+  .wi-row .wi-edit-btn,
+  .wi-row .wi-note-cell .wi-icon-btn {
+    opacity: 0.35;
+  }
+  .wi-row:hover .wi-edit-btn,
+  .wi-row:hover .wi-note-cell .wi-icon-btn,
+  .wi-row .wi-icon-btn:focus-visible {
+    opacity: 1;
+  }
 }
 .wi-note-cell {
   display: flex;

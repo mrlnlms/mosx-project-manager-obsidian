@@ -107,7 +107,6 @@ export function adoptFrontmatter(fm: Frontmatter, id: string, today: string): vo
   fm.item_id = id;
   const missing = (k: string) => fm[k] === undefined || fm[k] === null || fm[k] === "";
   if (missing("status")) fm.status = "todo";
-  if (missing("category")) fm.category = "projeto";
   // sem início sugerido se a nota já tem prazo: hoje poderia cair depois dele
   if (missing("start") && missing("end")) fm.start = today;
 }

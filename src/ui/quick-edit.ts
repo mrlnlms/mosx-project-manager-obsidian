@@ -60,11 +60,13 @@ export class QuickEditModal extends Modal {
           void unlinkNote(this.plugin, item);
         });
       }
-      const b = actions.createEl("button", { text: item.archived ? "Desarquivar" : "Arquivar projeto" });
-      b.addEventListener("click", () => {
-        this.close();
-        setArchived(this.plugin, item, !item.archived);
-      });
+      if (item.archived) {
+        const b = actions.createEl("button", { text: "Desarquivar" });
+        b.addEventListener("click", () => {
+          this.close();
+          setArchived(this.plugin, item, false);
+        });
+      }
     }
   }
 

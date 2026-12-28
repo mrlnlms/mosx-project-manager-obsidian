@@ -3,18 +3,19 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
+import { QuickEditModal } from "../ui/quick-edit";
 import { moveItem, openNote, setArchived } from "../ui/actions";
 import { renderCategory, renderDepends, renderNoteLink } from "../ui/fields";
 import {
   STATUS_LABEL,
   TYPE_LABEL,
   attachContextMenu,
-  canCreateHere,
+  creatableTypes,
+  createHere,
   emptyState,
   fmtRange,
   guard,
   menuButton,
-  newItemInput,
   noteButton,
   orphanMark,
   typeIcon,
@@ -87,13 +88,111 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
       } else if (col === "title") renderTitle(td, item, ctx, 0, null);
       else renderCell(td, col, item, ctx);
     }
-    menuButton(tr.createEl("td", { cls: "wi-col-actions" }), item, ctx);
+    const actions = tr.createEl("td", { cls: "wi-col-actions" }).createDiv({ cls: "wi-row-actions" });
+    const edit = actions.createEl("button", { cls: "wi-icon-btn clickable-icon wi-edit-btn", attr: { "aria-label": "Editar" } });
+    setIcon(edit, "pencil");
+    edit.addEventListener("click", () => new QuickEditModal(ctx.plugin, item).open());
+    menuButton(actions, item, ctx);
     attachContextMenu(tr, item, ctx);
     shown.push({ item, depth, tr });
   });
 
-  if (!rows.length) emptyState(el);
-  if (canCreateHere(ctx)) newItemInput(el.createDiv({ cls: "wi-new-row" }), ctx, { key: "new" });
+  const types = creatableTypes(ctx);
+  if (state.draft && !types.includes(state.draft.type)) state.draft = null; // o filtro mudou
+  const redraw = () => {
+    el.empty();
+    renderTable(el, ctx);
+  };
+  if (state.draft) renderDraft(body, ctx, types, redraw);
+  else if (!rows.length) emptyState(el);
+  if (!types.length) return;
+  const add = el.createDiv({ cls: "wi-add-row" }).createEl("button", { cls: "wi-add-btn", text: "+ Adicionar" });
+  // o clique não tira o foco da linha aberta: ela seria gravada e fechada antes do clique chegar
+  add.addEventListener("mousedown", (e) => e.preventDefault());
+  add.addEventListener("click", () => {
+    if (!state.draft) {
+      const { new_type } = config;
+      state.draft = { type: types.includes(new_type) ? new_type : types[0], title: "" };
+      redraw();
+    }
+    const input = el.querySelector<HTMLElement>(".wi-draft-title");
+    input?.focus();
+    input?.closest("tr")?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+/**
+ * Linha nova, ainda não gravada: nome e tipo. Enter grava e deixa outra linha aberta;
+ * sair da linha grava o que tem nome; Esc descarta.
+ */
+function renderDraft(body: HTMLElement, ctx: ViewContext, types: ItemType[], redraw: () => void): void {
+  const { config, state } = ctx;
+  const draft = state.draft;
+  if (!draft) return;
+  const tr = body.createEl("tr", { cls: "wi-row wi-draft" });
+  if (config.sort === "tree") tr.createEl("td", { cls: "wi-col-handle" });
+
+  const typeSelect = (parent: HTMLElement) => {
+    const sel = parent.createEl("select", { cls: "wi-cell-input dropdown wi-type-select", attr: { "aria-label": "Tipo" } });
+    for (const t of types) sel.createEl("option", { value: t, text: TYPE_LABEL[t] });
+    sel.value = draft.type;
+    sel.addEventListener("change", () => {
+      draft.type = sel.value as ItemType;
+      input?.focus();
+    });
+  };
+  let input: HTMLInputElement | null = null;
+  const titleCell = (td: HTMLElement) => {
+    const box = td.createDiv({ cls: "wi-title-cell" });
+    if (config.sort === "tree") box.createSpan({ cls: "wi-tree-toggle" });
+    if (!config.columns.includes("type")) typeSelect(box);
+    input = box.createEl("input", {
+      type: "text",
+      cls: "wi-new-input wi-draft-title",
+      value: draft.title,
+      attr: { placeholder: "Nome", "data-wi-key": "draft" },
+    });
+  };
+  for (const col of config.columns) {
+    const td = tr.createEl("td", { cls: `wi-col-${col}` });
+    if (col === "title") titleCell(td);
+    else if (col === "type") typeSelect(td);
+  }
+  const last = tr.createEl("td", { cls: "wi-col-actions" });
+  // bloco sem a coluna de título: o nome precisa de algum lugar
+  if (!config.columns.includes("title")) titleCell(last);
+
+  const field = input as HTMLInputElement | null;
+  if (!field) return;
+  const save = (): boolean => {
+    const title = field.value.trim();
+    if (!title || !createHere(ctx, draft.type, title)) return false;
+    draft.title = "";
+    field.value = "";
+    return true;
+  };
+  const close = () => {
+    state.draft = null;
+    redraw();
+  };
+  field.addEventListener("input", () => (draft.title = field.value));
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+    } else if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      save();
+    }
+  });
+  tr.addEventListener("focusout", () => {
+    // depois do ciclo: saber para onde o foco foi e se a linha não saiu por um redesenho
+    window.setTimeout(() => {
+      if (!tr.isConnected || state.draft !== draft || tr.contains(tr.ownerDocument.activeElement)) return;
+      if (field.value.trim() && !save()) return; // recusado: a linha continua aberta com o texto
+      close();
+    }, 0);
+  });
 }
 
 function renderTitle(
@@ -145,7 +244,8 @@ function renderTitle(
   });
   input.addEventListener("change", () => void saveTitle());
   orphanMark(box, store.index, item);
-  noteButton(box, item, ctx);
+  // com a coluna Nota, o ícone aqui repetiria a mesma ação
+  if (!ctx.config.columns.includes("note")) noteButton(box, item, ctx);
 }
 
 /** Aviso quando a regra de tipo converteu o item ao mover. */
@@ -430,14 +530,7 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       td.title = store.index.pathOf(item.id).text;
       return;
     case "note":
-      if (item.type === "project") renderNoteLink(td, item, ctx.plugin);
-      else if (item.note) {
-        const a = td.createEl("a", { cls: "wi-note-link", text: item.note.split("/").pop()?.replace(/\.md$/, "") ?? item.note });
-        a.addEventListener("click", (e) => {
-          e.preventDefault();
-          void openNote(ctx.plugin, item);
-        });
-      }
+      renderNoteLink(td, item, ctx.plugin);
       return;
     case "archived": {
       if (item.type !== "project") {

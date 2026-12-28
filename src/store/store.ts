@@ -169,7 +169,7 @@ export class Store {
       depends_on: [],
       order: null,
       description: null,
-      category: input.type === "project" ? (input.category ?? "projeto") : null,
+      category: input.type === "project" ? (input.category ?? null) : null,
       archived: false,
     };
     this.assertValid(item);
@@ -235,8 +235,7 @@ export class Store {
   private changeId(cur: Item, changed: Item): Item {
     const next: Item = { ...changed, id: newId(changed.type, changed.title, (i) => this.idTaken(i), this.random) };
     delete next.problems;
-    if (next.type === "project") next.category ??= "projeto";
-    else next.archived = false;
+    if (next.type !== "project") next.archived = false;
     const fromNote = this.isNoteProject(cur.id);
     this.lines.push({ raw: serializeItem(next), item: next });
     for (const it of this.index.all()) {

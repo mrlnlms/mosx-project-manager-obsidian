@@ -132,7 +132,7 @@ export function confirmManageNote(plugin: WorkItemsPlugin, file: TFile): void {
   new ConfirmModal(
     plugin.app,
     "Gerenciar como projeto",
-    `Ligar a gestão de projeto em "${file.basename}"?\nA nota ganha propriedades (status, categoria, início) e um bloco com as tarefas no fim. O texto não muda.`,
+    `Ligar a gestão de projeto em "${file.basename}"?\nA nota ganha propriedades (status, início) e um bloco com as tarefas no fim. O texto não muda.`,
     "Gerenciar",
     () => void manageNote(plugin, file),
     false,
