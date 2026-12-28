@@ -144,7 +144,7 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Editar:** título e datas na célula; status e tipo abrem um menu. `Cmd+Z` com a tabela em foco desfaz o que foi editado nas células (não desfaz mover, criar nem excluir).
 - **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, painel e, no fim, nota, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.
 - **New**, em cima e logo abaixo da tabela, cria um item, não uma nota. No Gantt também.
-- **Título e descrição:** no painel do item (seta ao lado do nome). O título fica no topo, e Enter grava. Acima dele, o caminho até o item: clique num nome para abrir aquele item ali mesmo. A descrição é um editor Markdown como o das notas. Grava ao sair do campo.
+- **Título e descrição:** no painel do item (seta ao lado do nome). O título fica no topo, e Enter grava. Acima dele, o caminho até o item: clique num nome para abrir aquele item ali mesmo. Abaixo da descrição, **Itens** lista o que está logo dentro dele, com status, andamento e data: clique para avançar um nível. A descrição é um editor Markdown como o das notas. Grava ao sair do campo.
 
 ---
 

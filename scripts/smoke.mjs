@@ -892,7 +892,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("quadro de volta", () => shown(".wi-kanban") && picker(shown(".bases-header")).textContent === "Quadro");
       plugin.tabs = kept;
     });
-    await check("painel: o caminho leva ao pai ali mesmo; projeto não tem caminho", async () => {
+    await check("painel: o caminho leva ao pai ali mesmo e o sumário volta ao filho; projeto não tem caminho", async () => {
       const child = store.children(act)[0];
       await leaf.setViewState({ type: "work-items-item", active: true, state: { item: child.id } });
       const el = leaf.view.containerEl;
@@ -909,6 +909,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const project = store.index.projectOf(act);
       await until("projeto no painel", () => top.querySelector(".wi-item-title")?.value === project.title);
       assert(!top.querySelector(".wi-crumbs") && top.querySelector(".wi-panel-head .wi-menu-btn"), "sobrou caminho ou faltou o menu");
+      await until("troca terminada", () => !panel.working);
+      const rows = [...top.querySelectorAll(".wi-summary [data-id]")].map((r) => r.dataset.id);
+      assert(rows.join() === store.children(project.id).map((i) => i.id).join(), `sumário: ${rows.join()}`);
+      top.querySelector(`.wi-summary [data-id="${act}"]`).click();
+      await until("avançou pelo sumário", () => !panel.working && top.querySelector(".wi-item-title")?.value === store.get(act).title);
+      assert(top.querySelector(`.wi-summary [data-id="${child.id}"]`), "o filho não está no sumário");
       if (kept) await panel.setViewState(kept);
     });
     await check("descrição: editor Markdown grava ao sair, sem redesenhar enquanto se digita", async () => {

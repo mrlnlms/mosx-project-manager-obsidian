@@ -9,7 +9,7 @@ import type WorkItemsPlugin from "../main";
 import { newRowHeights, type RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { addChild, confirmDelete, moveItem, openNote, pickDependency } from "../ui/actions";
+import { addChild, confirmDelete, editItem, moveItem, openNote, pickDependency } from "../ui/actions";
 
 export interface ViewContext {
   plugin: WorkItemsPlugin;
@@ -239,7 +239,17 @@ export function menuButton(parent: HTMLElement, item: Item, ctx: MenuContext, ex
   return b;
 }
 
-export function attachContextMenu(el: HTMLElement, item: Item, ctx: ViewContext, extra?: (menu: Menu) => void): void {
+/** Linha que abre o item no painel lateral: clique ou Enter; o botão direito traz as ações. */
+export function opensInPanel(row: HTMLElement, item: Item, ctx: MenuContext): void {
+  row.setAttrs({ "data-id": item.id, role: "button", tabindex: "0" });
+  row.addEventListener("click", () => void editItem(ctx.plugin, item));
+  row.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target === row) void editItem(ctx.plugin, item);
+  });
+  attachContextMenu(row, item, ctx);
+}
+
+export function attachContextMenu(el: HTMLElement, item: Item, ctx: MenuContext, extra?: (menu: Menu) => void): void {
   el.addEventListener("contextmenu", (e) => {
     if ((e.target as HTMLElement).closest("input, select, textarea")) return;
     e.preventDefault();

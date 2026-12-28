@@ -3,10 +3,9 @@ import { addDays } from "../model/dates";
 import { WEEK_DAYS, dashboard, dateWithin, relativeDay, type Progress } from "../model/dashboard";
 import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
-import { editItem } from "../ui/actions";
 import { DayListModal } from "../ui/day-list";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, toolbarButton } from "./draft";
-import { attachContextMenu, creatableTypes, orphanMark, shortPath, statusBadge, typeIcon, type ViewContext } from "./shared";
+import { creatableTypes, opensInPanel, orphanMark, shortPath, statusBadge, typeIcon, type ViewContext } from "./shared";
 
 /** Linhas por cartão; o resto abre numa lista. */
 const MAX_ROWS = 6;
@@ -37,15 +36,6 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
     head.createSpan({ cls: "wi-dash-count", text: String(count) });
     return { box, head, list: box.createDiv({ cls: "wi-dash-list" }) };
   };
-  /** Clique ou Enter abre o item no painel lateral. */
-  const opens = (row: HTMLElement, item: Item) => {
-    row.setAttrs({ "data-id": item.id, role: "button", tabindex: "0" });
-    row.addEventListener("click", () => void editItem(plugin, item));
-    row.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target === row) void editItem(plugin, item);
-    });
-    attachContextMenu(row, item, ctx);
-  };
   const more = (box: HTMLElement, name: string, items: Item[]) => {
     if (items.length <= MAX_ROWS) return;
     const b = box.createEl("button", { cls: "wi-dash-more", text: `Mais ${items.length - MAX_ROWS}` });
@@ -66,7 +56,7 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
       if (path) text.createDiv({ cls: "wi-dash-path", text: path });
       orphanMark(row, index, item);
       date(row, dateOf(item), isOverdue(item, today));
-      opens(row, item);
+      opensInPanel(row, item, ctx);
     }
     if (!items.length) list.createDiv({ cls: "wi-dash-empty", text: empty });
     more(box, name, items);
@@ -94,7 +84,7 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
     foot.createSpan({ text: total ? `${done} de ${total} feitos` : "Sem tarefas" });
     if (item.status === "blocked") statusBadge(foot, item.status);
     if (overdue) foot.createSpan({ cls: "wi-late", text: `${overdue} ${overdue === 1 ? "atrasado" : "atrasados"}` });
-    opens(row, item);
+    opensInPanel(row, item, ctx);
   }
 
   const now = listCard("today", "Hoje", data.today, "Nada para hoje.", (i) => dateWithin(i, today, today));

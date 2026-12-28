@@ -32,7 +32,7 @@ export function dateWithin(item: Item, from: string, to: string): string | null 
   return [item.start, item.end].find((d): d is string => !!d && dayOf(d) >= from && dayOf(d) <= to) ?? null;
 }
 
-function progress(index: ItemIndex, item: Item, today: string): Progress {
+export function progress(index: ItemIndex, item: Item, today: string): Progress {
   const inside = index.subtree(item.id).filter((i) => (i.type === "task" || i.type === "meeting") && i.status !== "cancelled");
   return { item, done: inside.filter((i) => i.status === "done").length, total: inside.length, overdue: inside.filter((i) => isOverdue(i, today)).length };
 }
