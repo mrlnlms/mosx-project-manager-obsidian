@@ -50,6 +50,16 @@ export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, it
   }
 }
 
+/** Liga ou desliga a gestão de um projeto. Desligar não exclui nada: só tira das views. */
+export function setManaged(plugin: WorkItemsPlugin, project: Item, managed: boolean): void {
+  try {
+    plugin.store.update(project.id, { archived: !managed });
+    new Notice(managed ? `"${project.title}" foi desarquivado.` : `"${project.title}" foi arquivado com os itens. Nada foi excluído: está em "Arquivados", no hub.`);
+  } catch (e) {
+    new Notice(e instanceof Error ? e.message : String(e));
+  }
+}
+
 export function moveItem(plugin: WorkItemsPlugin, item: Item): void {
   new ItemSuggestModal(
     plugin.app,
@@ -72,16 +82,26 @@ export function confirmDelete(plugin: WorkItemsPlugin, item: Item): void {
     sub.length ? `Excluir "${item.title}" e ${sub.length} ${sub.length === 1 ? "subitem" : "subitens"}?` : `Excluir "${item.title}"?`,
   ];
   const isProject = plugin.store.isNoteProject(item.id);
-  if (isProject) lines.push("A nota continua no vault com o texto e as propriedades; só deixa de ser gerenciada como projeto.");
+  if (isProject) lines.push("A nota continua no vault, com o texto e as propriedades.");
+  if (item.type === "project" && !item.archived) lines.push('Para só tirar das views sem excluir, use "Arquivar projeto".');
   if (withNotes && !isProject)
     lines.push(
       withNotes === 1
         ? "1 item tem nota ligada. A nota não será apagada: continua no vault."
         : `${withNotes} itens têm nota ligada. As notas não serão apagadas: continuam no vault.`,
     );
-  new ConfirmModal(plugin.app, "Excluir item", lines.join("\n"), "Excluir", () => {
+  new ConfirmModal(plugin.app, item.type === "project" ? "Excluir projeto e itens" : "Excluir item", lines.join("\n"), "Excluir", () => {
     try {
-      plugin.store.remove(item.id);
+      const removed = plugin.store.remove(item.id);
+      const text = createFragment((f) => {
+        f.createDiv({ text: removed.length === 1 ? `"${item.title}" excluído.` : `"${item.title}" e ${removed.length - 1} dentro dele excluídos.` });
+        const undo = f.createEl("button", { text: "Desfazer", cls: "wi-undo" });
+        undo.addEventListener("click", () => {
+          plugin.store.restore(removed);
+          notice.hide();
+        });
+      });
+      const notice = new Notice(text, 15000);
     } catch (e) {
       new Notice(e instanceof Error ? e.message : String(e));
     }

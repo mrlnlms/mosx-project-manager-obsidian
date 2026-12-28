@@ -3,6 +3,7 @@ import { MarkdownRenderChild, parseYaml } from "obsidian";
 import { formatDate } from "../model/dates";
 import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
+import { setManaged } from "../ui/actions";
 import { renderTable } from "../views/table";
 import type { ViewContext, ViewState } from "../views/shared";
 import { renderKanban } from "../views/kanban";
@@ -25,7 +26,6 @@ const RENDERERS: Record<ViewKind, Renderer> = {
 /** Views que sempre listam em ordem de árvore, qualquer que seja o sort. */
 const TREE_ORDER: ViewKind[] = ["tree", "gantt"];
 
-/** item_id do frontmatter da nota (cache de metadados, com o frontmatter do contexto como reserva). */
 /** Chave da aba lembrada: nota + conteúdo do bloco (hash). */
 function tabKey(sourcePath: string, source: string): string {
   let h = 5381;
@@ -33,6 +33,7 @@ function tabKey(sourcePath: string, source: string): string {
   return `${sourcePath}#${(h >>> 0).toString(36)}`;
 }
 
+/** item_id do frontmatter da nota (cache de metadados, com o frontmatter do contexto como reserva). */
 export function noteItemId(plugin: WorkItemsPlugin, sourcePath: string, ctxFrontmatter: unknown): string | null {
   const fm = plugin.app.metadataCache.getCache(sourcePath)?.frontmatter ?? (ctxFrontmatter as Record<string, unknown> | null);
   const v = fm?.item_id;
@@ -154,16 +155,25 @@ export class ItemsBlock extends LiveBlock {
   /** Estado de cada aba (recolhidos, mês do calendário), só em memória. */
   private readonly tabStates: ViewState[] = [];
 
+  protected parse(): ReturnType<typeof parseBlock> {
+    return parseBlock(this.source.trim() ? parseYaml(this.source) : null);
+  }
+
+  /** Chave da aba lembrada. */
+  protected stateKey(): string {
+    return tabKey(this.sourcePath, this.source);
+  }
+
   protected draw(el: HTMLElement): void {
     let parsed: ReturnType<typeof parseBlock>;
     try {
-      parsed = parseBlock(this.source.trim() ? parseYaml(this.source) : null);
+      parsed = this.parse();
     } catch (e) {
       this.error(`Configuração inválida do bloco items: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
     const { tabs } = parsed;
-    const key = tabKey(this.sourcePath, this.source);
+    const key = this.stateKey();
     const active = Math.min(this.plugin.getTab(key), tabs.length - 1);
     if (parsed.tabbed) {
       const bar = el.createDiv({ cls: "wi-tabs", attr: { role: "tablist" } });
@@ -202,6 +212,14 @@ export class ItemsBlock extends LiveBlock {
       return;
     }
 
+    const project = rootId !== null ? store.index.projectOf(rootId) : undefined;
+    if (project?.archived && !config.archived) {
+      const box = el.createDiv({ cls: "wi-empty", text: `"${project.title}" está arquivado. Os itens estão guardados.` });
+      const b = box.createEl("button", { cls: "wi-unarchive", text: "Desarquivar" });
+      b.addEventListener("click", () => setManaged(this.plugin, project, true));
+      return;
+    }
+
     const rows = query(
       store.index,
       {
@@ -211,6 +229,8 @@ export class ItemsBlock extends LiveBlock {
         status: config.status,
         tags: config.tags,
         category: config.category,
+        unassigned: config.unassigned,
+        archived: config.archived,
         depth: config.depth,
         sort: TREE_ORDER.includes(config.view) ? "tree" : config.sort,
       },

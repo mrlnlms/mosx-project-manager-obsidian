@@ -5,6 +5,7 @@ import { formatDate, formatStamp } from "../model/dates";
 import { adoptFrontmatter, noteTitle, projectFromFrontmatter, writeProjectFields, type Frontmatter } from "../model/project";
 import type { Item } from "../model/types";
 import type { ProjectNotes } from "../store/projects";
+import { setManaged } from "../ui/actions";
 import { ConfirmModal } from "../ui/modals";
 import { baseNotePath, sanitizeFileName, uniqueNotePath } from "./paths";
 import { ensureFolder } from "./promote";
@@ -83,7 +84,12 @@ export function linkedItem(plugin: WorkItemsPlugin, file: TFile): Item | null {
 export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<void> {
   const { app, store } = plugin;
   await plugin.ready;
-  if (linkedItem(plugin, file)) {
+  const linked = linkedItem(plugin, file);
+  if (linked?.archived) {
+    setManaged(plugin, linked, true);
+    return;
+  }
+  if (linked) {
     new Notice(`"${file.basename}" já está ligada a um item.`);
     return;
   }
@@ -108,6 +114,10 @@ export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<
 }
 
 export function confirmManageNote(plugin: WorkItemsPlugin, file: TFile): void {
+  if (linkedItem(plugin, file)?.archived) {
+    void manageNote(plugin, file);
+    return;
+  }
   new ConfirmModal(
     plugin.app,
     "Gerenciar como projeto",
@@ -122,9 +132,10 @@ export function confirmManageNote(plugin: WorkItemsPlugin, file: TFile): void {
 export async function migrateProjects(plugin: WorkItemsPlugin): Promise<void> {
   const { store } = plugin;
   const { adapter } = plugin.app.vault;
-  const olds = store.lineProjects();
+  // projeto sem nota fica no JSONL de propósito: só passam os que já têm uma
+  const olds = store.lineProjects().filter((p) => p.note);
   if (!olds.length) {
-    new Notice("Nenhum projeto para passar: todos já estão em notas.");
+    new Notice("Nenhum projeto para passar: todos os que têm nota já guardam os dados nela.");
     return;
   }
   let done = 0;

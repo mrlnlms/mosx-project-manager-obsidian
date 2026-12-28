@@ -1100,3 +1100,27 @@
 .wi-row.wi-drop-into .wi-cell-input {
   background: transparent;
 }
+
+/* ---------- hub ---------- */
+.wi-hub-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-4);
+  margin-bottom: var(--size-4-3);
+}
+.wi-hub-filters label {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  color: var(--text-muted);
+}
+.wi-table .wi-move-btn {
+  height: auto;
+  padding: var(--size-2-1) var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+}
+.wi-unarchive,
+.wi-undo {
+  display: block;
+  margin-top: var(--size-4-2);
+}

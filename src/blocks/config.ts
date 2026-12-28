@@ -23,6 +23,10 @@ export interface BlockConfig {
   tags: string[];
   /** Categorias de projeto; vale para o projeto e tudo dentro dele. */
   category: string[];
+  /** Só itens fora de qualquer projeto. */
+  unassigned: boolean;
+  /** Só projetos arquivados (e o que está dentro). */
+  archived: boolean;
   depth: number;
   sort: SortKey;
   columns: Column[];
@@ -37,7 +41,7 @@ export interface BlockConfig {
 export const DEFAULT_COLUMNS: Column[] = ["title", "status", "start", "end", "path"];
 
 const KEYS = [
-  "view", "scope", "include_self", "types", "status", "tags", "category", "depth", "sort",
+  "view", "scope", "include_self", "types", "status", "tags", "category", "unassigned", "archived", "depth", "sort",
   "columns", "new_type", "zoom", "show_undated", "date_field", "width",
 ] as const;
 
@@ -73,6 +77,8 @@ export function parseConfig(raw: unknown): BlockConfig {
     status: null,
     tags: [],
     category: [],
+    unassigned: false,
+    archived: false,
     depth: 0,
     sort: "tree",
     columns: DEFAULT_COLUMNS,
@@ -98,6 +104,8 @@ export function parseConfig(raw: unknown): BlockConfig {
   if (o.status !== undefined && o.status !== null) cfg.status = listOf("status", o.status, STATUSES);
   if (o.tags !== undefined && o.tags !== null) cfg.tags = listOf("tags", o.tags, null).map((t) => t.replace(/^#/, ""));
   if (o.category !== undefined && o.category !== null) cfg.category = listOf("category", o.category, null);
+  if (o.unassigned !== undefined) cfg.unassigned = bool("unassigned", o.unassigned);
+  if (o.archived !== undefined) cfg.archived = bool("archived", o.archived);
   if (o.depth !== undefined) {
     if (typeof o.depth !== "number" || !Number.isInteger(o.depth) || o.depth < 0)
       throw new Error("depth: esperado um inteiro maior ou igual a 0.");

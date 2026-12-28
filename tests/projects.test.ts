@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parseBlock } from "../src/blocks/config";
+import { HUB_STATUS, hubConfig, type HubStatus } from "../src/blocks/hub-config";
 import { query } from "../src/model/query";
 import { adoptFrontmatter, projectFromFrontmatter, writeProjectFields, type Frontmatter } from "../src/model/project";
 import type { Item } from "../src/model/types";
@@ -64,11 +66,14 @@ describe("frontmatter", () => {
 });
 
 describe("store com projetos em notas", () => {
-  it("projeto novo vai para a nota; tarefa dentro dele vai para o JSONL", async () => {
+  it("projeto nasce no JSONL e passa para a nota com o mesmo id; a tarefa fica no JSONL", async () => {
     const { store, storage, notes } = await setup();
     const p = store.create({ type: "project", title: "Novo" });
     store.create({ type: "task", title: "Tarefa", parent_id: p.id });
     await store.flush();
+    expect(notes.notes.size).toBe(0); // projeto sem nota vive no JSONL
+    expect(fileLines(storage).filter(Boolean).length).toBe(2);
+    await store.moveProjectToNote(p.id);
     expect(notes.notes.get("Projetos/Novo.md")).toMatchObject({ item_id: p.id, status: "todo" });
     expect(fileLines(storage).filter(Boolean).map((l) => JSON.parse(l).type)).toEqual(["task"]);
     expect(store.get(p.id)?.note).toBe("Projetos/Novo.md");
@@ -81,18 +86,18 @@ describe("store com projetos em notas", () => {
     expect(() => store.update(p.id, { title: "a/b" })).toThrow(/nome da nota/);
   });
 
-  it("falha ao editar desfaz; falha ao criar guarda no JSONL", async () => {
+  it("falha ao editar desfaz; falha ao criar a nota deixa o projeto no JSONL", async () => {
     const { store, storage, notes, errors } = await setup();
     const p = store.create({ type: "project", title: "P" });
-    await store.flush();
+    await store.moveProjectToNote(p.id);
     notes.fail = true;
     store.update(p.id, { status: "done" });
     await store.flush();
     expect(store.get(p.id)?.status).toBe("todo");
     const q = store.create({ type: "project", title: "Q" });
+    await expect(store.moveProjectToNote(q.id)).rejects.toThrow();
     await store.flush();
-    await store.flush();
-    expect(errors.length).toBe(2);
+    expect(errors.length).toBe(1);
     expect(JSON.parse(fileLines(storage)[0]).id).toBe(q.id);
     expect(store.get(q.id)?.title).toBe("Q");
   });
@@ -101,12 +106,16 @@ describe("store com projetos em notas", () => {
     const { store, storage, notes } = await setup();
     const p = store.create({ type: "project", title: "P" });
     const t = store.create({ type: "task", title: "T", parent_id: p.id });
-    await store.flush();
-    store.remove(p.id);
+    await store.moveProjectToNote(p.id);
+    const removed = store.remove(p.id);
     await store.flush();
     expect(notes.notes.get("Projetos/P.md")).toEqual({ status: "todo", category: "projeto" });
     expect(JSON.parse(fileLines(storage)[0])).toMatchObject({ id: t.id, deleted: true });
     expect(store.index.size).toBe(0);
+    store.restore(removed);
+    await store.flush();
+    expect(notes.notes.get("Projetos/P.md")?.item_id).toBe(p.id);
+    expect(store.children(p.id).map((i) => i.title)).toEqual(["T"]);
   });
 
   it("tarefa vira projeto e volta, levando filhos e dependências", async () => {
@@ -116,7 +125,7 @@ describe("store com projetos em notas", () => {
     const dep = store.create({ type: "task", title: "Dep" });
     store.addDependency(dep.id, a.id);
     const p = store.changeType(a.id, "project");
-    await store.flush();
+    await store.moveProjectToNote(p.id);
     expect(p.id).toMatch(/^prj-/);
     expect(notes.notes.get("Projetos/A.md")?.item_id).toBe(p.id);
     expect(store.get(kid.id)?.parent_id).toBe(p.id);
@@ -142,8 +151,63 @@ describe("store com projetos em notas", () => {
     expect(store.get("prj-x")?.title).toBe("Meu projeto");
     store.renameProjectNote(REF.path, "X/Novo nome.md", "Novo nome");
     expect(store.get("prj-x")).toMatchObject({ title: "Novo nome", note: "X/Novo nome.md" });
-    store.syncProjectNote("X/Novo nome.md", null);
-    expect(store.get("prj-x")).toBeUndefined();
+  });
+
+  it("nota apagada: vira projeto sem nota, com os itens; se voltar, reassume com as edições", async () => {
+    const { store, storage, notes } = await setup();
+    const p = read({ item_id: "prj-x", status: "doing", category: "iniciativa" })!;
+    notes.notes.set(REF.path, { item_id: "prj-x", status: "doing" });
+    store.syncProjectNote(REF.path, p);
+    store.create({ type: "task", title: "T", parent_id: "prj-x" });
+    store.projectNoteDeleted(REF.path);
+    await store.flush();
+    expect(store.get("prj-x")).toMatchObject({ title: "Meu projeto", status: "doing", category: "iniciativa", note: null });
+    expect(store.children("prj-x").length).toBe(1);
+    expect(fileLines(storage).filter(Boolean).length).toBe(2);
+    store.update("prj-x", { status: "paused" });
+    store.syncProjectNote(REF.path, p);
+    await store.flush();
+    expect(store.isNoteProject("prj-x")).toBe(true);
+    expect(notes.notes.get(REF.path)?.status).toBe("paused");
+    expect(fileLines(storage).filter(Boolean).length).toBe(1);
+  });
+
+  it("arquivar tira o projeto e os itens das consultas, sem excluir", async () => {
+    const { store, notes } = await setup();
+    const p = store.create({ type: "project", title: "P" });
+    store.create({ type: "task", title: "T", parent_id: p.id });
+    store.create({ type: "task", title: "solta" });
+    await store.moveProjectToNote(p.id);
+    store.update(p.id, { archived: true });
+    await store.flush();
+    expect(notes.notes.get("Projetos/P.md")?.archived).toBe(true);
+    const q = { root: null, includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree" as const };
+    const titles = (extra: object) => query(store.index, { ...q, ...extra }).map((r) => r.item.title);
+    expect(titles({})).toEqual(["solta"]);
+    expect(titles({ archived: true })).toEqual(["P", "T"]);
+    store.update(p.id, { archived: false });
+    await store.flush();
+    expect("archived" in notes.notes.get("Projetos/P.md")!).toBe(false);
+    expect(titles({}).length).toBe(3);
+    expect(titles({ unassigned: true })).toEqual(["solta"]);
+  });
+
+  it("projeto convertido com id antigo ganha prefixo prj- ao ir para a nota", async () => {
+    const { store, notes } = await setup('{"id":"tsk-velho","type":"project","parent_id":null,"title":"Velho","status":"todo"}\n{"id":"tsk-f","type":"task","parent_id":"tsk-velho","title":"F","status":"todo"}\n');
+    await store.moveProjectToNote("tsk-velho");
+    const id = String(notes.notes.get("Projetos/Velho.md")?.item_id);
+    expect(id).toMatch(/^prj-/);
+    expect(store.get("tsk-f")?.parent_id).toBe(id);
+    expect(store.index.size).toBe(2);
+  });
+
+  it("configuração do hub é válida em todos os filtros", () => {
+    for (const status of Object.keys(HUB_STATUS) as HubStatus[])
+      for (const category of [null, "iniciativa"]) {
+        const { tabs } = parseBlock(hubConfig({ status, category }));
+        expect(tabs.map((t) => t.name)).toEqual(["Projetos", "Sem projeto", "Agenda", "Quadro", "Cronograma", "Arquivados"]);
+        expect(tabs[1].config.category).toEqual([]);
+      }
   });
 
   it("projeto antigo do JSONL segue valendo até ser passado para a nota, com o mesmo id", async () => {

@@ -3,7 +3,7 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
-import { openNote } from "../ui/actions";
+import { moveItem, openNote } from "../ui/actions";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
@@ -448,6 +448,11 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       return;
     case "parent": {
       const p = item.parent_id ? store.get(item.parent_id) : undefined;
+      if (!p && item.type !== "project") {
+        const b = td.createEl("button", { cls: "wi-move-btn", text: "Mover para…" });
+        b.addEventListener("click", () => moveItem(ctx.plugin, item));
+        return;
+      }
       td.addClass("wi-muted");
       td.setText(p?.title ?? "");
       return;

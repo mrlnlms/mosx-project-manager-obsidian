@@ -10,6 +10,7 @@ import { VaultProjectNotes, confirmManageNote, linkedItem, manageNote, migratePr
 import { QuickEditModal } from "./ui/quick-edit";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
+import { HUB_VIEW, HubView, openHub } from "./views/hub";
 import { VaultStorage } from "./vault-storage";
 
 const POLL_MS = 5000;
@@ -27,8 +28,8 @@ export default class WorkItemsPlugin extends Plugin {
   private tabs: Record<string, number> = {};
   private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
-  /** Botão no cabeçalho de cada nota: "Editar projeto" ou, em nota sem item, "Gerenciar como projeto". */
-  private readonly headerActions = new Map<MarkdownView, { el: HTMLElement; kind: "edit" | "manage" }>();
+  /** Botão no cabeçalho de cada nota: "Editar projeto", "Desarquivar projeto" ou, em nota sem item, "Gerenciar como projeto". */
+  private readonly headerActions = new Map<MarkdownView, { el: HTMLElement; kind: "edit" | "manage" | "unarchive" }>();
   /** Notas com item_id repetido já avisadas nesta sessão. */
   readonly duplicatesWarned = new Set<string>();
 
@@ -56,20 +57,20 @@ export default class WorkItemsPlugin extends Plugin {
       callback: () =>
         new PromptModal(this.app, "Novo projeto", "Título do projeto", (title) => {
           const item = guard(() => this.store.create({ type: "project", title, start: formatDate(new Date()) }));
-          // a gravação da nota está na fila; a nota pode ter ganhado um sufixo de desempate
-          if (item)
-            void this.store.flush().then(() => {
-              const cur = this.store.get(item.id);
-              if (cur) void createNote(this, cur);
-            });
+          if (item) void createNote(this, item);
         }).open(),
     });
+    this.registerView(HUB_VIEW, (leaf) => new HubView(leaf, this));
+    this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
+    this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
     this.addCommand({
       id: "manage-note",
       name: "Gerenciar esta nota como projeto",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
-        if (!file || file.extension !== "md" || linkedItem(this, file)) return false;
+        if (!file || file.extension !== "md") return false;
+        const linked = linkedItem(this, file);
+        if (linked && !linked.archived) return false;
         if (!checking) void manageNote(this, file);
         return true;
       },
@@ -124,7 +125,9 @@ export default class WorkItemsPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("layout-change", sync));
     this.registerEvent(this.app.workspace.on("file-open", sync));
     this.registerEvent(
-      this.app.metadataCache.on("changed", (file, _data, cache) => {
+      this.app.metadataCache.on("changed", (file, data, cache) => {
+        // YAML quebrado no meio de uma edição: mantém o último estado lido em vez de soltar o projeto
+        if (!cache.frontmatter && /^---\r?\n/.test(data)) return;
         void this.ready.then(() => {
           syncNote(this, file, cache.frontmatter ?? {});
           sync();
@@ -134,7 +137,7 @@ export default class WorkItemsPlugin extends Plugin {
     this.registerEvent(
       this.app.metadataCache.on("deleted", (file) => {
         void this.ready.then(() => {
-          this.store.syncProjectNote(file.path, null);
+          this.store.projectNoteDeleted(file.path);
           // uma cópia que estava ignorada pode assumir o lugar da original
           scanNotes(this);
         });
@@ -169,7 +172,7 @@ export default class WorkItemsPlugin extends Plugin {
       const view = leaf.view;
       if (!(view instanceof MarkdownView) || !view.file) continue;
       const linked = linkedItem(this, view.file);
-      const kind = linked === null ? "manage" : linked.type === "project" ? "edit" : null;
+      const kind = linked === null ? "manage" : linked.archived ? "unarchive" : linked.type === "project" ? "edit" : null;
       if (!kind) continue;
       keep.add(view);
       const cur = this.headerActions.get(view);
@@ -181,7 +184,7 @@ export default class WorkItemsPlugin extends Plugin {
               const item = view.file && linkedItem(this, view.file);
               if (item) new QuickEditModal(this, item).open();
             })
-          : view.addAction("folder-plus", "Gerenciar como projeto", () => {
+          : view.addAction(kind === "manage" ? "folder-plus" : "archive-restore", kind === "manage" ? "Gerenciar como projeto" : "Desarquivar projeto", () => {
               if (view.file) confirmManageNote(this, view.file);
             });
       this.headerActions.set(view, { el, kind });

@@ -3,7 +3,7 @@ import { App, Modal, setIcon } from "obsidian";
 import type { Item } from "../model/types";
 import { createNote, noteFile } from "../notes/promote";
 import type WorkItemsPlugin from "../main";
-import { addChildButtons, openNote } from "./actions";
+import { addChildButtons, openNote, setManaged } from "./actions";
 import { renderItemFields } from "./fields";
 import { STATUS_LABEL, fmtRange, typeIcon } from "../views/shared";
 
@@ -40,7 +40,14 @@ export class QuickEditModal extends Modal {
         else void createNote(this.plugin, cur);
       });
     }
-    if (item.type === "project") addChildButtons(actions, this.plugin, item, () => this.close());
+    if (item.type === "project") {
+      addChildButtons(actions, this.plugin, item, () => this.close());
+      const b = actions.createEl("button", { text: item.archived ? "Desarquivar" : "Arquivar projeto" });
+      b.addEventListener("click", () => {
+        this.close();
+        setManaged(this.plugin, item, item.archived);
+      });
+    }
   }
 
   override onClose(): void {

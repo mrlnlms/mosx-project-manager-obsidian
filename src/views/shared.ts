@@ -6,7 +6,7 @@ import type { ItemIndex } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { createNote, noteFile } from "../notes/promote";
-import { addChild, confirmDelete, moveItem, openNote, pickDependency } from "../ui/actions";
+import { addChild, confirmDelete, moveItem, openNote, pickDependency, setManaged } from "../ui/actions";
 
 export interface ViewContext {
   plugin: WorkItemsPlugin;
@@ -134,7 +134,14 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
   menu.addItem((m) => m.setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, item)));
   menu.addItem((m) => m.setTitle("Adicionar dependência…").setIcon("git-merge").onClick(() => pickDependency(plugin, item)));
   menu.addSeparator();
-  menu.addItem((m) => m.setTitle("Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
+  if (item.type === "project")
+    menu.addItem((m) =>
+      m
+        .setTitle(item.archived ? "Desarquivar" : "Arquivar projeto")
+        .setIcon(item.archived ? "archive-restore" : "archive")
+        .onClick(() => setManaged(plugin, item, item.archived)),
+    );
+  menu.addItem((m) => m.setTitle(item.type === "project" ? "Excluir projeto e itens…" : "Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
 }
 
 /** Botão "⋯" que abre o menu do item; o menu de contexto do elemento abre o mesmo menu. */
@@ -176,7 +183,7 @@ export function newItemInput(
   const input = parent.createEl("input", {
     type: "text",
     cls: "wi-new-input",
-    attr: { placeholder: opts.placeholder ?? "+ Novo item", "data-wi-key": opts.key },
+    attr: { placeholder: opts.placeholder ?? (childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type) === "project" ? "+ Novo projeto" : "+ Novo item"), "data-wi-key": opts.key },
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

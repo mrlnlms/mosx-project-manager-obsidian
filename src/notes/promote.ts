@@ -48,6 +48,18 @@ export async function createNote(plugin: WorkItemsPlugin, item: Item, open = tru
     if (open) await plugin.app.workspace.getLeaf(false).openFile(existing);
     return existing;
   }
+  if (item.type === "project") {
+    // com nota, os dados do projeto passam a viver nela
+    try {
+      await plugin.store.moveProjectToNote(item.id);
+    } catch (e) {
+      new Notice(`Não foi possível criar a nota: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+    const file = plugin.app.vault.getMarkdownFiles().find((f) => f.path === plugin.store.noteOf(item));
+    if (file && open) await plugin.app.workspace.getLeaf(false).openFile(file);
+    return file ?? null;
+  }
   const { vault } = plugin.app;
   const base = normalizePath(baseNotePath(item, plugin.settings));
   const path = uniqueNotePath(base, (p) => vault.getAbstractFileByPath(p) !== null);

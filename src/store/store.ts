@@ -20,7 +20,7 @@ export interface NewItem {
   tags?: string[];
 }
 
-export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description" | "category">>;
+export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description" | "category" | "archived">>;
 
 export interface StoreOptions {
   /** Caminho do arquivo no vault, ex.: "_data/items.jsonl". */
@@ -49,8 +49,8 @@ export class Store {
   index = new ItemIndex([]);
   /** Projetos que vivem em notas, por id. Linha do JSONL com o mesmo id tem precedência (projeto antigo). */
   private readonly projects = new Map<string, Item>();
-  /** Notas com gravação na fila: id → último estado gravado (null = nota ainda não existe). */
-  private readonly projectQueue = new Map<string, Item | null>();
+  /** Notas com gravação na fila: id → último estado gravado. */
+  private readonly projectQueue = new Map<string, Item>();
   /** Notas sendo gravadas ou desligadas agora: a leitura do vault não sobrescreve. */
   private readonly projectBusy = new Set<string>();
 
@@ -168,13 +168,9 @@ export class Store {
       order: null,
       description: null,
       category: input.type === "project" ? "projeto" : null,
+      archived: false,
     };
     this.assertValid(item);
-    if (item.type === "project" && this.opts.projects) {
-      this.putProject(item, null);
-      this.refresh();
-      return item;
-    }
     this.lines.push({ raw: serializeItem(item), item });
     this.commit();
     return item;
@@ -223,25 +219,24 @@ export class Store {
       next.end = cur.end?.slice(0, 10) ?? null;
     }
     this.assertValid(next);
-    if (this.opts.projects && (type === "project" || this.isNoteProject(id))) return this.changeHome(cur, next);
+    if (this.opts.projects && (type === "project" || cur.type === "project")) return this.changeId(cur, next);
     this.replace(next);
     this.commit();
     return next;
   }
 
   /**
-   * Item que troca de casa (linha ⇄ nota de projeto). Ganha um id novo, porque o prefixo
-   * "prj-" é o que marca a nota como projeto; filhos e dependentes passam a apontar para ele.
-   * O destino é gravado antes de a origem ser desligada: falha no meio não perde o item.
+   * Item que vira ou deixa de ser projeto ganha um id novo, porque o prefixo "prj-" é o que
+   * marca a nota como projeto; filhos e dependentes passam a apontar para ele. O item novo
+   * nasce como linha; a nota, se houver, é religada depois.
    */
-  private changeHome(cur: Item, changed: Item): Item {
+  private changeId(cur: Item, changed: Item): Item {
     const next: Item = { ...changed, id: newId(changed.type, changed.title, (i) => this.idTaken(i), this.random) };
     delete next.problems;
+    if (next.type === "project") next.category ??= "projeto";
+    else next.archived = false;
     const fromNote = this.isNoteProject(cur.id);
-    if (next.type === "project") {
-      next.category ??= "projeto";
-      this.putProject(next, null);
-    } else this.lines.push({ raw: serializeItem(next), item: next });
+    this.lines.push({ raw: serializeItem(next), item: next });
     for (const it of this.index.all()) {
       if (it.id === cur.id) continue;
       const isChild = it.parent_id === cur.id;
@@ -253,14 +248,12 @@ export class Store {
         updated: next.updated,
       });
     }
-    if (fromNote) {
-      this.projects.delete(cur.id);
-      this.commit();
-      this.releaseProject(cur, next.id);
-    } else {
-      this.replace({ ...cur, deleted: true, updated: next.updated });
-      this.commit();
-    }
+    if (fromNote) this.projects.delete(cur.id);
+    else this.replace({ ...cur, deleted: true, updated: next.updated });
+    this.commit();
+    if (next.type === "project") {
+      if (next.note) void this.moveProjectToNote(next.id).catch((e) => this.projectError(e, next));
+    } else if (cur.note) this.releaseProject(cur, next.id);
     return next;
   }
 
@@ -328,6 +321,16 @@ export class Store {
     return affected;
   }
 
+  /** Desfaz `remove`: recebe a lista que ele devolveu. */
+  restore(items: Item[]): void {
+    const stamp = formatStamp(this.now());
+    for (const it of items) {
+      if (this.pos.has(it.id)) this.replace({ ...it, deleted: false, updated: stamp });
+      else this.putProject(it, it); // base igual: só o item_id volta para a nota
+    }
+    this.commit();
+  }
+
   /** Grava agora o que estiver pendente e espera a fila esvaziar. */
   flush(): Promise<void> {
     if (this.timer) {
@@ -345,32 +348,82 @@ export class Store {
     return this.projects.has(id) && !this.pos.has(id);
   }
 
+  /** Caminho atual da nota do item. */
+  noteOf(item: Item): string | null {
+    return this.index.get(item.id)?.note ?? null;
+  }
+
   newProjectId(title: string): string {
     return newId("project", title, (id) => this.idTaken(id), this.random);
   }
 
   /**
-   * Estado lido de uma nota: `item` null = a nota não é projeto (mais).
-   * Devolve "duplicate" se outra nota já usa o id (cópia de nota): a primeira fica valendo.
+   * Estado lido de uma nota: `item` null = a nota não é projeto (mais); o projeto continua
+   * existindo sem nota. Devolve "duplicate" se outra nota já usa o id (cópia de nota): a
+   * primeira fica valendo.
    */
   syncProjectNote(path: string, item: Item | null): "ok" | "duplicate" {
     let changed = false;
     for (const p of [...this.projects.values()]) {
       if (p.note !== path || p.id === item?.id || this.projectPending(p.id)) continue;
-      this.projects.delete(p.id);
+      this.detachProject(p);
       changed = true;
     }
+    let result: "ok" | "duplicate" = "ok";
     if (item && !this.projectPending(item.id)) {
       const prev = this.projects.get(item.id);
-      if (prev && prev.note !== path) {
-        if (changed) this.refresh();
-        return "duplicate";
+      const line = this.lineOf(item.id);
+      if (prev && prev.note !== path) result = "duplicate";
+      else if (line && !line.deleted && line.type === "project" && line.note === null) {
+        // a nota voltou: reassume o projeto, levando o que foi editado enquanto ela não existia
+        this.projects.set(item.id, item);
+        this.dropLine(item.id);
+        if (line.updated > item.updated) this.putProject({ ...line, title: item.title, note: path }, item);
+        changed = true;
+      } else {
+        this.projects.set(item.id, item);
+        if (!prev || !sameProject(prev, item)) changed = true;
       }
-      this.projects.set(item.id, item);
-      if (!prev || !sameProject(prev, item)) changed = true;
     }
-    if (changed) this.refresh();
-    return "ok";
+    if (changed) this.commit();
+    return result;
+  }
+
+  /** A nota foi apagada: o projeto vira projeto sem nota, com os mesmos dados e itens. */
+  projectNoteDeleted(path: string): void {
+    const p = [...this.projects.values()].find((x) => x.note === path);
+    if (!p) return;
+    if (this.projectPending(p.id)) {
+      // espera a gravação em curso terminar (ela vai falhar e desfazer a edição)
+      this.chain = this.chain.then(() => {
+        const cur = this.projects.get(p.id);
+        if (cur?.note !== path) return;
+        this.detachProject(cur);
+        this.commit();
+      });
+      return;
+    }
+    this.detachProject(p);
+    this.commit();
+  }
+
+  private detachProject(p: Item): void {
+    this.projects.delete(p.id);
+    if (this.pos.has(p.id)) return; // projeto antigo: a linha já existe
+    const item: Item = { ...p, note: null };
+    delete item.problems;
+    this.lines.push({ raw: serializeItem(item), item });
+    this.rebuild();
+  }
+
+  private lineOf(id: string): Item | null {
+    const i = this.pos.get(id);
+    return i === undefined ? null : this.lines[i].item;
+  }
+
+  private dropLine(id: string): void {
+    this.lines = this.lines.filter((l) => l.item?.id !== id);
+    this.rebuild();
   }
 
   /** A nota mudou de nome ou de pasta; o título do projeto é o nome do arquivo. */
@@ -390,19 +443,31 @@ export class Store {
   }
 
   /**
-   * Passa um projeto do JSONL para a nota, com o mesmo id. A linha só sai do arquivo
-   * depois que a nota foi gravada.
+   * Passa um projeto do JSONL para a nota (criada se não existir), com o mesmo id. A linha só
+   * sai do arquivo depois que a nota foi gravada; falha deixa tudo como estava.
    */
   async moveProjectToNote(id: string): Promise<void> {
     const notes = this.opts.projects;
-    const cur = this.requireItem(id);
-    if (!notes || cur.type !== "project" || !this.pos.has(id)) return;
-    const item: Item = { ...cur, category: cur.category ?? "projeto" };
+    const item = this.requireItem(id);
+    if (!notes || item.type !== "project" || !this.pos.has(id) || this.projectPending(id)) return;
+    if (!id.startsWith("prj-")) {
+      // item convertido em projeto por versão antiga: sem o prefixo a nota não seria reconhecida
+      const next = this.changeId(item, { ...item, note: null });
+      this.update(next.id, { note: item.note });
+      return this.moveProjectToNote(next.id);
+    }
     this.projectBusy.add(id);
     try {
       const path = await notes.save(item, null);
-      this.projects.set(id, { ...item, note: path, title: noteTitle(path) });
-      this.lines = this.lines.filter((l) => l.item?.id !== id);
+      const saved: Item = { ...item, note: path, title: noteTitle(path) };
+      const cur = this.lineOf(id);
+      if (!cur || cur.deleted) {
+        await notes.release(saved, null); // excluído enquanto a nota era gravada
+        return;
+      }
+      this.projects.set(id, saved);
+      this.dropLine(id);
+      if (cur !== item) this.putProject({ ...cur, note: path }, { ...saved, title: item.title });
       this.commit();
       await this.flush();
     } finally {
@@ -415,7 +480,7 @@ export class Store {
   }
 
   /** Atualiza em memória e põe a gravação da nota na fila (edições seguidas viram uma só). */
-  private putProject(item: Item, base: Item | null): void {
+  private putProject(item: Item, base: Item): void {
     this.projects.set(item.id, item);
     if (this.projectQueue.has(item.id)) return;
     this.projectQueue.set(item.id, base);
@@ -423,10 +488,10 @@ export class Store {
   }
 
   private async saveProject(id: string): Promise<void> {
-    const base = this.projectQueue.get(id) ?? null;
+    const base = this.projectQueue.get(id);
     this.projectQueue.delete(id);
     const item = this.projects.get(id);
-    if (!item || !this.opts.projects) return;
+    if (!item || !base || !this.opts.projects) return;
     this.projectBusy.add(id);
     try {
       const path = await this.opts.projects.save(item, base);
@@ -440,14 +505,8 @@ export class Store {
       }
     } catch (e) {
       this.projectQueue.delete(id);
-      const cur = this.projects.get(id) ?? item;
-      if (base) this.projects.set(id, { ...base, note: cur.note });
-      else {
-        // a nota não pôde ser criada: guarda o projeto no JSONL para não perder nada
-        this.projects.delete(id);
-        this.lines.push({ raw: serializeItem(cur), item: cur });
-        this.commit();
-      }
+      const cur = this.projects.get(id);
+      if (cur) this.projects.set(id, { ...base, note: cur.note });
       this.refresh();
       this.projectError(e, item);
     } finally {
@@ -495,8 +554,9 @@ export class Store {
 
   /** Atualiza a linha vencedora do id no lugar, ou a nota, se o projeto vive numa. */
   private replace(item: Item): void {
-    if (this.isNoteProject(item.id)) {
-      this.putProject(item, this.projects.get(item.id) ?? null);
+    const saved = this.isNoteProject(item.id) ? this.projects.get(item.id) : undefined;
+    if (saved) {
+      this.putProject(item, saved);
       return;
     }
     const i = this.pos.get(item.id);
