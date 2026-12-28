@@ -21,12 +21,11 @@ export interface NewItem {
   status?: Status;
   start?: string | null;
   end?: string | null;
-  tags?: string[];
   /** Posição entre os irmãos; sem isto vale a ordem natural (siblingOrder). */
   place?: "first" | "last";
 }
 
-export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description" | "category">>;
+export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "note" | "description" | "category">>;
 
 export interface StoreOptions {
   /** Caminho do arquivo no vault, ex.: "_data/items.jsonl". */
@@ -187,7 +186,6 @@ export class Store {
       status: input.status ?? "todo",
       start,
       end,
-      tags: input.tags ?? [],
       note: null,
       event_id: null,
       created: stamp,

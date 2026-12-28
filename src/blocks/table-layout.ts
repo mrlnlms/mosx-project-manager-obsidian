@@ -28,7 +28,6 @@ export const FILTER_KIND: Record<Column, ColumnFilter["kind"]> = {
   status: "set",
   start: "date",
   end: "date",
-  tags: "set",
   path: "text",
   note: "set",
   parent: "text",
@@ -100,8 +99,6 @@ export function setValues(index: ItemIndex, item: Item, column: Column): string[
       return [item.note ? "yes" : ""];
     case "category":
       return [index.projectOf(item.id)?.category ?? ""];
-    case "tags":
-      return item.tags.length ? item.tags : [""];
     default:
       return [];
   }
@@ -161,10 +158,9 @@ function comparer(index: ItemIndex, { column, desc }: TableSort): (a: Item, b: I
       case "start":
       case "end":
         return item[column] ?? "";
-      case "tags":
-        return item.tags.join(", ");
-      case "category":
       case "note":
+        return item.note ? 0 : 1;
+      case "category":
         return setValues(index, item, column)[0];
       default:
         return textOf(index, item, column);

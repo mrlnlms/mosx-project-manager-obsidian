@@ -28,7 +28,7 @@ class ItemPanelBlock extends LiveBlock {
     head.createSpan({ cls: "wi-panel-path", text: path || TYPE_LABEL[item.type] });
     orphanMark(head, store.index, item);
     menuButton(head, item, { plugin: this.plugin, config: { new_type: "task" } });
-    renderItemFields(el, item, this.plugin);
+    renderItemFields(el, item, this.plugin, this.drawing);
 
     const actions = el.createDiv({ cls: "wi-item-actions" });
     const has = !!item.note && !!noteFile(this.plugin, item);

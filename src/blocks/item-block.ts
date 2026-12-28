@@ -32,7 +32,7 @@ export class ItemBlock extends LiveBlock {
     if (path.cycle) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ ciclo de pais" });
     if (path.orphan) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ pai ausente" });
 
-    renderItemFields(el, item, this.plugin);
+    renderItemFields(el, item, this.plugin, this.drawing);
 
     const actions = el.createDiv({ cls: "wi-item-actions" });
     const parent = store.index.parentOf(item);

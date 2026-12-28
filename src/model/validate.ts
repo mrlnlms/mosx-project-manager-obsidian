@@ -31,7 +31,6 @@ export function parseItem(raw: unknown): Item | string {
     status: o.status as Status,
     start: strOrNull(o.start),
     end: strOrNull(o.end),
-    tags: Array.isArray(o.tags) ? o.tags.filter(isStr) : [],
     note: strOrNull(o.note),
     event_id: strOrNull(o.event_id),
     created: isStr(o.created) ? o.created : "",

@@ -21,7 +21,6 @@ function mergeItem(base: Item | null, mine: Item, disk: Item): Item {
     status: pick("status"),
     start: pick("start"),
     end: pick("end"),
-    tags: pick("tags"),
     note: pick("note"),
     event_id: pick("event_id"),
     created: pick("created"),

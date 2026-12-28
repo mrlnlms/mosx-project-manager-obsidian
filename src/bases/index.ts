@@ -2,10 +2,10 @@
 import { BasesView, Notice, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { BOARDS, boardView } from "./boards";
-import { canHaveTabs, nativeTableClass, nativeTableRegistration, openControllers, type NativeController, type NativeTableClass } from "./internals";
+import { canRememberView, nativeTableClass, nativeTableRegistration, openControllers, type NativeController, type NativeTableClass } from "./internals";
+import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
 import { TABLE_VIEW, itemsTableClass } from "./table";
-import { BaseTabs } from "./tabs";
 import { newBase, projectBase } from "./templates";
 
 export function registerBases(plugin: WorkItemsPlugin): void {
@@ -18,25 +18,25 @@ export function registerBases(plugin: WorkItemsPlugin): void {
   const states: BaseStates = new WeakMap();
   const own = new Set([TABLE_VIEW, ...BOARDS.map((b) => b.type)]);
 
-  const tabs = new Map<QueryController, BaseTabs>();
-  const showTabs = (controller: QueryController) => {
+  const remembered = new Map<QueryController, () => void>();
+  const remember = (controller: QueryController) => {
     // bases fechadas não avisam: saem quando outra abre
-    for (const [c, t] of tabs)
+    for (const [c, stop] of remembered)
       if (c !== controller && !(c as NativeController).viewHeaderEl.isConnected) {
-        t.remove();
-        tabs.delete(c);
+        stop();
+        remembered.delete(c);
       }
     const c = controller as NativeController;
-    if (!tabs.has(c) && canHaveTabs(c)) tabs.set(c, new BaseTabs(plugin, c, (type) => own.has(type)));
+    if (!remembered.has(c) && canRememberView(c)) remembered.set(c, rememberView(plugin, c));
   };
-  plugin.register(() => tabs.forEach((t) => t.remove()));
+  plugin.register(() => remembered.forEach((stop) => stop()));
 
   const factoryOf =
     (type: string, create: (...args: Parameters<BasesViewFactory>) => BasesView): BasesViewFactory =>
     (controller, el) => {
       try {
         const view = create(controller, el);
-        showTabs(controller);
+        remember(controller);
         return view;
       } catch (e) {
         console.error("[work-items]", e);

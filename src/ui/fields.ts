@@ -1,10 +1,11 @@
-// Campos editáveis de um item (título, status, início, fim, tags): bloco `item` e painel lateral.
-import { setIcon } from "obsidian";
+// Campos editáveis de um item (título, status, início, fim, descrição…): bloco `item` e painel lateral.
+import { setIcon, type Component } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
 import { STATUSES, type Item } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
 import { pickDependency } from "./actions";
+import { markdownEditor } from "./markdown-editor";
 
 /** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
 export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
@@ -57,7 +58,8 @@ export function renderCategory(parent: HTMLElement, item: Item, plugin: WorkItem
   });
 }
 
-export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
+/** `owner`: vive até o próximo desenho; é quem desmonta o editor da descrição. */
+export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, owner: Component): void {
   const store = plugin.store;
   const grid = parent.createDiv({ cls: "wi-props" });
   const row = (label: string) => {
@@ -106,29 +108,20 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
     });
   }
 
-  const tags = row("Tags").createEl("input", {
-    type: "text",
-    cls: "wi-cell-input",
-    value: item.tags.join(", "),
-    attr: { placeholder: "separadas por vírgula" },
-  });
-  tags.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) tags.blur();
-  });
   renderDepends(row("Depende de"), item, plugin);
 
-  tags.addEventListener("change", () => {
-    const list = tags.value
-      .split(",")
-      .map((t) => t.trim().replace(/^#/, ""))
-      .filter(Boolean);
-    if (list.join(", ") !== cur().tags.join(", ") && !guard(() => store.update(item.id, { tags: list })))
-      tags.value = cur().tags.join(", ");
-  });
+  const box = parent.createDiv({ cls: "wi-desc" });
+  box.createDiv({ cls: "wi-prop-label", text: "Descrição" });
+  const save = (text: string) => {
+    const v = text.trim() || null;
+    if (!store.get(item.id)) return false; // excluído com o editor aberto
+    return v === cur().description || !!guard(() => store.update(item.id, { description: v }));
+  };
+  if (markdownEditor(plugin.app, owner, box.createDiv({ cls: "wi-desc-editor" }), { value: item.description ?? "", placeholder: `Notas sobre “${item.title}”…`, save })) return;
 
-  const desc = row("Descrição").createEl("textarea", {
+  const desc = box.createEl("textarea", {
     cls: "wi-cell-input wi-desc-input",
-    attr: { rows: "3", placeholder: "Texto livre" },
+    attr: { rows: "3", placeholder: `Notas sobre “${item.title}”…` },
   });
   desc.value = item.description ?? "";
   desc.addEventListener("keydown", (e) => {
@@ -139,8 +132,6 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
     }
   });
   desc.addEventListener("change", () => {
-    const v = desc.value.trim() || null;
-    if (v !== cur().description && !guard(() => store.update(item.id, { description: v })))
-      desc.value = cur().description ?? "";
+    if (!save(desc.value)) desc.value = cur().description ?? "";
   });
 }

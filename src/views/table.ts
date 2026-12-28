@@ -14,6 +14,7 @@ import {
   emptyState,
   fmtRange,
   guard,
+  menuButton,
   noteButton,
   orphanMark,
   treeToggle,
@@ -40,9 +41,8 @@ const WIDTH: Record<Column, number> = {
   status: 8.5,
   start: 9.5,
   end: 9.5,
-  tags: 10,
   path: 14,
-  note: 4,
+  note: 5.5,
   parent: 12,
   depends: 14,
   category: 9,
@@ -51,7 +51,7 @@ const WIDTH: Record<Column, number> = {
 const DATETIME_WIDTH = 13.5;
 const HANDLE_PX = 18;
 const CHECK_PX = 24;
-const ACTIONS_PX = 48;
+const ACTIONS_PX = 68;
 
 /** Linha que pode ser arrastada (tabela e Gantt). */
 export interface DragRow {
@@ -70,7 +70,12 @@ export function renderTable(el: HTMLElement, base: ViewContext): void {
   // filtrada, a tabela começa aberta: o que foi achado estaria dentro de um projeto recolhido
   const folded = filtering ? state.filtered : state;
   const rows = arrangeRows(base.plugin.store.index, base.rows, layout, { columns: config.columns, tree, keep: state.filtered.fresh });
-  const ctx: ViewContext = { ...base, rows };
+  const onScreen: ViewContext["onScreen"] = [
+    "child",
+    ...(config.columns.includes("title") || config.columns.includes("note") ? (["note"] as const) : []),
+    ...(config.columns.includes("depends") ? (["depends"] as const) : []),
+  ];
+  const ctx: ViewContext = { ...base, rows, onScreen };
   // ordenada por uma coluna, a posição na tela não é a posição manual
   const canDrag = tree && !sorted;
   const wrap = el.createDiv({ cls: "wi-table-wrap", attr: { "data-wi-scroll": "table" } });
@@ -177,6 +182,7 @@ export function renderTable(el: HTMLElement, base: ViewContext): void {
         addInside(actions, "list-end", "Adicionar dentro, no fim", () => open("last", item.id));
         addInside(actions, "list-start", "Adicionar dentro, no início", () => open("first", item.id));
       }
+      menuButton(actions, item, ctx);
     });
     shown.push({ item, depth: level, tr });
   });
@@ -729,22 +735,6 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
         const v = input.value || null;
         if (v === item[col]) return;
         if (!guard(() => store.update(item.id, { [col]: v }))) input.value = item[col] ?? "";
-      });
-      return;
-    }
-    case "tags": {
-      const text = item.tags.join(", ");
-      const input = td.createEl("input", { type: "text", cls: "wi-cell-input wi-tags-input", value: text, attr: { placeholder: "—" } });
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing) input.blur();
-      });
-      input.addEventListener("change", () => {
-        const tags = input.value
-          .split(",")
-          .map((t) => t.trim().replace(/^#/, ""))
-          .filter(Boolean);
-        if (tags.join(", ") === text) return;
-        if (!guard(() => store.update(item.id, { tags }))) input.value = text;
       });
       return;
     }

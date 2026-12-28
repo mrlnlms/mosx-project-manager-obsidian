@@ -38,6 +38,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - **Gravar nunca descarta o que está no disco:** só por `Storage.process`, que mescla o que mudou por fora (`store/merge.ts`).
 - Diff mínimo: editar muda a linha no lugar, item novo vai para o fim. A ordem das linhas não tem significado.
 - Esquema só cresce. Chaves desconhecidas, `event_id` (reservado para o Google Calendar) e linhas inválidas são preservados.
+- Tags não fazem parte do modelo.
 - Mudança externa: comparar `mtime` no foco e a cada 5 s. `vault.on('modify')` não é confiável para `.jsonl`.
 - `YYYY-MM-DD` é data local: nunca `new Date("YYYY-MM-DD")`. Testes de domínio injetam a data (`2026-12-18`).
 - Dado incoerente (pai ausente, ciclo) aparece com ⚠; nunca some.
@@ -62,6 +63,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - O conteúdo de linhas e cartões só é criado perto da tela (`views/lazy.ts`). A linha existe sempre, mas pode estar vazia: não procurar nada dentro dela fora do preenchimento.
 - Ordem, filtros e larguras do cabeçalho da tabela ficam em `data.json` por bloco, nunca no YAML da nota. `ctx.rows` são as linhas já filtradas; pais fora do filtro entram como contexto (`arrangeRows`).
 - Bloco escondido não se redesenha; atualiza ao aparecer.
+- A descrição usa o editor interno do Obsidian (`ui/markdown-editor.ts`, API não pública); se ele faltar, volta ao campo de texto. O que precisa ser desmontado a cada redesenho entra em `this.drawing`.
 - Erro de configuração vira mensagem dentro do bloco, nunca exceção.
 
 ## Bases (experimental, `src/bases/`)
@@ -71,7 +73,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
 - Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.
 - `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Quadro, calendário e Gantt (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois.
-- As abas (`tabs.ts`) são as visualizações da própria base: não têm configuração própria.
+- Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 
 ## Inspecionar o app: CLI `obsidian`

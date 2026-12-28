@@ -7,7 +7,7 @@ import { keepOrder } from "../model/query";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
-import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, noteButton, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
+import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
 import { LazyRows } from "./lazy";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
 
@@ -91,7 +91,7 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   if (hidden) el.createDiv({ cls: "wi-muted wi-gantt-note", text: `${hidden} sem data (ocultos).` });
   if (rows.length || state.draft) drawChart(el, { rows: visible, all: rows, parents }, ctx, types, redraw);
   else if (!hidden) emptyState(el);
-  if (types.length) addButton(el.createDiv({ cls: "wi-add-row" }), () => open());
+  if (types.length) (ctx.nameColumn?.addButton ?? addButton)(el.createDiv({ cls: "wi-add-row" }), () => open());
 }
 
 interface ChartRows {
@@ -115,10 +115,11 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   // completa o painel: sobra espaço para marcar períodos à frente
   const { nameColumn } = ctx;
   const labelWidth = nameColumn?.width ?? LABEL_EM * parseFloat(getComputedStyle(el).fontSize || "13");
-  const room = (el.clientWidth || 900) - labelWidth - 2;
+  const room = (el.clientWidth || 900) - labelWidth - (nameColumn ? 0 : 2);
   const days = Math.max(diffDays(from, dates[dates.length - 1]) + 1 + PAD_DAYS, Math.floor(room / px));
   const to = addDays(from, days - 1);
-  const width = Math.round(days * px);
+  // na base as linhas vão até a borda, como na tabela, mesmo que sobre um pedaço de dia
+  const width = Math.max(Math.round(days * px), nameColumn ? Math.floor(room) : 0);
   const geo: Geometry = { from, px, x: (day: string) => diffDays(from, day) * px };
 
   const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt", "data-wi-origin": String(diffDays("2000-01-01", from) * px) } });
@@ -145,7 +146,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const svg = body.createSvg("svg", { cls: "wi-gantt-links" });
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(rows.length * rowHeight(ctx)));
-  defineArrowheads(svg);
+  const arrow = defineArrowheads(svg);
 
   const shown: DragRow[] = [];
   const lazy = new LazyRows(el, ctx.state.heights);
@@ -159,7 +160,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
       handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder, !!nameColumn));
     });
   }
-  drawDependencies(svg, rows, ctx, geo);
+  drawDependencies(svg, rows, ctx, geo, arrow);
   if (draft && !draft.place) draftRow(scroller, draft, ctx, types, onDraftClose);
 
   if (ctx.today >= from && ctx.today <= to) {
@@ -192,7 +193,6 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
   typeIcon(label, item.type);
   label.createSpan({ cls: "wi-gantt-title", text: item.title });
   if (ctx.nameColumn) {
-    noteButton(label, item, ctx);
     // o clique é o da própria célula, que já abre o painel
     setIcon(label.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Abrir no painel" } }), "arrow-up-right");
   }
@@ -442,18 +442,21 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
   });
 }
 
-function defineArrowheads(svg: SVGSVGElement): void {
+/** Devolve o id da ponta de seta. É único: com dois Gantts abertos, a seta usaria a ponta do outro, que some se ele estiver escondido. */
+function defineArrowheads(svg: SVGSVGElement): string {
+  const arrow = `wi-arrow-${Math.random().toString(36).slice(2)}`;
   const defs = svg.createSvg("defs");
-  for (const id of ["wi-arrow", "wi-arrow-conflict"]) {
+  for (const id of [arrow, `${arrow}-conflict`]) {
     const m = defs.createSvg("marker", {
       attr: { id, viewBox: "0 0 8 8", refX: "7", refY: "4", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" },
     });
-    m.createSvg("path", { attr: { d: "M0,0 L8,4 L0,8 z" }, cls: id === "wi-arrow" ? ["wi-arrowhead"] : ["wi-arrowhead", "wi-conflict"] });
+    m.createSvg("path", { attr: { d: "M0,0 L8,4 L0,8 z" }, cls: id === arrow ? ["wi-arrowhead"] : ["wi-arrowhead", "wi-conflict"] });
   }
+  return arrow;
 }
 
 /** Setas fim → início entre itens visíveis; vermelhas quando há conflito. Clique remove. */
-function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext, geo: Geometry): void {
+function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext, geo: Geometry, arrow: string): void {
   const h = rowHeight(ctx);
   const pos = new Map<string, number>();
   rows.forEach((r, i) => pos.set(r.item.id, i));
@@ -478,7 +481,7 @@ function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext
         attr: { "data-from": pre.id, "data-to": r.item.id },
       });
       g.createSvg("path", { attr: { d }, cls: "wi-dep-hit" });
-      g.createSvg("path", { attr: { d, "marker-end": `url(#${conflict ? "wi-arrow-conflict" : "wi-arrow"})` }, cls: "wi-dep-path" });
+      g.createSvg("path", { attr: { d, "marker-end": `url(#${arrow}${conflict ? "-conflict" : ""})` }, cls: "wi-dep-path" });
       const title = g.createSvg("title");
       title.textContent = `${pre.title} → ${r.item.title}${conflict ? " (começa antes do pré-requisito terminar)" : ""}`;
       g.addEventListener("click", (e) => {

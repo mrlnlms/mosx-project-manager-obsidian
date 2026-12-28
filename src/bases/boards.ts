@@ -11,7 +11,7 @@ import { renderGantt } from "../views/gantt";
 import { renderKanban } from "../views/kanban";
 import type { ViewContext } from "../views/shared";
 import { arrangeTree } from "./arrange";
-import type { ItemEntry, NativeController } from "./internals";
+import { newButton, type ItemEntry, type NativeController } from "./internals";
 import { ItemSource, type BaseStates } from "./source";
 import { TABLE_VIEW } from "./table";
 
@@ -107,6 +107,7 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
         // em nota estreita, metade fica para as datas
         width: Math.min(typeof size === "number" ? size : 300, Math.round((parent.clientWidth || 900) / 2)),
         rowHeight,
+        addButton: (box, run) => newButton(controller as NativeController, box, run),
       };
     }
 
@@ -122,7 +123,7 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       if (orderKey !== this.orderKey) state.ganttOrder.clear();
       this.orderKey = orderKey;
 
-      // agrupado por tag, um item vem em mais de um grupo; e entre a mudança e a releitura ele pode já não existir
+      // agrupado por uma lista, um item vem em mais de um grupo; e entre a mudança e a releitura ele pode já não existir
       const ids = new Set(data.groupedData.flatMap((g) => g.entries as ItemEntry[]).map((e) => e.wi.item.id));
       const found = [...ids].map((id) => index.get(id)).filter((i): i is Item => !!i && !i.deleted);
       const rootId = source.rootOf(found);

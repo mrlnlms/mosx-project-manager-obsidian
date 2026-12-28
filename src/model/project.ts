@@ -65,7 +65,6 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
     status,
     start,
     end,
-    tags: strings(fm.tags).map((t) => t.replace(/^#/, "")),
     note: ref.path,
     event_id: null,
     created: ref.created,
@@ -80,18 +79,18 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
   return item;
 }
 
-const FIELDS = ["status", "start", "end", "category", "tags", "description", "depends_on", "order"] as const;
+const FIELDS = ["status", "start", "end", "category", "description", "depends_on", "order"] as const;
 
 /**
  * Escreve no frontmatter só os campos que mudaram em relação a `base` (null = todos).
  * Com `base` null a nota pode já ter propriedades da pessoa: campo vazio no projeto não
- * apaga o que está nela, e as tags se somam.
+ * apaga o que está nela.
  * Assim um valor inválido escrito à mão fica como está até o usuário editar aquele campo.
  */
 export function writeProjectFields(fm: Frontmatter, item: Item, base: Item | null): void {
   fm.item_id = item.id;
   for (const k of FIELDS) {
-    const v = k === "tags" && !base ? [...new Set([...strings(fm.tags).map((t) => t.replace(/^#/, "")), ...item.tags])] : item[k];
+    const v = item[k];
     if (base && JSON.stringify(base[k]) === JSON.stringify(v)) continue;
     if (v === null || (Array.isArray(v) && !v.length)) {
       if (base) delete fm[k];

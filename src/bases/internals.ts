@@ -3,6 +3,7 @@
 import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile } from "obsidian";
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
+import { addButton } from "../views/draft";
 
 /** O que a nossa tabela sabe de cada linha, além do que o Bases guarda. */
 export interface RowInfo {
@@ -48,7 +49,6 @@ export interface NativeController extends QueryController {
   query: { views: { name: string; type: string; get(key: string): unknown }[] } | null;
   events: { on(name: "view-changed", run: () => void): unknown; off(name: "view-changed", run: () => void): void };
   selectView(name: string): void;
-  promptForAddView(): void;
   getQueryViewNames(): string[];
   newItemMenu: { open(): Promise<void> };
   requestNotifyView(): void;
@@ -106,17 +106,9 @@ interface BasesPlugin {
   getRegistration(type: string): BasesViewRegistration | undefined;
 }
 
-function registration(app: App, type: string): BasesViewRegistration | null {
-  const plugins = (app as App & { internalPlugins?: { getPluginById(id: string): { instance?: Partial<BasesPlugin> } | null } }).internalPlugins;
-  return plugins?.getPluginById("bases")?.instance?.getRegistration?.(type) ?? null;
-}
-
 export function nativeTableRegistration(app: App): BasesViewRegistration | null {
-  return registration(app, "table");
-}
-
-export function viewIcon(app: App, type: string): string {
-  return registration(app, type)?.icon ?? "file-question";
+  const plugins = (app as App & { internalPlugins?: { getPluginById(id: string): { instance?: Partial<BasesPlugin> } | null } }).internalPlugins;
+  return plugins?.getPluginById("bases")?.instance?.getRegistration?.("table") ?? null;
 }
 
 const TABLE_METHODS = [
@@ -147,10 +139,31 @@ export function missingInController(controller: NativeController): string[] {
   return out;
 }
 
-/** O que as abas usam; sem isto a base fica só com o seletor nativo. */
-export function canHaveTabs(c: NativeController): boolean {
+/** Cópia do botão New da barra: ícone, texto e idioma são os do Bases. */
+export function newButton(c: NativeController, parent: HTMLElement, run: () => void): void {
+  const native = c.viewHeaderEl?.querySelector(".bases-toolbar-new-item-menu .text-icon-button");
+  if (!(native instanceof HTMLElement)) {
+    addButton(parent, run);
+    return;
+  }
+  const b = native.cloneNode(true) as HTMLElement;
+  b.removeClass("is-active", "has-active-menu");
+  b.addClass("wi-bases-new");
+  // não tira o foco da linha aberta: ela seria gravada e fechada antes do clique chegar
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.addEventListener("click", run);
+  b.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    run();
+  });
+  parent.append(b);
+}
+
+/** Sem isto, a base de uma nota só não lembra a última visualização. */
+export function canRememberView(c: NativeController): boolean {
   return (
-    typeof c.selectView === "function" && typeof c.promptForAddView === "function" && typeof c.getQueryViewNames === "function" &&
+    typeof c.selectView === "function" && typeof c.getQueryViewNames === "function" &&
     typeof c.events?.on === "function" && typeof c.events.off === "function" && c.viewHeaderEl instanceof HTMLElement
   );
 }

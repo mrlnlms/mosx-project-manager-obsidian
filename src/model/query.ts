@@ -13,7 +13,6 @@ export interface QuerySpec {
   types: ItemType[] | null;
   /** null = padrão (todos menos cancelled, a não ser que showCancelled). */
   status: Status[] | null;
-  tags: string[];
   /** Categorias do projeto: traz o projeto e tudo o que está dentro dele. Vazio = todas. */
   category?: string[];
   /** Só itens fora de qualquer projeto. */
@@ -37,7 +36,6 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
   const status = spec.status ?? (opts.showCancelled ? [...DEFAULT_STATUS, "cancelled"] : DEFAULT_STATUS);
   const statusSet = new Set<Status>(status);
   const typeSet = spec.types ? new Set<ItemType>(spec.types) : null;
-  const tagSet = spec.tags.length ? new Set(spec.tags) : null;
 
   const catSet = spec.category?.length ? new Set(spec.category.map((c) => c.toLowerCase())) : null;
 
@@ -55,7 +53,6 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
     if (spec.depth > 0 && depth > spec.depth) return false;
     if (typeSet && !typeSet.has(item.type)) return false;
     if (!passesStatus(item)) return false;
-    if (tagSet && !item.tags.some((t) => tagSet.has(t))) return false;
     if (spec.unassigned && index.projectOf(item.id)) return false;
     if (catSet && !catSet.has((index.projectOf(item.id)?.category ?? "").toLowerCase())) return false;
     return true;

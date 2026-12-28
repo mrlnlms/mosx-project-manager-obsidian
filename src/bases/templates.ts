@@ -10,8 +10,6 @@ const PROPERTIES = `properties:
     displayName: Início
   note.end:
     displayName: Fim
-  note.tags:
-    displayName: Tags
   note.project:
     displayName: Projeto
   note.depends:
@@ -24,7 +22,6 @@ const COLUMNS = `    order:
       - note.status
       - note.start
       - note.end
-      - note.tags
     columnSize:
       note.title: 420
 `;
@@ -42,7 +39,7 @@ const WORK = `    filters:
 `;
 
 const table = (name: string, extra = "") => `  - type: work-items-table\n    name: ${name}\n${extra}${COLUMNS}`;
-const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n      - note.title\n      - note.tags\n`;
+const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n      - note.title\n`;
 
 /** As mesmas abas das notas de projeto. */
 const VIEWS = `views:\n${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${board("gantt", "Cronograma")}${board("calendar", "Calendário")}${table("Todos")}`;

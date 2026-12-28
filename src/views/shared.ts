@@ -21,10 +21,11 @@ export interface ViewContext {
   today: string;
   /** Barra acima da view (filtros do hub ou abas), onde cabe o "+ Adicionar" de cima. */
   toolbar: HTMLElement | null;
+  onScreen?: MenuContext["onScreen"];
   /** As linhas já vêm na ordem escolhida (Bases): o quadro não as põe na ordem manual. */
   keepOrder?: boolean;
   /** Gantt numa base: a coluna do nome fica igual à da tabela dela. */
-  nameColumn?: { label: string; width: number; rowHeight: number };
+  nameColumn?: { label: string; width: number; rowHeight: number; addButton: (parent: HTMLElement, run: () => void) => void };
   /** Estado da view que sobrevive a re-renders do mesmo bloco (só em memória). */
   state: ViewState;
   /** Ordem, filtros e larguras escolhidos no cabeçalho da tabela. Gravar redesenha o bloco. */
@@ -93,6 +94,8 @@ export interface Draft {
 export interface MenuContext {
   plugin: WorkItemsPlugin;
   config: Pick<BlockConfig, "new_type">;
+  /** Ações que a view já mostra na própria linha; o menu não as repete. */
+  onScreen?: readonly ("note" | "child" | "depends")[];
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -195,23 +198,27 @@ export function childType(index: ItemIndex, parentId: string | null, preferred: 
 }
 
 export function fillItemMenu(menu: Menu, item: Item, ctx: MenuContext): void {
-  const { plugin } = ctx;
-  if (item.note) menu.addItem((m) => m.setTitle("Abrir nota").setIcon("file-text").onClick(() => void openNote(plugin, item)));
+  const { plugin, onScreen = [] } = ctx;
+  const noteShown = onScreen.includes("note");
+  if (noteShown) {
+    // só falta desvincular: abrir, criar e vincular estão no ícone de nota
+  } else if (item.note) menu.addItem((m) => m.setTitle("Abrir nota").setIcon("file-text").onClick(() => void openNote(plugin, item)));
   else menu.addItem((m) => m.setTitle("Criar nota").setIcon("file-plus").onClick(() => void createNote(plugin, item)));
-  if (item.type === "project")
+  if (item.type === "project" && (item.note || !noteShown))
     menu.addItem((m) =>
       item.note
         ? m.setTitle("Desvincular nota").setIcon("unlink").onClick(() => void unlinkNote(plugin, item))
         : m.setTitle("Vincular nota existente…").setIcon("link").onClick(() => pickNote(plugin, item)),
     );
-  menu.addItem((m) =>
-    m
-      .setTitle("Adicionar filho")
-      .setIcon("plus")
-      .onClick(() => addChild(plugin, item, childType(plugin.store.index, item.id, ctx.config.new_type))),
-  );
+  if (!onScreen.includes("child"))
+    menu.addItem((m) =>
+      m
+        .setTitle("Adicionar filho")
+        .setIcon("plus")
+        .onClick(() => addChild(plugin, item, childType(plugin.store.index, item.id, ctx.config.new_type))),
+    );
   menu.addItem((m) => m.setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, item)));
-  menu.addItem((m) => m.setTitle("Adicionar dependência…").setIcon("git-merge").onClick(() => pickDependency(plugin, item)));
+  if (!onScreen.includes("depends")) menu.addItem((m) => m.setTitle("Adicionar dependência…").setIcon("git-merge").onClick(() => pickDependency(plugin, item)));
   menu.addSeparator();
   menu.addItem((m) => m.setTitle(item.type === "project" ? "Excluir projeto e itens…" : "Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
 }

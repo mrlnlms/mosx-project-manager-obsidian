@@ -4,7 +4,7 @@ import { parseItem } from "../src/model/validate";
 import type { Item } from "../src/model/types";
 
 const mk = (id: string, type: string, start: string | null, end: string | null, title = id): Item =>
-  parseItem({ id, type, title, status: "todo", start, end, parent_id: null, tags: [] }) as Item;
+  parseItem({ id, type, title, status: "todo", start, end, parent_id: null }) as Item;
 
 describe("arrastar no calendário", () => {
   it("mover desloca as duas datas e mantém horário", () => {

@@ -11,13 +11,29 @@ export const HEADER: Record<Column, string> = {
   status: "Status",
   start: "Início",
   end: "Fim",
-  tags: "Tags",
   path: "Caminho",
   note: "Nota",
   parent: "Pai",
   depends: "Depende de",
   category: "Categoria",
 };
+
+/** Pontas da ordem de cada coluna, do primeiro ao último clique em ordenar. */
+function sortEnds(column: Column): [string, string] {
+  switch (column) {
+    case "start":
+    case "end":
+      return ["Mais antiga", "Mais recente"];
+    case "status":
+      return [STATUS_LABEL[STATUSES[0]], STATUS_LABEL[STATUSES[STATUSES.length - 1]]];
+    case "type":
+      return [TYPE_LABEL[ITEM_TYPES[0]], TYPE_LABEL[ITEM_TYPES[ITEM_TYPES.length - 1]]];
+    case "note":
+      return ["Com nota", "Sem nota"];
+    default:
+      return ["A", "Z"];
+  }
+}
 
 export type Widths = Partial<Record<Column, number>>;
 
@@ -37,13 +53,13 @@ export function renderHeadCell(th: HTMLElement, box: HTMLElement, column: Column
   if (dir) th.setAttr("aria-sort", dir);
   const name = box.createEl("button", { cls: "wi-th-sort", attr: { "data-wi-key": `sort:${column}` } });
   name.createSpan({ cls: "wi-th-name", text: HEADER[column] });
-  if (dir) setIcon(name.createSpan({ cls: "wi-th-dir" }), dir === "ascending" ? "arrow-up" : "arrow-down");
+  setIcon(name.createSpan({ cls: "wi-th-dir" }), dir === null ? "arrow-up-down" : dir === "ascending" ? "arrow-up" : "arrow-down");
   name.addEventListener("click", () => layout.set({ sort: nextSort(layout.get().sort, column) }));
 
   const on = !!filters[column];
   const filter = box.createEl("button", {
     cls: `wi-th-filter clickable-icon${on ? " is-active" : ""}`,
-    attr: { "aria-label": `Filtrar ${HEADER[column]}`, "data-wi-key": `filter:${column}` },
+    attr: { "aria-label": `Ordenar e filtrar ${HEADER[column]}`, "data-wi-key": `filter:${column}` },
   });
   setIcon(filter, "list-filter");
   filter.addEventListener("click", () => {
@@ -116,8 +132,7 @@ function optionLabel(column: Column, value: string): string {
   if (column === "status") return STATUS_LABEL[STATUSES.find((s) => s === value) ?? "todo"];
   if (column === "type") return TYPE_LABEL[ITEM_TYPES.find((t) => t === value) ?? "task"];
   if (column === "note") return value ? "Com nota" : "Sem nota";
-  if (value) return value;
-  return column === "tags" ? "Sem tags" : "Sem categoria";
+  return value || "Sem categoria";
 }
 
 /** Janela do filtro, fora do bloco: a tabela se redesenha a cada mudança e ela continua aberta. */
@@ -126,7 +141,7 @@ function openFilter(anchor: HTMLElement, column: Column, ctx: ViewContext): void
   const doc = anchor.ownerDocument;
   const block = anchor.closest<HTMLElement>(".wi-block");
   const key = `[data-wi-key="filter:${column}"]`;
-  const pop = doc.body.createDiv({ cls: "wi-filter-pop", attr: { role: "dialog", "aria-label": `Filtrar ${HEADER[column]}` } });
+  const pop = doc.body.createDiv({ cls: "wi-filter-pop", attr: { role: "dialog", "aria-label": `Ordenar e filtrar ${HEADER[column]}` } });
 
   const outside = (e: Event) => {
     const t = e.target;
@@ -157,8 +172,31 @@ function openFilter(anchor: HTMLElement, column: Column, ctx: ViewContext): void
     layout.set({ filters });
     clear.disabled = !filters[column];
   };
+  const order = pop.createDiv({ cls: "wi-filter-sort" });
+  const [first, last] = sortEnds(column);
+  const choices = [false, true].map((desc) => {
+    const b = order.createEl("button");
+    setIcon(b.createSpan({ cls: "wi-th-dir" }), desc ? "arrow-down" : "arrow-up");
+    b.createSpan({ text: desc ? `${last} → ${first}` : `${first} → ${last}` });
+    b.addEventListener("click", () => {
+      const cur = layout.get().sort;
+      // clicar na que já vale volta à ordem do bloco
+      layout.set({ sort: cur?.column === column && cur.desc === desc ? null : { column, desc } });
+      mark();
+    });
+    return { b, desc };
+  });
+  const mark = () => {
+    const cur = layout.get().sort;
+    for (const { b, desc } of choices) {
+      const on = cur?.column === column && cur.desc === desc;
+      b.toggleClass("is-active", on);
+      b.setAttr("aria-pressed", String(on));
+    }
+  };
+  mark();
   const body = pop.createDiv({ cls: "wi-filter-body" });
-  const clear = pop.createEl("button", { cls: "wi-filter-clear", text: "Limpar" });
+  const clear = pop.createEl("button", { cls: "wi-filter-clear", text: "Limpar filtro" });
   const draw = () => {
     body.empty();
     const cur = layout.get().filters[column];

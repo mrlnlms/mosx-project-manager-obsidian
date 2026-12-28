@@ -95,7 +95,7 @@ describe("robustez do carregamento", () => {
     const line = fileLines(storage)[0];
     const keys = Object.keys(JSON.parse(line));
     expect(keys.slice(-2)).toEqual(["x_custom", "zz"]);
-    expect(keys.slice(0, 13)).toEqual(Object.keys(orig));
+    expect(keys.slice(0, -2)).toEqual(Object.keys(orig));
     expect(JSON.parse(line).zz).toEqual({ a: [1] });
   });
 

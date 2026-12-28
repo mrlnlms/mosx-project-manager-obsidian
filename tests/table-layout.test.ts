@@ -9,23 +9,23 @@ import { makeStore } from "./helpers";
 const { store } = await makeStore();
 const template = store.index.all()[0];
 const item = (id: string, parent_id: string | null, patch: Partial<Item> = {}): Item => ({
-  ...template, id, parent_id, type: "task", title: id, status: "todo", start: null, end: null, tags: [], note: null, order: null,
+  ...template, id, parent_id, type: "task", title: id, status: "todo", start: null, end: null, note: null, order: null,
   depends_on: [], category: null, created: `2026-12-01T10:00:00`, ...patch,
 });
 
 const index = new ItemIndex([
   item("p1", null, { type: "project", title: "Zebra", category: "Casa" }),
   item("a1", "p1", { type: "activity", title: "Ação", end: "2026-12-10" }),
-  item("t1", "a1", { title: "item 10", end: "2026-12-20", tags: ["x"] }),
+  item("t1", "a1", { title: "item 10", end: "2026-12-20", status: "blocked" }),
   item("t2", "a1", { title: "item 2", status: "done" }),
   item("a2", "p1", { type: "activity", title: "Beta", end: "2026-12-05" }),
-  item("t3", "a2", { title: "Zinco", end: "2026-12-01", tags: ["y", "x"] }),
+  item("t3", "a2", { title: "Zinco", end: "2026-12-01", status: "blocked" }),
   item("p2", null, { type: "project", title: "Abelha", status: "doing" }),
   item("t4", "p2", { type: "meeting", title: "Reunião", start: "2026-12-10T09:00", end: "2026-12-10T10:00" }),
 ]);
 
 const all = (types: Item["type"][] | null = null) =>
-  query(index, { root: null, includeSelf: false, types, status: null, tags: [], depth: 0, sort: "tree" });
+  query(index, { root: null, includeSelf: false, types, status: null, depth: 0, sort: "tree" });
 function run(o: { sort?: TableSort; filters?: Partial<Record<Column, ColumnFilter>>; tree?: boolean; columns?: Column[]; keep?: Set<string>; types?: Item["type"][] }) {
   return arrangeRows(index, all(o.types), { sort: o.sort ?? null, filters: o.filters ?? {} }, { columns: o.columns ?? [...COLUMNS], tree: o.tree ?? true, keep: o.keep });
 }
@@ -55,6 +55,13 @@ describe("tabela: ordenar pelo cabeçalho", () => {
     expect(show(rows)).toEqual(["1:p1", "2:t3", "2:t1", "2:t2", "1:p2"]);
   });
 
+  it("nota: com nota primeiro, e o contrário ao inverter", () => {
+    const noted = new ItemIndex([item("n1", null), item("n2", null, { note: "a.md" })]);
+    const rows = query(noted, { root: null, includeSelf: false, types: null, status: null, depth: 0, sort: "tree" });
+    const ids = (desc: boolean) => arrangeRows(noted, rows, { sort: { column: "note", desc }, filters: {} }, { columns: [...COLUMNS], tree: true }).map((r) => r.item.id);
+    expect([ids(false), ids(true)]).toEqual([["n2", "n1"], ["n1", "n2"]]);
+  });
+
   it("status segue a ordem do fluxo, e coluna fora da tabela não ordena", () => {
     expect(run({ sort: { column: "status", desc: true }, tree: false })[0].item.id).toBe("t2");
     expect(show(run({ sort: { column: "status", desc: true }, columns: ["title"] }))).toEqual(show(run({})));
@@ -69,10 +76,10 @@ describe("tabela: filtrar pelo cabeçalho", () => {
   });
 
   it("filtros de colunas diferentes se somam; os valores de uma lista se alternam", () => {
-    const tags: ColumnFilter = { kind: "set", values: ["x"] };
-    expect(show(run({ filters: { tags }, tree: false }))).toEqual(["3:t1", "3:t3"]);
-    expect(show(run({ filters: { tags, title: { kind: "text", text: "zin" } }, tree: false }))).toEqual(["3:t3"]);
-    expect(run({ filters: { tags: { kind: "set", values: ["y", ""] } }, tree: false })).toHaveLength(7);
+    const status: ColumnFilter = { kind: "set", values: ["blocked"] };
+    expect(show(run({ filters: { status }, tree: false }))).toEqual(["3:t1", "3:t3"]);
+    expect(show(run({ filters: { status, title: { kind: "text", text: "zin" } }, tree: false }))).toEqual(["3:t3"]);
+    expect(run({ filters: { status: { kind: "set", values: ["blocked", "done"] } }, tree: false })).toHaveLength(3);
   });
 
   it("período inclui as pontas, também com hora; sem data só se pedido", () => {
@@ -91,12 +98,12 @@ describe("tabela: filtrar pelo cabeçalho", () => {
   });
 
   it("filtro e ordem juntos mantêm a árvore", () => {
-    expect(show(run({ filters: { tags: { kind: "set", values: ["x"] } }, sort: { column: "end", desc: false } }))).toEqual(["1~p1", "2~a2", "3:t3", "2~a1", "3:t1"]);
+    expect(show(run({ filters: { status: { kind: "set", values: ["blocked"] } }, sort: { column: "end", desc: false } }))).toEqual(["1~p1", "2~a2", "3:t3", "2~a1", "3:t1"]);
   });
 
   it("opções: só o que existe, na ordem do fluxo ou alfabética, sem valor no fim", () => {
-    expect(filterOptions(index, all(), "status", [])).toEqual(["todo", "doing", "done"]);
-    expect(filterOptions(index, all(), "tags", ["antiga"])).toEqual(["antiga", "x", "y", ""]);
+    expect(filterOptions(index, all(), "status", [])).toEqual(["todo", "doing", "blocked", "done"]);
+    expect(filterOptions(index, all(), "category", ["antiga"])).toEqual(["antiga", "Casa", ""]);
   });
 });
 

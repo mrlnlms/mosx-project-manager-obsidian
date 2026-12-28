@@ -202,7 +202,7 @@ describe("store com projetos em notas", () => {
     const open = ["todo", "doing", "blocked"];
     const all = [...open, "paused", "done", "cancelled"];
     const titles = (status: string[] | null, extra: object = {}) =>
-      query(store.index, { root: null, includeSelf: false, types: null, status: status as Item["status"][] | null, tags: [], depth: 0, sort: "title", ...extra }).map((r) => r.item.title);
+      query(store.index, { root: null, includeSelf: false, types: null, status: status as Item["status"][] | null, depth: 0, sort: "title", ...extra }).map((r) => r.item.title);
     for (const status of ["paused", "cancelled"] as const) {
       store.update(p.id, { status });
       expect(titles(open)).toEqual(["solta"]);
@@ -229,12 +229,12 @@ describe("store com projetos em notas", () => {
 
   it("vincular nota existente: mantém o nome e as propriedades dela; desvincular devolve ao JSONL", async () => {
     const { store, storage, notes } = await setup();
-    const p = store.create({ type: "project", title: "Virtual", tags: ["novo"] });
+    const p = store.create({ type: "project", title: "Virtual" });
     store.create({ type: "task", title: "T", parent_id: p.id });
     notes.notes.set("Notas/Minha nota.md", { tags: ["antiga"], description: "já existia", cliente: "ACME" });
     await store.moveProjectToNote(p.id, "Notas/Minha nota.md");
     const fm = notes.notes.get("Projetos/Minha nota.md")!; // a memória sempre grava em Projetos/
-    expect(fm).toMatchObject({ item_id: p.id, status: "todo", tags: ["antiga", "novo"], description: "já existia", cliente: "ACME" });
+    expect(fm).toMatchObject({ item_id: p.id, status: "todo", tags: ["antiga"], description: "já existia", cliente: "ACME" });
     expect(store.get(p.id)?.title).toBe("Minha nota");
     store.unlinkProjectNote(p.id);
     await store.flush();
@@ -275,7 +275,7 @@ describe("store com projetos em notas", () => {
     store.syncProjectNote(REF.path, read({ item_id: "prj-x", category: "Iniciativa" }));
     store.create({ type: "task", title: "dentro", parent_id: "prj-x" });
     store.create({ type: "task", title: "solta" });
-    const rows = query(store.index, { root: null, includeSelf: false, types: null, status: null, tags: [], category: ["iniciativa"], depth: 0, sort: "tree" });
+    const rows = query(store.index, { root: null, includeSelf: false, types: null, status: null, category: ["iniciativa"], depth: 0, sort: "tree" });
     expect(rows.map((r) => r.item.title)).toEqual(["Meu projeto", "dentro"]);
   });
 });

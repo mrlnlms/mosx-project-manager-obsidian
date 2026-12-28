@@ -64,8 +64,8 @@ describe("campos na base", () => {
     const { a1 } = await tree();
     const before = editableFields(a1, labels);
     expect(toChange(a1, before, { ...before }, labels)).toEqual({ patch: {}, type: null });
-    const after = { ...before, status: "fazendo", start: "2026-12-18T00:00:00", tags: ["#x", "x", " y "] };
-    expect(toChange(a1, before, after, labels).patch).toEqual({ status: "doing", start: "2026-12-18", tags: ["x", "y"] });
+    const after = { ...before, status: "fazendo", start: "2026-12-18T00:00:00" };
+    expect(toChange(a1, before, after, labels).patch).toEqual({ status: "doing", start: "2026-12-18" });
   });
   it("reunião guarda hora sem segundos", async () => {
     const { store } = await tree();

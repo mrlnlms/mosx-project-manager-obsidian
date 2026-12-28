@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { query, isOverdue, type QuerySpec } from "../src/model/query";
 import { makeStore, TODAY } from "./helpers";
 
-const base: QuerySpec = { root: null, includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree" };
+const base: QuerySpec = { root: null, includeSelf: false, types: null, status: null, depth: 0, sort: "tree" };
 
 describe("carregamento da amostra", () => {
   it("120 itens com as contagens esperadas", async () => {
@@ -81,7 +81,7 @@ describe("query", () => {
     expect(withCancelled.filter((r) => r.item.status === "cancelled").length).toBe(1);
   });
 
-  it("depth, include_self, tags e sort", async () => {
+  it("depth, include_self e sort", async () => {
     const { store } = await makeStore();
     const root = "prj-pesquisa-de-usabilidade-app";
     const d1 = query(store.index, { ...base, root, depth: 1, status: ["todo", "doing", "blocked", "done", "cancelled"] });
@@ -93,9 +93,6 @@ describe("query", () => {
     const all = query(store.index, { ...base, sort: "start" });
     const starts = all.map((r) => r.item.start).filter((s): s is string => s !== null);
     expect([...starts].sort()).toEqual(starts);
-    const tagged = query(store.index, { ...base, tags: ["pesquisa"] });
-    expect(tagged.every((r) => r.item.tags.includes("pesquisa"))).toBe(true);
-    expect(tagged.length).toBeGreaterThan(0);
   });
 
   it("atrasado: só tsk-enviar-termo-de-consentiment", async () => {

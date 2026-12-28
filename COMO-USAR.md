@@ -45,7 +45,7 @@ Esse texto não precisa ser tocado. No modo de leitura ou Live Preview ele vira:
 
 - **Abas** (bloco `items`): Em aberto, Quadro, Cronograma, Calendário, com os filhos deste projeto.
 
-Os campos do próprio projeto (status, datas, tags, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre o painel lateral com os botões **+ Atividade** e **+ Tarefa**.
+Os campos do próprio projeto (status, datas, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre o painel lateral com os botões **+ Atividade** e **+ Tarefa**.
 
 ## 2. Adicionar atividades
 
@@ -53,7 +53,7 @@ Os campos do próprio projeto (status, datas, tags, "Depende de", descrição) n
 2. Digite `Escolher apartamento` → Enter. Repita com `Fazer a mudança`.
 3. As duas aparecem na aba **Em aberto**.
 
-Para dar nota própria a uma atividade (com painel de campos no topo e as mesmas abas): ícone de nota ao lado do nome na tabela, ou botão direito na linha → **Criar nota**.
+Para dar nota própria a uma atividade (com painel de campos no topo e as mesmas abas): ícone de nota ao lado do nome na tabela.
 
 ## 3. Adicionar tarefas
 
@@ -73,7 +73,7 @@ Sugestão:
 
 Digite o nome e dê Enter: grava e abre outra linha. Esc fecha.
 
-Errou o pai? Botão direito na linha → **Mover para…**.
+Errou o pai? **⋯** no fim da linha → **Mover para…**. Esse menu (também no botão direito) traz o que não tem botão na linha: mover, adicionar dependência, desvincular a nota do projeto e excluir.
 
 ### Reorganizar na tabela (aba Em aberto)
 
@@ -88,7 +88,7 @@ Errou o pai? Botão direito na linha → **Mover para…**.
 
 ### Ordenar, filtrar e mudar larguras (cabeçalho da tabela)
 
-- **Ordenar:** clique no nome da coluna. O primeiro clique ordena do menor para o maior, o segundo inverte e o terceiro volta à ordem normal. Os itens continuam dentro do pai: a ordem vale entre irmãos. Quem não tem valor fica no fim. Enquanto a tabela está ordenada assim, não dá para arrastar linhas.
+- **Ordenar:** clique no nome da coluna (as setinhas ⇅ ao lado dele) ou escolha a ordem na janela do filtro. O primeiro clique ordena do menor para o maior, o segundo inverte e o terceiro volta à ordem normal. Os itens continuam dentro do pai: a ordem vale entre irmãos. Quem não tem valor fica no fim. Enquanto a tabela está ordenada assim, não dá para arrastar linhas.
 - **Filtrar:** passe o mouse no cabeçalho e clique no ícone de filtro. Colunas de texto procuram um trecho, datas aceitam um período, e as outras mostram uma lista para marcar. Filtros de colunas diferentes se somam. O pai de um item encontrado aparece apagado, só para mostrar onde ele fica, e não entra em "selecionar tudo". O que você criar com o filtro ligado fica à vista até o filtro mudar.
 - **Largura:** arraste a borda direita do cabeçalho. Dois cliques na borda voltam todas as colunas ao padrão.
 
@@ -111,11 +111,11 @@ Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depend
 2. Arraste até a linha de "Empacotar" e solte. Surge uma seta (vermelha se "Empacotar" começa antes do fim de "Assinar contrato").
 3. Para remover: clique na seta, ou o × no campo "Depende de".
 
-Sem o Gantt: botão direito → **Adicionar dependência…**, ou o **+** do campo "Depende de".
+Sem o Gantt: **⋯** na linha → **Adicionar dependência…**, ou o **+** do campo "Depende de".
 
 ## 5. Apagar o teste
 
-Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → botão direito na linha do projeto → **Excluir**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
+Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
 
 ## 6. Usar em mais de um aparelho
 
@@ -129,12 +129,13 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais quadro,
 
 - **Criar:** `Cmd+P` → **Work Items: Nova base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
 - **Em uma base que já existe:** no seletor de visualizações, adicione uma do tipo **Itens**, **Quadro**, **Calendário** ou **Gantt (Work Items)**.
-- **Abas:** as visualizações da base aparecem como abas em cima. **+** cria outra; botão direito numa aba abre a configuração dela (nome, tipo e opções). A ordem muda no seletor ao lado da contagem. Numa nota, a base reabre na última aba usada.
+- **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
 - **Quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. A ordem do Bases vale no quadro e no Gantt; o agrupamento, só na tabela. No Gantt, a coluna do nome acompanha a largura da coluna da primeira tabela da base. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
 - **Ordenar, agrupar, filtrar, buscar e escolher colunas:** pela barra do próprio Bases. Nos filtros, use os nomes que aparecem na tela: `status == "Fazendo"`, `type == "Tarefa"`. Também há `project`, `parent`, `path`, `depends`, `description`, `category`, `item_id` e `project_id`.
-- **Editar:** título, datas e tags na célula; status e tipo abrem um menu. `Cmd+Z` com a tabela em foco desfaz o que foi editado nas células (não desfaz mover, criar nem excluir).
-- **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, nota, painel, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.
-- **New** (em cima) e **+ Adicionar** (embaixo) criam um item, não uma nota.
+- **Editar:** título e datas na célula; status e tipo abrem um menu. `Cmd+Z` com a tabela em foco desfaz o que foi editado nas células (não desfaz mover, criar nem excluir).
+- **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, painel e, no fim, nota, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.
+- **New**, em cima e logo abaixo da tabela, cria um item, não uma nota. No Gantt também.
+- **Descrição:** no painel do item (seta ao lado do nome), num editor Markdown como o das notas. Grava ao sair do campo.
 
 ---
 
@@ -190,12 +191,11 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 | `include_self` | `true`/`false` (mostra o próprio item do escopo) | `false` |
 | `types` | `[project, activity, meeting, task]` | todos |
 | `status` | `[todo, doing, blocked, paused, done, cancelled]` | todos menos `cancelled` |
-| `tags` | lista de tags | — |
 | `category` | categorias de projeto (traz tudo dentro dele) | — |
 | `unassigned` | `true`/`false` (só itens fora de projeto) | `false` |
 | `depth` | níveis abaixo do escopo (`0` = todos) | `0` |
 | `sort` | `tree`, `start`, `end`, `title`, `created`, `updated` (ordem inicial; o cabeçalho da tabela pode mudar) | `tree` |
-| `columns` | `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`, `depends`, `category` | `title, status, start, end, path` |
+| `columns` | `title`, `type`, `status`, `start`, `end`, `path`, `note`, `parent`, `depends`, `category` | `title, status, start, end, path` |
 | `new_type` | tipo sugerido por "+ Adicionar" | `task` |
 | `zoom` (Gantt) | `day`, `week`, `month` | `week` |
 | `show_undated` (Gantt) | `true`/`false` | `true` |

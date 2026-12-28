@@ -18,7 +18,6 @@ export const KNOWN_KEYS = [
   "status",
   "start",
   "end",
-  "tags",
   "note",
   "event_id",
   "created",
@@ -38,7 +37,6 @@ export interface Item {
   status: Status;
   start: string | null;
   end: string | null;
-  tags: string[];
   note: string | null;
   event_id: string | null;
   created: string;

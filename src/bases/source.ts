@@ -8,7 +8,7 @@ import { makeEntry, missingInController, type ItemEntry, type NativeController, 
 
 export const LABELS: Labels = { type: TYPE_LABEL, status: STATUS_LABEL };
 
-/** Recolhidos, mês, marcados… de cada visualização de cada base aberta: trocar de aba e voltar não perde nada. */
+/** Recolhidos, mês, marcados… de cada visualização de cada base aberta: trocar e voltar não perde nada. */
 export type BaseStates = WeakMap<QueryController, Map<string, ViewState>>;
 
 export class ItemSource {

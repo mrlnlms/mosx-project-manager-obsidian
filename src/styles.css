@@ -519,11 +519,54 @@
 .wi-props input.wi-date-input {
   width: auto;
 }
-.wi-prop-label:has(+ .wi-prop-value textarea) {
-  align-self: start;
-  padding-top: var(--size-4-1);
+.wi-desc {
+  margin-top: var(--size-4-2);
 }
-.wi-props textarea.wi-desc-input {
+.wi-desc > .wi-prop-label {
+  margin-bottom: var(--size-4-1);
+}
+.wi-desc-editor {
+  position: relative;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+.wi-desc-editor:focus-within {
+  border-color: var(--background-modifier-border-focus);
+}
+/* no painel, a descrição é uma nota: a cor de uma, de ponta a ponta */
+.wi-item-view .wi-desc-editor {
+  margin-inline: calc(-1 * var(--size-4-3));
+  border: none;
+  border-radius: 0;
+  background-color: var(--background-primary);
+}
+/* o editor nativo foi feito para ocupar uma nota inteira */
+.wi-desc-editor .markdown-source-view.mod-cm6 {
+  height: auto;
+}
+.wi-desc-editor .markdown-source-view.mod-cm6 .cm-scroller {
+  min-height: 8em;
+  padding: var(--size-4-2) var(--size-4-3);
+  overflow: visible;
+  font-size: var(--font-ui-small);
+}
+.wi-desc-editor .markdown-source-view.mod-cm6 :is(.cm-sizer, .cm-content) {
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0 !important; /* o Obsidian grava no elemento um respiro do tamanho da tela */
+}
+.wi-desc-editor.is-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset-block-start: var(--size-4-2);
+  inset-inline-start: var(--size-4-3);
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+  pointer-events: none;
+}
+.wi-desc textarea.wi-desc-input {
   width: 100%;
   min-height: 4em;
   resize: vertical;
@@ -1404,6 +1447,36 @@
   display: inline-flex;
   flex: none;
 }
+/* sempre à vista: é o que mostra que o nome ordena */
+.wi-block th:not([aria-sort]) .wi-th-dir {
+  opacity: 0.45;
+}
+.wi-block th:not([aria-sort]) button.wi-th-sort:hover .wi-th-dir {
+  opacity: 1;
+}
+.wi-filter-sort {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--size-4-2);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.wi-filter-sort button {
+  justify-content: flex-start;
+  gap: var(--size-4-1);
+  height: auto;
+  padding: var(--size-2-2) var(--size-4-1);
+  background: none;
+  box-shadow: none;
+  font-size: inherit;
+}
+.wi-filter-sort button:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-filter-sort button.is-active {
+  color: var(--interactive-accent);
+}
+.wi-filter-sort svg,
 .wi-th svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
@@ -1532,11 +1605,13 @@
 /* discretos até o cursor (ou o foco) chegar na linha; no toque ficam sempre à vista */
 @media (hover: hover) {
   .wi-row .wi-add-inside,
+  .wi-row .wi-menu-btn,
   .wi-row .wi-open-panel,
   .wi-row .wi-note-create {
     opacity: 0.35;
   }
   .wi-row:hover .wi-add-inside,
+  .wi-row:hover .wi-menu-btn,
   .wi-row:hover .wi-open-panel,
   .wi-row:hover .wi-note-create,
   .wi-row .wi-icon-btn:focus-visible {

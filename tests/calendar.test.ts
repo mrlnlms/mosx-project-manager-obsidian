@@ -6,7 +6,7 @@ import { makeStore } from "./helpers";
 const research = async () => {
   const { store } = await makeStore();
   const rows = query(store.index, {
-    root: "prj-pesquisa-de-usabilidade-app", includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree",
+    root: "prj-pesquisa-de-usabilidade-app", includeSelf: false, types: null, status: null, depth: 0, sort: "tree",
   });
   return { store, items: rows.map((r) => r.item) };
 };
@@ -64,7 +64,7 @@ describe("gantt", () => {
     const b = make("b");
     store.create({ type: "task", title: "b1", parent_id: b.id });
     make("c");
-    const rows = () => query(store.index, { root: null, includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree" });
+    const rows = () => query(store.index, { root: null, includeSelf: false, types: null, status: null, depth: 0, sort: "tree" });
     const titles = (r: { item: { title: string } }[]) => r.map((x) => x.item.title);
     const before = rows();
     const seen = new Map(before.map((r, i) => [r.item.id, i]));

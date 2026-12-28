@@ -11,13 +11,13 @@ const PROJECT = "prj-pesquisa-de-usabilidade-app";
 // ---------- dados ----------
 mkdirSync(`Vault/${DIR}`, { recursive: true });
 const sample = readFileSync("samples/items.jsonl", "utf8").trim().split("\n").map((l) => JSON.stringify({ ...JSON.parse(l), note: null }));
-const extra = (id, parent_id) => JSON.stringify({ id, type: "task", parent_id, title: id, status: "todo", start: null, end: null, tags: [], note: null, event_id: null, created: "2026-12-01T10:00:00", updated: "2026-12-01T10:00:00", deleted: false });
+const extra = (id, parent_id) => JSON.stringify({ id, type: "task", parent_id, title: id, status: "todo", start: null, end: null, note: null, event_id: null, created: "2026-12-01T10:00:00", updated: "2026-12-01T10:00:00", deleted: false });
 writeFileSync(`Vault/${DIR}/items.jsonl`, [...sample, extra("tsk-ciclo-a", "tsk-ciclo-b"), extra("tsk-ciclo-b", "tsk-ciclo-a")].join("\n") + "\n");
 for (const v of VIEWS) writeFileSync(`Vault/${DIR}/${v}.md`, `\`\`\`items\nview: ${v}\nscope: ${v === "table" ? "all" : PROJECT}\n\`\`\`\n`);
 const baseViews = `views:
   - type: work-items-table
     name: Todos
-    order: [note.title, note.type, note.status, note.start, note.end, note.tags]
+    order: [note.title, note.type, note.status, note.start, note.end]
     columnSize: {note.title: 420}
   - type: work-items-table
     name: Fazendo
@@ -286,6 +286,31 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(root.querySelector("th.wi-col-title").getAttribute("aria-sort") === "descending", "não inverteu");
       await redrawn(() => head("title", ".wi-th-sort").click());
       assert(visible().join() === before, "não voltou à ordem do bloco");
+    });
+    await check("cabeçalho: ordenar pela janela do filtro", async () => {
+      head("title", ".wi-th-filter").click();
+      const [up, down] = await until("janela", () => { const b = document.querySelectorAll(".wi-filter-sort button"); return b.length && b; });
+      const state = () => root.querySelector("th.wi-col-title").getAttribute("aria-sort");
+      await redrawn(() => down.click());
+      assert(state() === "descending" && down.matches(".is-active") && !up.matches(".is-active"), "não ordenou de Z a A");
+      await redrawn(() => down.click());
+      assert(!state() && !down.matches(".is-active"), "clicar de novo não desligou");
+      clearHead();
+    });
+    await check("linha: ⋯ traz só o que não está na tela", async () => {
+      const native = app.vault.config.nativeMenus;
+      app.vault.setConfig("nativeMenus", false); // o menu nativo não aparece no DOM
+      try {
+        await reveal("act-recrutamento");
+        q("act-recrutamento", " .wi-menu-btn").click();
+        const menu = await until("menu", () => document.querySelector(".menu"));
+        const titles = [...menu.querySelectorAll(".menu-item-title")].map((t) => t.textContent);
+        assert(titles.join("|") === "Mover para…|Adicionar dependência…|Excluir", `opções: ${titles.join("|")}`);
+      } finally {
+        document.querySelector(".menu")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        document.querySelector(".menu")?.remove();
+        app.vault.setConfig("nativeMenus", native); // undefined remove a chave
+      }
     });
     await check("cabeçalho: filtro por texto traz os pais, e a janela continua aberta", async () => {
       const total = visible().length;
@@ -597,6 +622,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         assert(b?.getBoundingClientRect().width > 0, `sem o botão ${l}`);
       }
       assert(row.querySelectorAll(".wi-bases-actions").length === 1, "botões repetidos");
+      assert(row.querySelector(".wi-bases-actions").firstElementChild.matches(".wi-note-btn") && row.querySelectorAll(".wi-note-btn").length === 1, "a nota não vem antes de adicionar");
     });
     await check("base: status em lote é um desfazer só", async () => {
       await sleep(100); // soltar um arraste engole o clique seguinte
@@ -618,17 +644,15 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const groups = c.view.data.groupedData;
       assert(groups.length > 2 && groups.every((g) => g.entries.every((e) => e.frontmatter.status === g.key.toString())), "grupo errado");
     });
-    const tabEl = (name) => [...leaf.view.containerEl.querySelectorAll(".wi-bases-tabs .wi-tab")].find((t) => t.textContent === name);
     const board = async (name, sel) => {
-      tabEl(name).click();
+      c.selectView(name);
       return until(`${name} desenhado`, () => c.viewName === name && c.viewContainerEl.querySelector(sel));
     };
-    await check("base: abas são as visualizações e trocam entre elas", async () => {
-      const names = [...leaf.view.containerEl.querySelectorAll(".wi-bases-tabs .wi-tab")].map((t) => t.textContent);
-      assert(names.join() === c.query.views.map((v) => v.name).join(), names.join());
+    const picker = (el) => el.querySelector(".bases-toolbar-views-menu .text-button-label");
+    await check("base: o seletor mostra o nome da visualização", async () => {
       await board("Quadro", ".wi-kanban");
-      assert(tabEl("Quadro").matches(".is-active") && !tabEl("Todos").matches(".is-active"), "aba ativa errada");
-      return names.join(" · ");
+      const label = picker(leaf.view.containerEl);
+      assert(label.textContent === "Quadro" && label.getBoundingClientRect().width > 0, label.textContent);
     });
     await check("base quadro: filtro do Bases, arrastar muda o status", async () => {
       await board("Quadro", ".wi-card");
@@ -656,7 +680,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       input.blur();
       await until("cartão do item", () => c.viewContainerEl.querySelector(`.wi-card[data-id="${made.id}"]`));
     });
-    await check("base Gantt: árvore, opção de escala e recolhidos que voltam com a aba", async () => {
+    await check("base Gantt: árvore, opção de escala e recolhidos que voltam com a visualização", async () => {
       await board("Gantt", ".wi-gantt-body .wi-gantt-row");
       const count = () => c.viewContainerEl.querySelectorAll(".wi-gantt-body .wi-gantt-row").length;
       const n = count();
@@ -688,7 +712,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
           coluna: base, largura: c.width, altura: r.height, cabecalho: h.height, distancia: r.top - h.bottom,
           alca: q(".wi-drag-handle svg").left - base, seta: q(".wi-tree-toggle").left - base, icone: q(".wi-type-icon").left - base,
           nome: textBox(row.querySelector(title)).left - base, meio: textBox(row.querySelector(title)).top - r.top,
-          nota: q(".wi-note-btn").left - base, painel: q('[aria-label="Abrir no painel"]').left - base,
+          painel: q('[aria-label="Abrir no painel"]').left - base,
           tituloDaColuna: textBox(head.querySelector(headName)).left - base, recolherTudo: head.querySelector(".wi-toggle-all").getBoundingClientRect().left - base,
         };
         return out;
@@ -711,7 +735,17 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const gantt = [first, pickId].map((id) => measure(c.viewContainerEl.querySelector(`.wi-gantt-row[data-id="${id}"]`), ".wi-gantt-title", c.viewContainerEl.querySelector(".wi-gantt-axis"), ".bases-table-header-name", ".wi-gantt-label"));
       const off = table.flatMap((t, i) => Object.keys(t).filter((k) => Math.abs(t[k] - gantt[i][k]) > 1).map((k) => `linha ${i} ${k}: ${t[k].toFixed(1)} na tabela, ${gantt[i][k].toFixed(1)} no Gantt`));
       assert(!off.length, off.join("; "));
-      const g = c.viewContainerEl.querySelector(".wi-gantt");
+      let g = c.viewContainerEl.querySelector(".wi-gantt");
+      const rowEnd = g.querySelector(".wi-gantt-body").firstElementChild.nextElementSibling.getBoundingClientRect().right;
+      assert(g.scrollWidth > g.clientWidth || g.getBoundingClientRect().right - rowEnd <= 1, "as linhas param antes da borda");
+      const [pre, post] = store.index.all().filter((x) => c.viewContainerEl.querySelector(`.wi-gantt-row[data-id="${x.id}"]`) && x.type === "task" && x.start && x.end && !store.index.children(x.id).length);
+      store.addDependency(post.id, pre.id);
+      const path = await until("seta", () => c.viewContainerEl.querySelector(`.wi-dep-link[data-to="${post.id}"] .wi-dep-path`));
+      const tip = path.getAttribute("marker-end").slice(5, -1);
+      assert(path.ownerSVGElement.querySelector(`marker[id="${tip}"]`) && document.querySelectorAll(`marker[id="${tip}"]`).length === 1, "ponta de seta de outro Gantt");
+      store.removeDependency(post.id, pre.id);
+      await until("seta removida", () => !c.viewContainerEl.querySelector(`.wi-dep-link[data-to="${post.id}"]`));
+      g = c.viewContainerEl.querySelector(".wi-gantt");
       const headTop = () => g.querySelector(".wi-gantt-axis").getBoundingClientRect().top;
       const before = headTop();
       g.scrollTop = 600;
@@ -719,6 +753,17 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(g.scrollTop > 0 && Math.abs(headTop() - before) < 1, "o cabeçalho não ficou ao rolar");
       const mid = [...g.querySelectorAll(".wi-gantt-body .wi-gantt-row")].find((r) => r.getBoundingClientRect().top > before + 200);
       assert(mid.querySelector(".wi-gantt-title"), "linha vazia depois de rolar");
+    });
+    await check("base: em aba própria o New vem logo após a última linha", async () => {
+      await board("Todos", ".bases-tbody .bases-tr");
+      const el = leaf.view.containerEl.querySelector(".bases-view");
+      const view = [...plugin.mounted].find((m) => m.queryController === c);
+      const low = leaf.view.containerEl.querySelector(".wi-bases-foot");
+      el.scrollTop = el.scrollHeight;
+      await sleep(200);
+      const end = Math.max(...view.rows.map((r) => r.el?.isConnected ? r.el.getBoundingClientRect().bottom : 0));
+      assert(Math.abs(low.getBoundingClientRect().top - end) <= 2, `vão de ${low.getBoundingClientRect().top - end} px`);
+      el.scrollTop = 0;
     });
     await check("base calendário: New abre o dia e a opção de data vale", async () => {
       await board("Calendário", ".wi-cal");
@@ -746,7 +791,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const line = view.rows.find((r) => r.entry.wi.item.id !== act);
       const gap = line.el.querySelector(".wi-bases-actions").getBoundingClientRect().left - line.cells.at(-1).el.getBoundingClientRect().right;
       assert(el.scrollWidth <= el.clientWidth || gap >= -1, `os botões cobrem ${-gap} px da última coluna`);
-      el.parentElement.querySelector(".wi-bases-foot .wi-add-btn").click();
+      el.parentElement.querySelector(".wi-bases-foot .wi-bases-new").click();
       const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
       input.value = "Criado na nota";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -754,17 +799,48 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("item no lugar certo", () => store.children(act).some((i) => i.title === "Criado na nota"));
       input.blur();
     });
-    await check("base em nota: lembra a aba ao reabrir", async () => {
+    await check("base: New de baixo é igual ao de cima e fica na esquerda, logo após a tabela", async () => {
+      const box = [...leaf.view.containerEl.querySelectorAll(".markdown-preview-view .wi-bases-foot")].find((f) => f.isShown());
+      const low = box.querySelector(".wi-bases-new");
+      const top = box.parentElement.querySelector(".bases-toolbar-new-item-menu .text-icon-button");
+      assert(low.textContent === top.textContent && low.querySelector("svg") && box.firstElementChild === low, "não é a cópia do New");
+      const [b, l, v] = [box, low, box.previousElementSibling].map((e) => e.getBoundingClientRect());
+      assert(l.left - b.left < 12 && Math.abs(b.top - v.bottom) <= 1, `esquerda ${l.left - b.left}, abaixo ${b.top - v.bottom}`);
+    });
+    await check("base em nota: lembra a visualização ao reabrir", async () => {
       const kept = { ...plugin.tabs };
       const shown = (sel) => leaf.view.containerEl.querySelector(`.markdown-preview-view ${sel}`);
-      [...shown(".wi-bases-tabs").children].find((t) => t.textContent === "Quadro").click();
+      [...plugin.mounted].find((m) => m.scrollEl === shown(".bases-view")).queryController.selectView("Quadro");
       await until("quadro na nota", () => shown(".wi-kanban"));
       const file = leaf.view.file;
       await leaf.openFile(app.vault.getFileByPath(`${DIR}/table.md`), { state: { mode: "preview" } });
-      await until("outra nota", () => !shown(".wi-bases-tabs"));
+      await until("outra nota", () => !shown(".bases-view"));
       await leaf.openFile(file, { state: { mode: "preview" } });
-      await until("quadro de volta", () => shown(".wi-kanban") && shown(".wi-bases-tabs .is-active")?.textContent === "Quadro");
+      await until("quadro de volta", () => shown(".wi-kanban") && picker(shown(".bases-header")).textContent === "Quadro");
       plugin.tabs = kept;
+    });
+    await check("descrição: editor Markdown grava ao sair, sem redesenhar enquanto se digita", async () => {
+      await leaf.setViewState({ type: "work-items-item", active: true, state: { item: act } });
+      const editor = () => leaf.view.containerEl.querySelector(".wi-desc-editor .cm-content");
+      const el = await until("editor", editor);
+      el.focus();
+      const text = "# Título\n\n- [ ] tarefa **forte**\n- [[table]]";
+      app.workspace.activeEditor.editor.setValue(text);
+      store.update(act, { status: "blocked" });
+      await sleep(200);
+      assert(editor() === el, "redesenhou no meio da digitação");
+      assert(store.get(act).description !== text, "gravou antes de sair");
+      el.blur();
+      await until("disco", async () => (await disk(act)).description === text);
+      const fresh = await until("redesenho ao sair", () => editor() !== el && editor());
+      assert(fresh.querySelector(".cm-strong, strong") && fresh.querySelector("input.task-list-item-checkbox"), "não desenha o Markdown");
+      fresh.focus();
+      app.workspace.activeEditor.editor.setValue("trocou de item");
+      const other = store.index.all().find((i) => i.id !== act).id;
+      const kept = store.get(other).description;
+      await leaf.setViewState({ type: "work-items-item", active: true, state: { item: other } });
+      await until("gravou no item certo", async () => (await disk(act)).description === "trocou de item");
+      assert(store.get(other).description === kept, "gravou no item errado");
     });
   } catch (e) {
     results.push({ name: "preparo", ok: false, info: String(e?.stack ?? e) });

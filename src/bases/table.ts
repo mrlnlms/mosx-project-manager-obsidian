@@ -7,7 +7,7 @@ import { isOverdue } from "../model/query";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
 import { confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderDepends } from "../ui/fields";
-import { addButton, draftTitle, draftType, newDraft, saveDraft } from "../views/draft";
+import { draftTitle, draftType, newDraft, saveDraft } from "../views/draft";
 import {
   STATUS_LABEL, TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton, orphanMark, treeToggle, typeIcon,
   type Draft, type ViewContext, type ViewState,
@@ -15,14 +15,14 @@ import {
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { editableFields, toChange, type Fields } from "./fields";
-import type { CellRenderer, ItemEntry, NativeTableClass } from "./internals";
+import { newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
 import { ItemSource, LABELS, type BaseStates } from "./source";
 
 export const TABLE_VIEW = "work-items-table";
 /** Colunas com o editor nativo do Bases. */
-const NATIVE = new Set(["start", "end", "tags", "description"]);
-/** Largura reservada no fim da linha para adicionar dentro e ⋯. */
-const ACTIONS_PX = 72;
+const NATIVE = new Set(["start", "end", "description"]);
+/** Largura reservada no fim da linha para nota, adicionar dentro e ⋯. */
+const ACTIONS_PX = 90;
 const COLUMN_NAMES: Partial<Record<string, Column>> = { type: "type", status: "status", depends: "depends", note: "note" };
 
 export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugin, states: BaseStates): NativeTableClass {
@@ -54,8 +54,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       this.ctx = this.makeContext([], null, false);
       // o clique é dos botões; sem isto o cabeçalho também ordenaria
       this.headBox.addEventListener("click", (e) => e.stopPropagation());
+      newButton(this.queryController, this.foot, () => this.openDraft(undefined));
       this.foot.append(this.bulk);
-      addButton(this.foot, () => this.openDraft(undefined));
       el.after(this.foot);
     }
 
@@ -190,6 +190,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         sourcePath: this.queryController.getCurrentFile()?.path ?? "",
         today: formatDate(new Date()),
         toolbar: null,
+        onScreen: ["note", "child", ...(columns.includes("depends") ? (["depends"] as const) : [])],
         state: this.state,
         // ordem e filtros são do Bases; aqui só importa saber se há ordem escolhida
         layout: { get: () => ({ sort: sorted ? { column: "title", desc: false } : null, filters: {}, widths: {} }), set: () => {} },
@@ -230,7 +231,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       if (this.overlay && !this.overlay.isConnected) this.scrollEl.append(this.overlay);
     }
 
-    /** Adicionar dentro e ⋯ no fim da linha. A tabela nativa só repõe as células, então eles voltam a cada desenho. */
+    /** Nota, adicionar dentro e ⋯ no fim da linha. A tabela nativa só repõe as células, então eles voltam a cada desenho. */
     private placeActions(row: HTMLElement, item: Item): void {
       const key = String(this.ctx.rootId);
       let cur = this.rowActions.get(row);
@@ -311,7 +312,6 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         before.empty();
         after.empty();
         this.drawLead(before, entry, folded);
-        noteButton(after, item, this.ctx);
         this.iconButton(after, "arrow-up-right", "Abrir no painel", () => void editItem(plugin, item));
       };
       return cell;
@@ -346,6 +346,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     }
 
     private drawActions(box: HTMLElement, item: Item): void {
+      noteButton(box, item, this.ctx);
       if (creatableTypes(this.ctx, item.id).length) {
         this.iconButton(box, "list-end", "Adicionar dentro, no fim", () => this.openDraft("last", item.id)).addClass("wi-add-inside");
         this.iconButton(box, "list-start", "Adicionar dentro, no início", () => this.openDraft("first", item.id)).addClass("wi-add-inside");
@@ -448,7 +449,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         if (draft.place !== "first") while (at < entries.length && entries[at].wi.depth >= depth) at++;
       }
       const item: Item = {
-        id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, tags: [], note: null, event_id: null,
+        id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, note: null, event_id: null,
         created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null,
       };
       entries.splice(at, 0, this.source.entry(item, { depth, draft: true }));

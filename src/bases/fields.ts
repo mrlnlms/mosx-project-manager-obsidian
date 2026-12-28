@@ -11,7 +11,7 @@ export interface Labels {
   status: Record<Status, string>;
 }
 
-const EDITABLE = ["title", "type", "status", "start", "end", "tags", "description", "category"] as const;
+const EDITABLE = ["title", "type", "status", "start", "end", "description", "category"] as const;
 
 /** O que se pode editar; é também o que o desfazer do Bases compara, então nada derivado entra aqui. */
 export function editableFields(item: Item, labels: Labels): Fields {
@@ -21,7 +21,6 @@ export function editableFields(item: Item, labels: Labels): Fields {
     status: labels.status[item.status],
     start: item.start,
     end: item.end,
-    tags: [...item.tags],
     description: item.description,
     category: item.category,
   };
@@ -52,11 +51,6 @@ function byLabel<T extends string>(all: readonly T[], labels: Record<T, string>,
   return found;
 }
 
-function strings(v: unknown): string[] {
-  const list = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [];
-  return [...new Set(list.map((t) => String(t).trim().replace(/^#/, "")).filter(Boolean))];
-}
-
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim() || null;
 
 /** O que mudou entre `before` e `after`, já no formato do store. Lança Error com o motivo se não vale. */
@@ -83,9 +77,6 @@ export function toChange(item: Item, before: Fields, after: Fields, labels: Labe
       case "end":
         // o editor do Bases devolve segundos, que o modelo não guarda
         patch[field] = text(v)?.slice(0, item.type === "meeting" ? 16 : 10) ?? null;
-        break;
-      case "tags":
-        patch.tags = strings(v);
         break;
       case "category":
         if (item.type !== "project") throw new Error("Categoria é só do projeto.");

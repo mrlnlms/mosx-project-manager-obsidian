@@ -1,5 +1,5 @@
 // Bloco `items`.
-import { MarkdownRenderChild, parseYaml } from "obsidian";
+import { Component, MarkdownRenderChild, parseYaml } from "obsidian";
 import { formatDate } from "../model/dates";
 import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
@@ -48,6 +48,8 @@ export abstract class LiveBlock extends MarkdownRenderChild {
   private pending = false;
   /** Escondido (outra aba, cópia do editor em modo leitura), o bloco só se redesenha ao aparecer. */
   private stale = false;
+  /** Dono do que precisa ser desmontado a cada redesenho. */
+  protected drawing = new Component();
 
   constructor(
     el: HTMLElement,
@@ -118,7 +120,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     if (this.containerEl.querySelector(".wi-drag-active") || this.containerEl.matches(".wi-drag-active")) return true;
     const a = this.containerEl.ownerDocument.activeElement;
     if (!(a instanceof HTMLElement) || !this.containerEl.contains(a)) return false;
-    if (!a.matches("input:not([type=checkbox]), select, textarea")) return false;
+    if (!a.matches("input:not([type=checkbox]), select, textarea, .cm-content")) return false;
     // a própria ação do campo pediu redesenho (ex.: Tab na tabela muda o recuo); o foco volta por data-wi-key
     if (a.dataset.wiRerender) return false;
     if (a.matches(".wi-new-input") && !(a as HTMLInputElement).value) return false;
@@ -132,6 +134,8 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     const active = el.ownerDocument.activeElement;
     const focusKey = active instanceof HTMLElement && el.contains(active) ? active.getAttribute("data-wi-key") : null;
     const scrollers = [...el.querySelectorAll<HTMLElement>("[data-wi-scroll]")].map((s) => [s.dataset.wiScroll, s.scrollLeft + Number(s.dataset.wiOrigin ?? 0), s.scrollTop] as const);
+    this.removeChild(this.drawing);
+    this.drawing = this.addChild(new Component());
     el.empty();
     el.addClass("wi-block");
     try {
@@ -259,7 +263,6 @@ export class ItemsBlock extends LiveBlock {
         includeSelf: rootId !== null && config.include_self,
         types: config.types,
         status: config.status,
-        tags: config.tags,
         category: config.category,
         unassigned: config.unassigned,
         hideStopped: config.view === "kanban" || config.view === "calendar",

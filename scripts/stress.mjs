@@ -27,7 +27,7 @@ function generate(n) {
       id, type, parent_id: parent, title: `${type} ${items.length} com um nome de tamanho comum`,
       status: type === "project" ? "doing" : pick(["todo", "todo", "doing", "blocked", "done"]),
       start: !dated ? null : type === "meeting" ? `${day}T09:00` : day, end: !dated ? null : type === "meeting" ? `${day}T10:00` : end,
-      tags: rnd(4) ? [] : ["tag"], note: null, event_id: null, created: "2026-07-01T10:00:00", updated: "2026-07-01T10:00:00", deleted: false,
+      note: null, event_id: null, created: "2026-07-01T10:00:00", updated: "2026-07-01T10:00:00", deleted: false,
     });
     deepest = Math.max(deepest, depth);
     return { id, depth };
