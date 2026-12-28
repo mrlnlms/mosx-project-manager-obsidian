@@ -29,12 +29,13 @@ export class ItemBlock extends LiveBlock {
       crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
     }
     crumbs.createSpan({ cls: "wi-crumb wi-crumb-self", text: item.title });
+    if (path.cycle) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ ciclo de pais" });
     if (path.orphan) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ pai ausente" });
 
     renderItemFields(el, item, this.plugin);
 
     const actions = el.createDiv({ cls: "wi-item-actions" });
-    const parent = item.parent_id ? store.get(item.parent_id) : undefined;
+    const parent = store.index.parentOf(item);
     if (parent) {
       const b = actions.createEl("button", { cls: "wi-open-parent" });
       setIcon(b.createSpan({ cls: "wi-btn-icon" }), "arrow-up");

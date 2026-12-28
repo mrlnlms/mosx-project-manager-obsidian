@@ -111,9 +111,13 @@ export default class WorkItemsPlugin extends Plugin {
       id: "reload-data",
       name: "Recarregar dados",
       callback: async () => {
-        await this.store.reload();
-        scanNotes(this);
-        new Notice(`Work Items: ${this.store.index.size} itens carregados.`);
+        try {
+          await this.store.reload();
+          scanNotes(this);
+          new Notice(`Work Items: ${this.store.index.size} itens carregados.`);
+        } catch (e) {
+          new Notice(`Work Items: não foi possível recarregar: ${e instanceof Error ? e.message : String(e)}`);
+        }
       },
     });
     this.addCommand({
@@ -151,10 +155,11 @@ export default class WorkItemsPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => void this.ready.then(sync));
 
     // Mudança externa: foco da janela e polling enquanto houver bloco montado e aba visível.
-    this.registerDomEvent(window, "focus", () => void this.store.checkExternal());
+    const check = () => void this.store.checkExternal().catch((e) => console.error("[work-items]", e));
+    this.registerDomEvent(window, "focus", check);
     this.registerInterval(
       window.setInterval(() => {
-        if (this.mounted.size && document.visibilityState === "visible") void this.store.checkExternal();
+        if (this.mounted.size && document.visibilityState === "visible") check();
       }, POLL_MS),
     );
   }

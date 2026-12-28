@@ -8,6 +8,7 @@ import type { Item, ItemType, Status } from "../model/types";
 import { fieldErrors, serializeItem } from "../model/validate";
 import { newId } from "./ids";
 import { joinJsonl, parseJsonl, winners, type Line } from "./jsonl";
+import { mergeLines } from "./merge";
 import type { ProjectNotes } from "./projects";
 import type { Storage } from "./storage";
 
@@ -34,7 +35,7 @@ export interface StoreOptions {
   debounceMs?: number;
   random?: () => number;
   warn?: (msg: string) => void;
-  /** Falha de escrita (o store continua sujo e tenta de novo na próxima mutação/flush). */
+  /** Falha de escrita: avisa uma vez até voltar a gravar (checkExternal, flush e a próxima mutação tentam de novo). */
   onWriteError?: (err: unknown) => void;
   /** Notas de projeto. Sem isto, projeto é uma linha do JSONL como qualquer item. */
   projects?: ProjectNotes;
@@ -56,14 +57,21 @@ export class Store {
   private readonly projects = new Map<string, Item>();
   /** Notas com gravação na fila: id → último estado gravado. */
   private readonly projectQueue = new Map<string, Item>();
-  /** Notas sendo gravadas ou desligadas agora: a leitura do vault não sobrescreve. */
+  /** Notas sendo gravadas agora: a leitura do vault não sobrescreve. */
   private readonly projectBusy = new Set<string>();
+  /** Notas à espera de perder o item_id: até lá, a leitura do vault não traz o projeto de volta. */
+  private readonly releasing = new Set<string>();
+  /** Projeto excluído ou desvinculado durante a gravação da nota: id → caminho com que ela ficou. */
+  private readonly lateNote = new Map<string, string>();
+  /** Projeto excluído com edição que não chegou à nota: id → o que a nota tem. */
+  private readonly unsaved = new Map<string, Item>();
 
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
   private dirty = false;
   private writing = false;
+  private failing = false;
   private knownMtime: number | null = null;
   /** Texto do arquivo como o conhecemos: editar só uma nota de projeto não regrava o JSONL. */
   private written = "";
@@ -89,35 +97,49 @@ export class Store {
 
   // ---------- leitura ----------
 
-  async load(): Promise<void> {
+  /** Lê o arquivo. Vai pela fila, para nunca se cruzar com uma escrita. */
+  load(): Promise<void> {
+    const run = this.chain.then(() => this.read());
+    this.chain = run.catch(() => {}); // o erro é de quem chamou
+    return run;
+  }
+
+  private async read(): Promise<void> {
     const path = this.opts.path;
-    if (!(await this.storage.exists(path))) {
-      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-      if (dir && !(await this.storage.exists(dir))) await this.storage.mkdir(dir);
-      await this.storage.write(path, "");
-    }
-    const text = await this.storage.read(path);
+    // o arquivo só nasce na primeira gravação: um vazio poderia ganhar do que a sincronização ainda vai trazer
+    const exists = await this.storage.exists(path);
+    if (!exists && this.written) throw new Error("o arquivo de dados não foi encontrado.");
+    // antes de ler: se o arquivo mudar no meio, a próxima checagem percebe
+    const mtime = (await this.storage.stat(path))?.mtime ?? null;
+    const text = exists ? await this.storage.read(path) : "";
+    // editado durante a leitura: a escrita pendente junta as duas coisas
+    if (this.dirty) return;
     const parsed = parseJsonl(text);
     for (const w of parsed.warnings) this.warn(`${path}: ${w} (ignorada)`);
     this.lines = parsed.lines;
-    this.written = joinJsonl(this.lines);
+    this.written = text;
     this.rebuild();
-    this.knownMtime = (await this.storage.stat(path))?.mtime ?? null;
+    this.knownMtime = mtime;
   }
 
-  /** Recarrega do disco (descarta nada: só chamar sem escrita pendente) e notifica. */
+  /** Grava o pendente, recarrega do disco e notifica. */
   async reload(): Promise<void> {
     await this.flush();
+    if (this.dirty) throw new Error("há mudanças que ainda não foram gravadas.");
     await this.load();
     this.emit();
   }
 
   /**
    * Compara o mtime com o da última leitura/escrita nossa. Se mudou por fora,
-   * recarrega e notifica. Ignora enquanto houver escrita pendente ou em curso.
+   * recarrega e notifica. Com escrita pendente não recarrega: ela já junta o que mudou.
    */
   async checkExternal(): Promise<boolean> {
-    if (this.dirty || this.writing || this.timer) return false;
+    if (this.writing || this.timer) return false;
+    if (this.dirty) {
+      await this.flush(); // a última escrita falhou
+      return false;
+    }
     const st = await this.storage.stat(this.opts.path);
     if (!st || st.mtime === this.knownMtime) return false;
     if (this.dirty || this.writing || this.timer) return false;
@@ -337,18 +359,20 @@ export class Store {
     const stamp = formatStamp(this.now());
     for (const it of items) {
       if (this.pos.has(it.id)) this.replace({ ...it, deleted: false, updated: stamp });
-      else this.putProject(it, it); // base igual: só o item_id volta para a nota
+      else {
+        const item = { ...it, note: this.lateNote.get(it.id) ?? it.note };
+        // base igual: só o item_id volta para a nota, a não ser que faltasse gravar algo
+        this.putProject(item, this.unsaved.get(it.id) ?? item);
+      }
     }
     this.commit();
   }
 
   /** Grava agora o que estiver pendente e espera a fila esvaziar. */
   flush(): Promise<void> {
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-      this.enqueueWrite();
-    }
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.dirty) this.enqueueWrite();
     return this.chain;
   }
 
@@ -405,10 +429,10 @@ export class Store {
     const p = [...this.projects.values()].find((x) => x.note === path);
     if (!p) return;
     if (this.projectPending(p.id)) {
-      // espera a gravação em curso terminar (ela vai falhar e desfazer a edição)
+      // espera a gravação em curso terminar
       this.chain = this.chain.then(() => {
         const cur = this.projects.get(p.id);
-        if (cur?.note !== path) return;
+        if (cur?.note !== path || this.opts.projects?.has(path)) return; // já tem outra nota ali
         this.detachProject(cur);
         this.commit();
       });
@@ -483,6 +507,7 @@ export class Store {
     try {
       const path = await notes.save(item, null);
       const saved: Item = { ...item, note: path, title: noteTitle(path) };
+      this.lateNote.delete(id);
       const cur = this.lineOf(id);
       if (!cur || cur.deleted) {
         await notes.release(saved, null); // excluído enquanto a nota era gravada
@@ -500,12 +525,14 @@ export class Store {
   }
 
   private projectPending(id: string): boolean {
-    return this.projectQueue.has(id) || this.projectBusy.has(id);
+    return this.projectQueue.has(id) || this.projectBusy.has(id) || this.releasing.has(id);
   }
 
   /** Atualiza em memória e põe a gravação da nota na fila (edições seguidas viram uma só). */
   private putProject(item: Item, base: Item): void {
     this.projects.set(item.id, item);
+    this.lateNote.delete(item.id);
+    this.unsaved.delete(item.id);
     if (this.projectQueue.has(item.id)) return;
     this.projectQueue.set(item.id, base);
     this.chain = this.chain.then(() => this.saveProject(item.id));
@@ -515,6 +542,7 @@ export class Store {
     const base = this.projectQueue.get(id);
     this.projectQueue.delete(id);
     const item = this.projects.get(id);
+    if (!item && base) this.unsaved.set(id, base);
     if (!item || !base || !this.opts.projects) return;
     this.projectBusy.add(id);
     try {
@@ -526,11 +554,18 @@ export class Store {
           this.projects.set(id, { ...cur, note: path, title });
           this.refresh();
         }
-      }
+      } else this.lateNote.set(id, path);
     } catch (e) {
       this.projectQueue.delete(id);
       const cur = this.projects.get(id);
+      if (cur?.note && !this.opts.projects.has(cur.note)) {
+        // a nota foi apagada: o projeto segue sem ela, com o que foi editado
+        this.detachProject(cur);
+        this.commit();
+        return;
+      }
       if (cur) this.projects.set(id, { ...base, note: cur.note });
+      else this.unsaved.set(id, base);
       this.refresh();
       this.projectError(e, item);
     } finally {
@@ -540,16 +575,17 @@ export class Store {
 
   /** Desliga a nota depois que o JSONL já foi gravado. */
   private releaseProject(item: Item, newId: string | null): void {
-    this.projectBusy.add(item.id);
+    this.releasing.add(item.id);
     void this.flush();
     this.chain = this.chain.then(async () => {
       try {
-        const note = item.note;
-        if (note) await this.opts.projects?.release(item, newId);
+        if (this.projects.has(item.id)) return; // a exclusão foi desfeita enquanto esperava
+        const note = this.lateNote.get(item.id) ?? item.note;
+        if (note) await this.opts.projects?.release({ ...item, note }, newId);
       } catch (e) {
         this.projectError(e, item);
       } finally {
-        this.projectBusy.delete(item.id);
+        this.releasing.delete(item.id);
       }
     });
   }
@@ -617,20 +653,37 @@ export class Store {
     this.chain = this.chain.then(async () => {
       if (!this.dirty) return;
       this.dirty = false;
-      const text = joinJsonl(this.lines);
-      if (text === this.written) return;
+      if (joinJsonl(this.lines) === this.written) return;
       this.writing = true;
+      let merged = false;
       try {
-        await this.storage.write(this.opts.path, text);
+        const text = await this.storage.process(this.opts.path, (disk) => {
+          // o arquivo mudou por fora, ou nunca foi lido: nada do que está lá pode se perder
+          // (vazio ou ausente não é edição de ninguém: regrava o que temos)
+          if (disk !== this.written && disk.trim()) {
+            this.lines = mergeLines(this.written, this.lines, disk);
+            this.written = disk;
+            this.rebuild(); // as linhas mudaram de lugar: uma edição durante a gravação já usa as posições novas
+            merged = true;
+          }
+          return joinJsonl(this.lines);
+        });
         this.written = text;
-        this.knownMtime = (await this.storage.stat(this.opts.path))?.mtime ?? null;
+        this.failing = false;
+        const mtime = (await this.storage.stat(this.opts.path))?.mtime ?? null;
+        // se alguém gravou logo depois de nós, o mtime já é o dele: a próxima checagem precisa recarregar
+        this.knownMtime = (await this.storage.read(this.opts.path)) === text ? mtime : null;
       } catch (e) {
         this.dirty = true;
-        if (this.opts.onWriteError) this.opts.onWriteError(e);
-        else this.warn(`falha ao gravar: ${String(e)}`);
+        if (!this.failing) {
+          this.failing = true;
+          if (this.opts.onWriteError) this.opts.onWriteError(e);
+          else this.warn(`falha ao gravar: ${String(e)}`);
+        }
       } finally {
         this.writing = false;
       }
+      if (merged) this.emit();
     });
   }
 

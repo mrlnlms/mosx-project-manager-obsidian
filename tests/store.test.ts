@@ -112,15 +112,17 @@ describe("robustez do carregamento", () => {
     expect(out.indexOf("")).toBe(out.length - 1);
   });
 
-  it("arquivo inexistente é criado vazio, com a pasta", async () => {
+  it("arquivo inexistente: base vazia, e o arquivo só nasce na primeira gravação", async () => {
     const { MemoryStorage } = await import("../src/store/storage");
     const { Store } = await import("../src/store/store");
     const storage = new MemoryStorage();
     const store = new Store(storage, { path: PATH });
     await store.load();
-    expect(storage.dirs.has("_data")).toBe(true);
-    expect(storage.files.get(PATH)?.data).toBe("");
     expect(store.index.size).toBe(0);
+    expect(storage.files.has(PATH)).toBe(false);
+    store.create({ type: "task", title: "Primeira" });
+    await store.flush();
+    expect(fileLines(storage).filter(Boolean).length).toBe(1);
   });
 });
 

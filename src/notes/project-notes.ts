@@ -13,6 +13,10 @@ import { noteTemplate, projectItemsSection } from "./templates";
 export class VaultProjectNotes implements ProjectNotes {
   constructor(private readonly plugin: WorkItemsPlugin) {}
 
+  has(path: string): boolean {
+    return this.plugin.app.vault.getFileByPath(path) !== null;
+  }
+
   async save(item: Item, base: Item | null): Promise<string> {
     const { vault, fileManager } = this.plugin.app;
     const taken = (p: string) => vault.getAbstractFileByPath(p) !== null;

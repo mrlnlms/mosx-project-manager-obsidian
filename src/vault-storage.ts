@@ -8,8 +8,13 @@ export class VaultStorage implements Storage {
   read(path: string): Promise<string> {
     return this.adapter.read(path);
   }
-  write(path: string, data: string): Promise<void> {
-    return this.adapter.write(path, data);
+  async process(path: string, fn: (data: string) => string): Promise<string> {
+    if (await this.adapter.exists(path)) return this.adapter.process(path, fn);
+    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    if (dir && !(await this.adapter.exists(dir))) await this.adapter.mkdir(dir);
+    const data = fn("");
+    await this.adapter.write(path, data);
+    return data;
   }
   async stat(path: string): Promise<FileStat | null> {
     const s = await this.adapter.stat(path);
@@ -17,8 +22,5 @@ export class VaultStorage implements Storage {
   }
   exists(path: string): Promise<boolean> {
     return this.adapter.exists(path);
-  }
-  mkdir(path: string): Promise<void> {
-    return this.adapter.mkdir(path);
   }
 }

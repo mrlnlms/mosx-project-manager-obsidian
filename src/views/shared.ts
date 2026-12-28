@@ -121,9 +121,11 @@ export function orphanMark(parent: HTMLElement, index: ItemIndex, item: Item): v
     const text = `Propriedades da nota: ${item.problems.join("; ")}`;
     parent.createSpan({ cls: "wi-orphan", text: "⚠", attr: { "aria-label": text } });
   }
-  if (!index.pathOf(item.id).orphan) return;
-  const w = parent.createSpan({ cls: "wi-orphan", text: "⚠", attr: { "aria-label": "Pai ausente: mostrado como raiz" } });
-  w.title = "Pai ausente: mostrado como raiz";
+  const { orphan, cycle } = index.pathOf(item.id);
+  if (!orphan && !cycle) return;
+  const label = cycle ? "Ciclo de pais nos dados: um dos itens é mostrado como raiz. Mova-o para corrigir." : "Pai ausente: mostrado como raiz";
+  const w = parent.createSpan({ cls: "wi-orphan", text: "⚠", attr: { "aria-label": label } });
+  w.title = label;
 }
 
 /** Ícone de nota: abre a nota se houver; senão, cria (em projeto, escolhe entre criar e vincular). */

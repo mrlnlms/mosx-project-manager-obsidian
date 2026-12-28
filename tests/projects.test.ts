@@ -17,8 +17,12 @@ class MemoryNotes implements ProjectNotes {
   notes = new Map<string, Frontmatter>();
   fail = false;
   saves = 0;
+  has(path: string): boolean {
+    return this.notes.has(path);
+  }
   async save(item: Item, base: Item | null): Promise<string> {
     if (this.fail) throw new Error("falhou");
+    if (base && !this.notes.has(item.note ?? "")) throw new Error("a nota do projeto não foi encontrada.");
     this.saves++;
     const path = `Projetos/${item.title}.md`;
     const fm = (item.note && this.notes.get(item.note)) || {};
@@ -273,5 +277,63 @@ describe("store com projetos em notas", () => {
     store.create({ type: "task", title: "solta" });
     const rows = query(store.index, { root: null, includeSelf: false, types: null, status: null, tags: [], category: ["iniciativa"], depth: 0, sort: "tree" });
     expect(rows.map((r) => r.item.title)).toEqual(["Meu projeto", "dentro"]);
+  });
+});
+
+describe("projetos com e sem nota, sequências aleatórias", () => {
+  /** Reabrir o vault: arquivo mais notas, como main.ts faz. */
+  async function reopen(storage: MemoryStorage, notes: MemoryNotes): Promise<Store> {
+    const store = new Store(storage, { path: PATH, projects: notes });
+    await store.load();
+    for (const [path, fm] of notes.notes) store.syncProjectNote(path, projectFromFrontmatter(fm, { ...REF, path }));
+    return store;
+  }
+  const state = (s: Store) =>
+    s.index.all().map((i) => ({ id: i.id, title: i.title, status: i.status, parent: i.parent_id, note: i.note })).sort((a, b) => (a.id < b.id ? -1 : 1));
+
+  it("nenhum projeto se perde ou duplica, e reabrir dá o mesmo estado", { timeout: 60000 }, async () => {
+    for (let seed = 1; seed <= Number(process.env.SEEDS ?? 300); seed++) {
+      let x = seed * 7919;
+      const rnd = (n: number) => (x = (x * 16807) % 2147483647) % n;
+      const { store, storage, notes } = await setup();
+      const alive = new Set<string>();
+      const log: string[] = [];
+      let n = 0;
+      for (let step = 0; step < 25; step++) {
+        const projects = store.index.all().filter((i) => i.type === "project");
+        const p = projects[rnd(Math.max(1, projects.length))];
+        const op = rnd(11);
+        log.push(`${op}:${p?.title ?? "-"}`);
+        if (op <= 1 || !p) {
+          const q = store.create({ type: "project", title: `P${n++}` });
+          alive.add(q.id);
+          alive.add(store.create({ type: "task", title: `T${n++}`, parent_id: q.id }).id);
+        } else if (op === 2) void store.moveProjectToNote(p.id).catch(() => {});
+        else if (op === 3) store.update(p.id, { status: (["todo", "doing", "done"] as const)[rnd(3)] });
+        else if (op === 4) store.update(p.id, { title: `R${n++}` });
+        else if (op === 5) store.unlinkProjectNote(p.id);
+        else if (op === 6) {
+          const removed = store.remove(p.id);
+          if (rnd(2)) {
+            if (rnd(2)) await store.flush();
+            store.restore(removed);
+          } else for (const i of removed) alive.delete(i.id);
+        } else if (op === 7 && p.note) {
+          if (notes.notes.delete(p.note)) store.projectNoteDeleted(p.note);
+        } else if (op === 8) {
+          // o cache de metadados devolve o que foi gravado
+          for (const [path, fm] of notes.notes) store.syncProjectNote(path, projectFromFrontmatter(fm, { ...REF, path }));
+        } else if (op === 9) {
+          const line = JSON.stringify({ id: `tsk-fora-${n}`, type: "task", title: `F${n++}`, status: "todo", parent_id: p.id, updated: "2026-12-18T15:00:00" });
+          alive.add(JSON.parse(line).id);
+          await storage.process(PATH, (text) => `${text}${line}\n`);
+        } else if (op === 10) await store.flush();
+      }
+      for (let i = 0; i < 5; i++) await store.flush();
+      await store.checkExternal();
+      const where = `semente ${seed}: ${log.join(" ")}`;
+      expect(new Set(store.index.all().map((i) => i.id)), where).toEqual(alive);
+      expect(state(await reopen(storage, notes)), where).toEqual(state(store));
+    }
   });
 });

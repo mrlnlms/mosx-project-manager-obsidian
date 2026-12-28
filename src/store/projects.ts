@@ -8,6 +8,8 @@ export interface ProjectNotes {
    * `base` null = projeto novo: cria a nota (ou assume a de `item.note`).
    */
   save(item: Item, base: Item | null): Promise<string>;
+  /** A nota existe no vault? */
+  has(path: string): boolean;
   /** A nota deixa de ser projeto: troca o item_id por `newId` ou, com null, o remove. */
   release(item: Item, newId: string | null): Promise<void>;
 }

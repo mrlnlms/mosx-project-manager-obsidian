@@ -8,6 +8,8 @@ export interface PathInfo {
   text: string;
   /** O item (ou algum ancestral) aponta para um pai inexistente. */
   orphan: boolean;
+  /** O item (ou algum ancestral) foi tirado de um ciclo de pais. */
+  cycle: boolean;
 }
 
 export type MoveCheck = { ok: true } | { ok: false; reason: string };
@@ -40,9 +42,12 @@ export class ItemIndex {
   /** Filhos por pai; chave null = raízes (inclui órfãos). */
   private readonly kids = new Map<string | null, Item[]>();
   private readonly pathCache = new Map<string, PathInfo>();
+  /** Um item de cada ciclo de pais (edição externa, sincronização), mostrado como raiz para o resto não sumir. */
+  private readonly cut = new Set<string>();
 
   constructor(items: Iterable<Item>) {
     for (const it of items) if (!it.deleted) this.byId.set(it.id, it);
+    this.cutCycles();
     for (const it of this.byId.values()) {
       const key = this.effectiveParent(it);
       let list = this.kids.get(key);
@@ -64,13 +69,36 @@ export class ItemIndex {
     return this.byId.get(id);
   }
 
-  /** Pai que existe na base; órfão vira raiz. */
+  /** Pai que existe na base; órfão e item tirado de ciclo viram raiz. */
   private effectiveParent(it: Item): string | null {
-    return it.parent_id !== null && this.byId.has(it.parent_id) ? it.parent_id : null;
+    return it.parent_id !== null && !this.cut.has(it.id) && this.byId.has(it.parent_id) ? it.parent_id : null;
+  }
+
+  /** Em cada ciclo, solta o de menor id: o mesmo em qualquer aparelho e ordem de linhas. */
+  private cutCycles(): void {
+    const safe = new Set<string>();
+    for (const start of this.byId.values()) {
+      const trail: string[] = [];
+      const seen = new Set<string>();
+      let cur: Item | undefined = start;
+      while (cur && !safe.has(cur.id) && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        trail.push(cur.id);
+        cur = cur.parent_id !== null ? this.byId.get(cur.parent_id) : undefined;
+      }
+      if (cur && seen.has(cur.id)) this.cut.add(trail.slice(trail.indexOf(cur.id)).reduce((a, b) => (a < b ? a : b)));
+      for (const id of trail) safe.add(id);
+    }
   }
 
   isOrphan(it: Item): boolean {
     return it.parent_id !== null && !this.byId.has(it.parent_id);
+  }
+
+  /** Pai na árvore mostrada (undefined em raiz, órfão ou item tirado de ciclo). */
+  parentOf(it: Item): Item | undefined {
+    const id = this.effectiveParent(it);
+    return id === null ? undefined : this.byId.get(id);
   }
 
   children(id: string | null): Item[] {
@@ -118,21 +146,22 @@ export class ItemIndex {
     const cached = this.pathCache.get(id);
     if (cached) return cached;
     const it = this.byId.get(id);
-    if (!it) return { ancestors: [], text: "", orphan: false };
+    if (!it) return { ancestors: [], text: "", orphan: false, cycle: false };
     const ancestors: Item[] = [];
     let orphan = this.isOrphan(it);
-    let cur = it.parent_id !== null ? this.byId.get(it.parent_id) : undefined;
-    const seen = new Set<string>([it.id]);
-    while (cur && !seen.has(cur.id)) {
-      seen.add(cur.id);
+    let cycle = this.cut.has(id);
+    let cur = this.parentOf(it);
+    while (cur) {
       ancestors.unshift(cur);
       if (this.isOrphan(cur)) orphan = true;
-      cur = cur.parent_id !== null ? this.byId.get(cur.parent_id) : undefined;
+      if (this.cut.has(cur.id)) cycle = true;
+      cur = this.parentOf(cur);
     }
     const info: PathInfo = {
       ancestors,
       text: [...ancestors.map((a) => a.title), it.title].join(" / "),
       orphan,
+      cycle,
     };
     this.pathCache.set(id, info);
     return info;
@@ -150,13 +179,8 @@ export class ItemIndex {
   }
 
   isDescendant(id: string, maybeAncestor: string): boolean {
-    let cur = this.byId.get(id);
-    const seen = new Set<string>();
-    while (cur && cur.parent_id !== null && !seen.has(cur.id)) {
-      seen.add(cur.id);
-      if (cur.parent_id === maybeAncestor) return true;
-      cur = this.byId.get(cur.parent_id);
-    }
+    const it = this.byId.get(id);
+    for (let cur = it && this.parentOf(it); cur; cur = this.parentOf(cur)) if (cur.id === maybeAncestor) return true;
     return false;
   }
 
@@ -183,6 +207,14 @@ export class ItemIndex {
     if (!r.ok) return r;
     if (newParentId !== null && this.isDescendant(newParentId, id))
       return { ok: false, reason: "Não é possível mover um item para dentro de um descendente." };
+    if (this.cut.size && newParentId !== null) {
+      // com um ciclo nos dados, a árvore mostrada não tem todos os pais gravados
+      const seen = new Set<string>();
+      for (let cur = this.byId.get(newParentId); cur && !seen.has(cur.id); cur = this.byId.get(cur.parent_id ?? "")) {
+        if (cur.id === id) return { ok: false, reason: "Há um ciclo de pais nos dados: mova antes o item marcado com ⚠." };
+        seen.add(cur.id);
+      }
+    }
     return { ok: true };
   }
 

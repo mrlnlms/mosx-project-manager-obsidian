@@ -400,7 +400,8 @@ function editTitle(name: HTMLElement, item: Item, ctx: ViewContext, caret?: numb
     field.value = item.title;
     return false;
   };
-  field.addEventListener("blur", () => {
+  // focusout, não blur: trocar o campo no blur o tira do DOM e o bloco não saberia que a edição acabou
+  field.addEventListener("focusout", () => {
     if (!field.isConnected) return; // saiu por um redesenho
     save();
     name.setText(store.get(item.id)?.title ?? item.title);
@@ -433,7 +434,7 @@ function moved(r: { item: Item; converted: boolean } | undefined): void {
 /** Tab: vira o último filho do irmão de cima. */
 function indent1(item: Item, ctx: ViewContext): void {
   const store = ctx.plugin.store;
-  const sibs = store.children(item.parent_id);
+  const sibs = store.children(store.index.parentOf(item)?.id ?? null);
   const i = sibs.findIndex((s) => s.id === item.id);
   if (i <= 0) return;
   const parent = sibs[i - 1];
@@ -443,10 +444,11 @@ function indent1(item: Item, ctx: ViewContext): void {
 /** Shift+Tab: sobe um nível, logo abaixo do antigo pai. Não sai do escopo do bloco. */
 function outdent(item: Item, ctx: ViewContext): void {
   const store = ctx.plugin.store;
-  const parent = item.parent_id ? store.get(item.parent_id) : undefined;
+  const parent = store.index.parentOf(item);
   if (!parent || parent.id === ctx.rootId) return;
-  const at = store.children(parent.parent_id).findIndex((s) => s.id === parent.id) + 1;
-  moved(guard(() => store.reorder(item.id, parent.parent_id, at)));
+  const above = store.index.parentOf(parent)?.id ?? null;
+  const at = store.children(above).findIndex((s) => s.id === parent.id) + 1;
+  moved(guard(() => store.reorder(item.id, above, at)));
 }
 
 /** Faixa do meio da linha (fração da altura) que significa "soltar dentro". */
@@ -571,11 +573,11 @@ export function startRowDrag(
       at = 0;
     } else if (prev) {
       let anchor = prev.item;
-      for (let k = prev.depth; k > d; k--) anchor = (anchor.parent_id && index.get(anchor.parent_id)) || anchor;
-      parent = anchor.parent_id;
+      for (let k = prev.depth; k > d; k--) anchor = index.parentOf(anchor) ?? anchor;
+      parent = index.parentOf(anchor)?.id ?? null;
       at = siblingsOf(parent).findIndex((s) => s.id === anchor.id) + 1;
     } else {
-      parent = next ? next.item.parent_id : item.parent_id;
+      parent = index.parentOf(next ? next.item : item)?.id ?? null;
       at = next ? siblingsOf(parent).findIndex((s) => s.id === next.item.id) : 0;
     }
     const ok = canGo(parent);
@@ -752,7 +754,7 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       renderDepends(td, item, ctx.plugin);
       return;
     case "parent": {
-      const p = item.parent_id ? store.get(item.parent_id) : undefined;
+      const p = store.index.parentOf(item);
       if (!p && item.type !== "project") {
         const b = td.createEl("button", { cls: "wi-move-btn", text: "Mover para…" });
         b.addEventListener("click", () => moveItem(ctx.plugin, item));
