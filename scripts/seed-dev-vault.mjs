@@ -1,5 +1,5 @@
 // Monta o vault de desenvolvimento (Vault/) a partir de samples/items.jsonl.
-// Desvio da spec (ver CLAUDE.md): não apaga nada. Sobrescreve os arquivos que gera
+// Não apaga nada (ver CLAUDE.md). Sobrescreve os arquivos que gera
 // (_data/items.jsonl, as notas da amostra, Hub.md) e preserva .obsidian/.
 import esbuild from "esbuild";
 import { execFileSync } from "node:child_process";
