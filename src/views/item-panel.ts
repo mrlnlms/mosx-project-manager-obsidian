@@ -1,4 +1,4 @@
-// Painel lateral de edição: abre pelo nome do item em qualquer view e acompanha as mudanças do store.
+// Painel lateral de edição: abre pela seta na tabela ou pelo clique no calendário e no Gantt e acompanha as mudanças do store.
 import { ItemView, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { LiveBlock } from "../blocks/items-block";
 import type WorkItemsPlugin from "../main";
@@ -20,7 +20,7 @@ class ItemPanelBlock extends LiveBlock {
     const { store } = this.plugin;
     const item = this.itemId ? store.get(this.itemId) : undefined;
     if (!item) {
-      emptyState(el, this.itemId ? "Este item não existe mais." : "Clique no nome de um item para editar aqui.");
+      emptyState(el, this.itemId ? "Este item não existe mais." : "Clique na seta ao lado do nome de um item para editar aqui.");
       return;
     }
     const head = el.createDiv({ cls: "wi-panel-head" });

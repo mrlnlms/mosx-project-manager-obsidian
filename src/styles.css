@@ -198,33 +198,50 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.wi-title-text .wi-icon-btn {
-  vertical-align: middle;
-  margin-inline-start: var(--size-4-1);
+/*
+ * O espaço dos ícones faz parte do nome (ou do campo, ao editar) e eles entram nele com margem
+ * negativa: se o nome quebrar em linhas, os ícones ficam junto da última palavra.
+ */
+.wi-title-text {
+  --wi-title-icons-w: calc(var(--wi-title-icons, 1) * (var(--icon-xs) + 4px));
 }
-/* o espaço do ícone faz parte do nome: se ele quebrar, o ícone fica com a última palavra */
-.wi-title-link:has(+ .wi-note-btn) {
-  padding-inline-end: calc(var(--icon-xs) + var(--size-4-2));
+.wi-title-name {
+  padding-inline-end: calc(var(--wi-title-icons-w) + var(--size-4-1));
+  cursor: text;
 }
-.wi-title-link + .wi-note-btn {
+.wi-title-icons {
   position: relative;
-  margin-inline-start: calc(-1 * (var(--icon-xs) + var(--size-4-1)));
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-start: calc(-1 * var(--wi-title-icons-w));
 }
-.wi-block .wi-title-link {
+/* mesmas medidas do nome, para nada pular ao começar a editar */
+.wi-block textarea.wi-title-edit {
+  field-sizing: content;
+  display: inline-block;
+  vertical-align: middle;
+  min-width: 2em;
+  min-height: 0;
+  max-width: calc(100% - var(--wi-title-icons-w) - var(--size-4-1));
+  height: auto;
+  margin: 0;
+  margin-inline-end: calc(var(--wi-title-icons-w) + var(--size-4-1));
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 1px 0 0 var(--interactive-accent);
+  font: inherit;
   color: var(--text-normal);
-  text-decoration: none;
-  cursor: var(--cursor-link);
-}
-.wi-block .wi-title-link:hover {
-  color: var(--link-color);
-  text-decoration: underline;
+  resize: none;
+  overflow: hidden;
 }
 
-.wi-row.wi-status-done .wi-title-link,
-.wi-row.wi-status-cancelled .wi-title-link {
+.wi-row.wi-status-done .wi-title-name,
+.wi-row.wi-status-cancelled .wi-title-name {
   color: var(--text-muted);
 }
-.wi-row.wi-status-cancelled .wi-title-link {
+.wi-row.wi-status-cancelled .wi-title-name {
   text-decoration: line-through;
 }
 
@@ -240,6 +257,11 @@
   display: flex;
   justify-content: flex-end;
   padding: var(--size-4-2) 0;
+}
+/* no Live Preview, o canto é do botão "editar bloco" do Obsidian */
+.cm-embed-block > .wi-block > .wi-add-row:first-child,
+.cm-embed-block > .wi-block > .wi-tabs {
+  padding-inline-end: var(--size-4-9);
 }
 /* na barra de filtros do hub ou na linha das abas */
 .wi-block .wi-add-top {
@@ -1192,6 +1214,10 @@
 .wi-hub-filters select {
   max-width: 16em;
 }
+/* o desenho original traz a setinha à direita */
+.wi-add-inside svg {
+  transform: scaleX(-1);
+}
 .wi-row-actions {
   display: flex;
   justify-content: flex-end;
@@ -1199,10 +1225,12 @@
 /* discretos até o cursor (ou o foco) chegar na linha; no toque ficam sempre à vista */
 @media (hover: hover) {
   .wi-row .wi-add-inside,
+  .wi-row .wi-open-panel,
   .wi-row .wi-note-create {
     opacity: 0.35;
   }
   .wi-row:hover .wi-add-inside,
+  .wi-row:hover .wi-open-panel,
   .wi-row:hover .wi-note-create,
   .wi-row .wi-icon-btn:focus-visible {
     opacity: 1;

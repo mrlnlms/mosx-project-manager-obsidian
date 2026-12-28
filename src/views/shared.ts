@@ -118,9 +118,10 @@ export function noteButton(parent: HTMLElement, item: Item, ctx: ViewContext): v
   b.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (item.note) void openNote(ctx.plugin, item);
-    else if (item.type === "project") pickNote(ctx.plugin, item);
-    else void createNote(ctx.plugin, item);
+    const cur = ctx.plugin.store.get(item.id) ?? item; // o nome pode ter acabado de mudar
+    if (cur.note) void openNote(ctx.plugin, cur);
+    else if (cur.type === "project") pickNote(ctx.plugin, cur);
+    else void createNote(ctx.plugin, cur);
   });
 }
 

@@ -203,28 +203,67 @@ function renderTitle(
   typeIcon(box, item.type);
   // em linha com o texto: os ícones vêm logo depois do nome, qualquer que seja o tamanho
   const text = box.createDiv({ cls: "wi-title-text" });
-  const link = text.createEl("a", {
-    cls: "wi-title-link",
-    text: item.title,
-    attr: { role: "button", tabindex: "0", "data-wi-key": `title:${item.id}` },
+  const name = text.createSpan({ cls: "wi-title-name", text: item.title, attr: { tabindex: "0", "data-wi-key": `title:${item.id}` } });
+  name.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); // o foco vai direto para o campo, com o cursor onde se clicou
+    editTitle(name, item, ctx, name.ownerDocument.caretRangeFromPoint(e.clientX, e.clientY)?.startOffset);
   });
-  link.addEventListener("click", (e) => {
-    e.preventDefault();
-    void editItem(ctx.plugin, item);
+  name.addEventListener("focus", () => editTitle(name, item, ctx));
+
+  const icons = text.createSpan({ cls: "wi-title-icons" });
+  // o clique não tira o foco do nome em edição: gravar redesenha a tabela e o ícone sumiria no meio do clique
+  icons.addEventListener("mousedown", (e) => e.preventDefault());
+  icons.addEventListener("click", () => text.querySelector("textarea")?.blur(), { capture: true });
+  // com a coluna Nota, o ícone aqui repetiria a mesma ação
+  if (!ctx.config.columns.includes("note")) noteButton(icons, item, ctx);
+  const open = icons.createEl("button", { cls: "wi-icon-btn clickable-icon wi-open-panel", attr: { "aria-label": "Abrir no painel" } });
+  setIcon(open, "arrow-up-right");
+  open.addEventListener("click", () => void editItem(ctx.plugin, item));
+  text.style.setProperty("--wi-title-icons", String(icons.childElementCount));
+  orphanMark(text, store.index, item);
+}
+
+/** Troca o nome por um campo que cresce com o texto. Enter ou sair grava; Esc desfaz; Tab muda o recuo. */
+function editTitle(name: HTMLElement, item: Item, ctx: ViewContext, caret?: number): void {
+  const store = ctx.plugin.store;
+  const field = createEl("textarea", { cls: "wi-title-edit", attr: { rows: "1", "aria-label": "Nome", "data-wi-key": `title:${item.id}` } });
+  field.value = item.title;
+  name.replaceWith(field);
+  field.focus();
+  const at = caret ?? field.value.length;
+  field.setSelectionRange(at, at);
+
+  const save = (): boolean => {
+    const v = field.value.replace(/\s+/g, " ").trim();
+    if (v === (store.get(item.id)?.title ?? item.title)) return true;
+    if (guard(() => store.update(item.id, { title: v }))) return true;
+    field.value = item.title;
+    return false;
+  };
+  field.addEventListener("blur", () => {
+    if (!field.isConnected) return; // saiu por um redesenho
+    save();
+    name.setText(store.get(item.id)?.title ?? item.title);
+    field.replaceWith(name);
   });
-  link.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      void editItem(ctx.plugin, item);
+      field.blur();
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      field.value = store.get(item.id)?.title ?? item.title;
+      field.blur();
     } else if (e.key === "Tab" && ctx.config.sort === "tree") {
       e.preventDefault();
+      if (!save()) return;
+      field.dataset.wiRerender = "1";
+      window.setTimeout(() => delete field.dataset.wiRerender, 300);
       if (e.shiftKey) outdent(item, ctx);
       else indent1(item, ctx);
     }
   });
-  orphanMark(text, store.index, item);
-  // com a coluna Nota, o ícone aqui repetiria a mesma ação
-  if (!ctx.config.columns.includes("note")) noteButton(text, item, ctx);
 }
 
 /** Aviso quando a regra de tipo converteu o item ao mover. */
