@@ -125,10 +125,12 @@ O plugin não sincroniza, mas convive com a sincronização do vault: se o arqui
 
 ## Itens no Bases (experimental)
 
-A tabela original do Bases, com os seus itens no lugar das notas. Não substitui nada: os blocos `items` e o hub continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
+A tabela original do Bases, com os seus itens no lugar das notas, e mais quadro, calendário e Gantt. Não substitui nada: os blocos `items` e o hub continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
 
 - **Criar:** `Cmd+P` → **Work Items: Nova base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
-- **Em uma base que já existe:** no seletor de visualizações, adicione uma do tipo **Itens (Work Items)**.
+- **Em uma base que já existe:** no seletor de visualizações, adicione uma do tipo **Itens**, **Quadro**, **Calendário** ou **Gantt (Work Items)**.
+- **Abas:** as visualizações da base aparecem como abas em cima. **+** cria outra; botão direito numa aba abre a configuração dela (nome, tipo e opções). A ordem muda no seletor ao lado da contagem. Numa nota, a base reabre na última aba usada.
+- **Quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. A ordem do Bases vale no quadro e no Gantt; o agrupamento, só na tabela. No Gantt, a coluna do nome acompanha a largura da coluna da primeira tabela da base. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
 - **Ordenar, agrupar, filtrar, buscar e escolher colunas:** pela barra do próprio Bases. Nos filtros, use os nomes que aparecem na tela: `status == "Fazendo"`, `type == "Tarefa"`. Também há `project`, `parent`, `path`, `depends`, `description`, `category`, `item_id` e `project_id`.
 - **Editar:** título, datas e tags na célula; status e tipo abrem um menu. `Cmd+Z` com a tabela em foco desfaz o que foi editado nas células (não desfaz mover, criar nem excluir).
 - **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, nota, painel, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.

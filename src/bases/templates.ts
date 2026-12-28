@@ -35,14 +35,24 @@ const OPEN = `    filters:
         - status != "Cancelado"
 `;
 
-const view = (name: string, extra = "") => `  - type: work-items-table\n    name: ${name}\n${extra}${COLUMNS}`;
+const WORK = `    filters:
+      and:
+        - type != "Projeto"
+        - type != "Atividade"
+`;
+
+const table = (name: string, extra = "") => `  - type: work-items-table\n    name: ${name}\n${extra}${COLUMNS}`;
+const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n      - note.title\n      - note.tags\n`;
+
+/** As mesmas abas das notas de projeto. */
+const VIEWS = `views:\n${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${board("gantt", "Cronograma")}${board("calendar", "Calendário")}${table("Todos")}`;
 
 export function newBase(): string {
-  return `${PROPERTIES}views:\n${view("Em aberto", OPEN)}${view("Todos")}${view("Por status", "    groupBy:\n      property: note.status\n      direction: ASC\n")}`;
+  return PROPERTIES + VIEWS;
 }
 
 /** Bloco para a nota de um projeto: só o que está dentro dele. */
 export function projectBase(): string {
   const filter = `filters:\n  and:\n    - project_id == this.item_id\n    - item_id != this.item_id\n`;
-  return `\`\`\`base\n${filter}${PROPERTIES}views:\n${view("Em aberto", OPEN)}${view("Todos")}\`\`\`\n`;
+  return `\`\`\`base\n${filter}${PROPERTIES}${VIEWS}\`\`\`\n`;
 }

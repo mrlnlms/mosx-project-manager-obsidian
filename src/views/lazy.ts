@@ -47,7 +47,9 @@ export class LazyRows {
   /** Com todas as linhas no lugar: preenche já as que estão à vista e observa o resto. */
   start(): void {
     if (!this.pending.size) return;
-    const root = scrollParent(this.el);
+    // a partir da linha: quem rola pode ser um elemento da própria view
+    const [first] = this.pending.keys();
+    const root = scrollParent(first as HTMLElement);
     const view = root?.getBoundingClientRect() ?? { top: 0, bottom: this.el.win.innerHeight };
     const near: Element[] = [];
     for (const row of this.pending.keys()) {

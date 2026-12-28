@@ -7,7 +7,7 @@ import { keepOrder } from "../model/query";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
-import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
+import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, noteButton, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
 import { LazyRows } from "./lazy";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
 
@@ -16,6 +16,7 @@ const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "s
 const PAD_DAYS = 3;
 /** Altura de cada linha (igual ao CSS .wi-gantt-row). */
 const ROW_H = 24;
+const rowHeight = (ctx: ViewContext) => ctx.nameColumn?.rowHeight ?? ROW_H;
 const DRAG_THRESHOLD = 3;
 /** Largura da coluna de nomes, em em (igual ao CSS --wi-gantt-label). */
 const LABEL_EM = 18;
@@ -69,10 +70,12 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   const redraw = () => {
     const old = el.querySelector<HTMLElement>(".wi-gantt");
     const left = old && old.scrollLeft + Number(old.dataset.wiOrigin);
+    const top = old?.scrollTop ?? 0;
     el.empty();
     renderGantt(el, ctx);
     const next = el.querySelector<HTMLElement>(".wi-gantt");
     if (next && left !== null) next.scrollLeft = left - Number(next.dataset.wiOrigin);
+    if (next) next.scrollTop = top;
   };
   const open = (place?: "first") => {
     if (!state.draft || state.draft.place !== place) {
@@ -110,7 +113,9 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   dates.sort();
   const from = addDays(dates[0], -PAD_DAYS);
   // completa o painel: sobra espaço para marcar períodos à frente
-  const room = (el.clientWidth || 900) - LABEL_EM * parseFloat(getComputedStyle(el).fontSize || "13") - 2;
+  const { nameColumn } = ctx;
+  const labelWidth = nameColumn?.width ?? LABEL_EM * parseFloat(getComputedStyle(el).fontSize || "13");
+  const room = (el.clientWidth || 900) - labelWidth - 2;
   const days = Math.max(diffDays(from, dates[dates.length - 1]) + 1 + PAD_DAYS, Math.floor(room / px));
   const to = addDays(from, days - 1);
   const width = Math.round(days * px);
@@ -118,11 +123,16 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
 
   const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt", "data-wi-origin": String(diffDays("2000-01-01", from) * px) } });
   scroller.style.setProperty("--wi-gantt-width", `${width}px`);
+  if (nameColumn) scroller.style.setProperty("--wi-gantt-label", `${nameColumn.width}px`);
 
   const axis = scroller.createDiv({ cls: "wi-gantt-row wi-gantt-axis" });
   const label = axis.createDiv({ cls: "wi-gantt-label" });
   toggleAll(label, parents, ctx.state, redraw);
-  label.createSpan({ text: "Título" });
+  if (nameColumn) {
+    const head = label.createDiv({ cls: "bases-table-header-label" });
+    setIcon(head.createDiv({ cls: "bases-table-header-icon" }), "text");
+    head.createDiv({ cls: "bases-table-header-name", text: nameColumn.label });
+  } else label.createSpan({ text: "Título" });
   const track = axis.createDiv({ cls: "wi-gantt-track" });
   for (const tick of ticks(from, to, zoom)) {
     const t = track.createDiv({ cls: "wi-gantt-tick", text: tick.label });
@@ -134,7 +144,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const body = scroller.createDiv({ cls: "wi-gantt-body" });
   const svg = body.createSvg("svg", { cls: "wi-gantt-links" });
   svg.setAttribute("width", String(width));
-  svg.setAttribute("height", String(rows.length * ROW_H));
+  svg.setAttribute("height", String(rows.length * rowHeight(ctx)));
   defineArrowheads(svg);
 
   const shown: DragRow[] = [];
@@ -146,7 +156,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
       const handle = fillRow(tr, body, svg, r, ctx, geo, redraw).createSpan({ cls: "wi-drag-handle" });
       setIcon(handle, "grip-vertical");
       handle.addEventListener("click", (e) => e.stopPropagation());
-      handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder));
+      handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder, !!nameColumn));
     });
   }
   drawDependencies(svg, rows, ctx, geo);
@@ -181,6 +191,11 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
   });
   typeIcon(label, item.type);
   label.createSpan({ cls: "wi-gantt-title", text: item.title });
+  if (ctx.nameColumn) {
+    noteButton(label, item, ctx);
+    // o clique é o da própria célula, que já abre o painel
+    setIcon(label.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Abrir no painel" } }), "arrow-up-right");
+  }
   const track = line.createDiv({ cls: "wi-gantt-track" });
   label.addEventListener("click", () => void editItem(ctx.plugin, item));
   enableDraw(track, item, ctx, geo);
@@ -439,6 +454,7 @@ function defineArrowheads(svg: SVGSVGElement): void {
 
 /** Setas fim → início entre itens visíveis; vermelhas quando há conflito. Clique remove. */
 function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext, geo: Geometry): void {
+  const h = rowHeight(ctx);
   const pos = new Map<string, number>();
   rows.forEach((r, i) => pos.set(r.item.id, i));
   const index = ctx.plugin.store.index;
@@ -450,8 +466,8 @@ function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext
       const preSpan = rows[i].span;
       const x1 = geo.x(preSpan.to as string) + (preSpan.shape === "bar" ? geo.px : geo.px / 2);
       const x2 = geo.x(r.span.from as string) + (r.span.shape === "bar" ? 0 : geo.px / 2 - 5);
-      const y1 = i * ROW_H + ROW_H / 2;
-      const y2 = j * ROW_H + ROW_H / 2;
+      const y1 = (i + 0.5) * h;
+      const y2 = (j + 0.5) * h;
       const d =
         x2 - x1 >= 12
           ? `M${x1},${y1} H${x1 + 6} V${y2} H${x2}`

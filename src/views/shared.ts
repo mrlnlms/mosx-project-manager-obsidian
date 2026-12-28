@@ -21,6 +21,10 @@ export interface ViewContext {
   today: string;
   /** Barra acima da view (filtros do hub ou abas), onde cabe o "+ Adicionar" de cima. */
   toolbar: HTMLElement | null;
+  /** As linhas já vêm na ordem escolhida (Bases): o quadro não as põe na ordem manual. */
+  keepOrder?: boolean;
+  /** Gantt numa base: a coluna do nome fica igual à da tabela dela. */
+  nameColumn?: { label: string; width: number; rowHeight: number };
   /** Estado da view que sobrevive a re-renders do mesmo bloco (só em memória). */
   state: ViewState;
   /** Ordem, filtros e larguras escolhidos no cabeçalho da tabela. Gravar redesenha o bloco. */

@@ -1,8 +1,11 @@
 // Integração experimental com o Bases, isolada do resto: os blocos `items` e o hub não dependem dela.
 import { BasesView, Notice, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
-import { nativeTableClass, nativeTableRegistration, openControllers, type NativeTableClass } from "./internals";
+import { BOARDS, boardView } from "./boards";
+import { canHaveTabs, nativeTableClass, nativeTableRegistration, openControllers, type NativeController, type NativeTableClass } from "./internals";
+import type { BaseStates } from "./source";
 import { TABLE_VIEW, itemsTableClass } from "./table";
+import { BaseTabs } from "./tabs";
 import { newBase, projectBase } from "./templates";
 
 export function registerBases(plugin: WorkItemsPlugin): void {
@@ -12,19 +15,50 @@ export function registerBases(plugin: WorkItemsPlugin): void {
   const native = nativeTableRegistration(app);
   let Table: NativeTableClass | null = null;
 
-  const factory: BasesViewFactory = (controller, el) => {
-    try {
-      if (!native) throw new Error("a tabela nativa do Bases não foi encontrada.");
-      Table ??= itemsTableClass(nativeTableClass(native.factory, controller), plugin);
-      return new Table(controller, el);
-    } catch (e) {
-      console.error("[work-items]", e);
-      return unavailable(controller, el, e instanceof Error ? e.message : String(e));
-    }
-  };
-  if (!plugin.registerBasesView(TABLE_VIEW, { name: "Itens (Work Items)", icon: "folder-kanban", factory, options: native?.options })) return;
+  const states: BaseStates = new WeakMap();
+  const own = new Set([TABLE_VIEW, ...BOARDS.map((b) => b.type)]);
 
-  // bases já abertas: ao ligar, trocam o aviso de "tipo desconhecido" pela tabela; ao desligar, soltam a view
+  const tabs = new Map<QueryController, BaseTabs>();
+  const showTabs = (controller: QueryController) => {
+    // bases fechadas não avisam: saem quando outra abre
+    for (const [c, t] of tabs)
+      if (c !== controller && !(c as NativeController).viewHeaderEl.isConnected) {
+        t.remove();
+        tabs.delete(c);
+      }
+    const c = controller as NativeController;
+    if (!tabs.has(c) && canHaveTabs(c)) tabs.set(c, new BaseTabs(plugin, c, (type) => own.has(type)));
+  };
+  plugin.register(() => tabs.forEach((t) => t.remove()));
+
+  const factoryOf =
+    (type: string, create: (...args: Parameters<BasesViewFactory>) => BasesView): BasesViewFactory =>
+    (controller, el) => {
+      try {
+        const view = create(controller, el);
+        showTabs(controller);
+        return view;
+      } catch (e) {
+        console.error("[work-items]", e);
+        el.empty();
+        return unavailable(type, controller, el, e instanceof Error ? e.message : String(e));
+      }
+    };
+  const table = factoryOf(TABLE_VIEW, (controller, el) => {
+    if (!native) throw new Error("a tabela nativa do Bases não foi encontrada.");
+    Table ??= itemsTableClass(nativeTableClass(native.factory, controller), plugin, states);
+    return new Table(controller, el);
+  });
+  if (!plugin.registerBasesView(TABLE_VIEW, { name: "Itens (Work Items)", icon: "folder-kanban", factory: table, options: native?.options })) return;
+  for (const board of BOARDS)
+    plugin.registerBasesView(board.type, {
+      name: board.name,
+      icon: board.icon,
+      factory: factoryOf(board.type, (controller, el) => boardView(plugin, states, board, controller, el)),
+      options: () => board.options,
+    });
+
+  // bases já abertas: ao ligar, trocam o aviso de "tipo desconhecido" pela visualização; ao desligar, soltam a view
   const refresh = () => {
     for (const c of openControllers(app))
       if (c.error === "view") {
@@ -35,7 +69,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
   app.workspace.onLayoutReady(refresh);
   plugin.register(() => {
     for (const c of openControllers(app))
-      if (c.view?.type === TABLE_VIEW) {
+      if (c.view && own.has(c.view.type)) {
         c.removeChild(c.view);
         c.view = null;
         c.viewContainerEl.empty();
@@ -64,12 +98,12 @@ export function registerBases(plugin: WorkItemsPlugin): void {
   });
 }
 
-function unavailable(controller: QueryController, el: HTMLElement, reason: string): BasesView {
+function unavailable(type: string, controller: QueryController, el: HTMLElement, reason: string): BasesView {
   class Unavailable extends BasesView {
-    type = TABLE_VIEW;
+    type = type;
     constructor() {
       super(controller);
-      el.createDiv({ cls: "wi-bases-error", text: `Tabela de itens indisponível: ${reason} Os blocos items e o hub continuam funcionando.` });
+      el.createDiv({ cls: "wi-bases-error", text: `Visualização de itens indisponível: ${reason} Os blocos items e o hub continuam funcionando.` });
     }
     onDataUpdated(): void {}
   }

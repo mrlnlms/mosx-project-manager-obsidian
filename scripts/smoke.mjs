@@ -27,6 +27,17 @@ const baseViews = `views:
     name: Grupos
     groupBy: {property: note.status, direction: ASC}
     order: [note.title, note.status]
+  - type: work-items-kanban
+    name: Quadro
+    filters: 'type == "Tarefa"'
+    order: [note.title]
+  - type: work-items-calendar
+    name: Calendário
+    order: [note.title]
+  - type: work-items-gantt
+    name: Gantt
+    zoom: month
+    order: [note.title]
   - type: table
     name: Nativa
     order: [file.name]
@@ -607,6 +618,115 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const groups = c.view.data.groupedData;
       assert(groups.length > 2 && groups.every((g) => g.entries.every((e) => e.frontmatter.status === g.key.toString())), "grupo errado");
     });
+    const tabEl = (name) => [...leaf.view.containerEl.querySelectorAll(".wi-bases-tabs .wi-tab")].find((t) => t.textContent === name);
+    const board = async (name, sel) => {
+      tabEl(name).click();
+      return until(`${name} desenhado`, () => c.viewName === name && c.viewContainerEl.querySelector(sel));
+    };
+    await check("base: abas são as visualizações e trocam entre elas", async () => {
+      const names = [...leaf.view.containerEl.querySelectorAll(".wi-bases-tabs .wi-tab")].map((t) => t.textContent);
+      assert(names.join() === c.query.views.map((v) => v.name).join(), names.join());
+      await board("Quadro", ".wi-kanban");
+      assert(tabEl("Quadro").matches(".is-active") && !tabEl("Todos").matches(".is-active"), "aba ativa errada");
+      return names.join(" · ");
+    });
+    await check("base quadro: filtro do Bases, arrastar muda o status", async () => {
+      await board("Quadro", ".wi-card");
+      const ids = [...c.viewContainerEl.querySelectorAll(".wi-card")].map((e) => e.dataset.id);
+      assert(ids.length && ids.every((id) => store.get(id).type === "task"), "o filtro não valeu");
+      assert(ids.length <= c.results.size, "cartões demais");
+      const id = ids.find((x) => store.get(x).status === "todo");
+      const card = () => c.viewContainerEl.querySelector(`.wi-card[data-id="${id}"]`);
+      const dataTransfer = new DataTransfer();
+      const col = c.viewContainerEl.querySelector('[data-status="doing"]');
+      card().dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+      col.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
+      col.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+      await until("status novo", () => store.get(id).status === "doing");
+      await until("cartão na outra coluna", () => card()?.closest('[data-status="doing"]'));
+      await store.undo?.();
+    });
+    await check("base quadro: New cria o item, que fica à vista", async () => {
+      c.newItemMenu.open();
+      const input = await until("cartão novo", () => c.viewContainerEl.querySelector(".wi-card .wi-draft-title"));
+      input.value = "Criado no quadro da base";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const made = await until("item gravado", () => store.index.all().find((i) => i.title === "Criado no quadro da base"));
+      input.blur();
+      await until("cartão do item", () => c.viewContainerEl.querySelector(`.wi-card[data-id="${made.id}"]`));
+    });
+    await check("base Gantt: árvore, opção de escala e recolhidos que voltam com a aba", async () => {
+      await board("Gantt", ".wi-gantt-body .wi-gantt-row");
+      const count = () => c.viewContainerEl.querySelectorAll(".wi-gantt-body .wi-gantt-row").length;
+      const n = count();
+      assert(n === c.results.size, `${n} linhas de ${c.results.size}`);
+      const width = () => parseFloat(c.viewContainerEl.querySelector(".wi-gantt").style.getPropertyValue("--wi-gantt-width"));
+      const month = width();
+      c.view.config.set("zoom", "week");
+      await until("escala nova", () => width() > month * 1.5);
+      c.viewContainerEl.querySelector(".wi-gantt-axis .wi-toggle-all").click();
+      const folded = count();
+      assert(folded < n, "não recolheu");
+      await board("Calendário", ".wi-cal");
+      await board("Gantt", ".wi-gantt-body .wi-gantt-row");
+      assert(count() === folded, `voltou com ${count()} linhas, eram ${folded}`);
+    });
+    await check("base Gantt: primeira coluna no mesmo lugar da tabela", async () => {
+      const textBox = (el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return r.getBoundingClientRect();
+      };
+      const measure = (row, title, head, headName, cell) => {
+        const q = (sel) => row.querySelector(sel).getBoundingClientRect();
+        const r = row.getBoundingClientRect();
+        const c = row.querySelector(cell).getBoundingClientRect();
+        const base = c.left;
+        const h = head.getBoundingClientRect();
+        const out = {
+          coluna: base, largura: c.width, altura: r.height, cabecalho: h.height, distancia: r.top - h.bottom,
+          alca: q(".wi-drag-handle svg").left - base, seta: q(".wi-tree-toggle").left - base, icone: q(".wi-type-icon").left - base,
+          nome: textBox(row.querySelector(title)).left - base, meio: textBox(row.querySelector(title)).top - r.top,
+          nota: q(".wi-note-btn").left - base, painel: q('[aria-label="Abrir no painel"]').left - base,
+          tituloDaColuna: textBox(head.querySelector(headName)).left - base, recolherTudo: head.querySelector(".wi-toggle-all").getBoundingClientRect().left - base,
+        };
+        return out;
+      };
+      await board("Todos", ".wi-bases-title");
+      await sleep(150);
+      c.view.collapsed().clear();
+      c.view.redraw();
+      c.view.scrollEl.scrollTop = 0;
+      await sleep(150);
+      // uma linha com recuo, perto do topo
+      const pickId = entries().slice(0, 8).find((e) => e.wi.depth === 1).wi.item.id;
+      const first = entries()[0].wi.item.id;
+      const table = [first, pickId].map((id) => measure(at(id).el, ".metadata-input-longtext", c.view.theadEl, ".bases-table-header-name", ".bases-td"));
+      await board("Gantt", ".wi-gantt-body .wi-gantt-row");
+      const all = c.viewContainerEl.querySelector('.wi-toggle-all[aria-label="Expandir tudo"]');
+      all?.click();
+      await sleep(150);
+      c.viewContainerEl.querySelector(".wi-gantt").scrollTop = 0;
+      const gantt = [first, pickId].map((id) => measure(c.viewContainerEl.querySelector(`.wi-gantt-row[data-id="${id}"]`), ".wi-gantt-title", c.viewContainerEl.querySelector(".wi-gantt-axis"), ".bases-table-header-name", ".wi-gantt-label"));
+      const off = table.flatMap((t, i) => Object.keys(t).filter((k) => Math.abs(t[k] - gantt[i][k]) > 1).map((k) => `linha ${i} ${k}: ${t[k].toFixed(1)} na tabela, ${gantt[i][k].toFixed(1)} no Gantt`));
+      assert(!off.length, off.join("; "));
+      const g = c.viewContainerEl.querySelector(".wi-gantt");
+      const headTop = () => g.querySelector(".wi-gantt-axis").getBoundingClientRect().top;
+      const before = headTop();
+      g.scrollTop = 600;
+      await sleep(150);
+      assert(g.scrollTop > 0 && Math.abs(headTop() - before) < 1, "o cabeçalho não ficou ao rolar");
+      const mid = [...g.querySelectorAll(".wi-gantt-body .wi-gantt-row")].find((r) => r.getBoundingClientRect().top > before + 200);
+      assert(mid.querySelector(".wi-gantt-title"), "linha vazia depois de rolar");
+    });
+    await check("base calendário: New abre o dia e a opção de data vale", async () => {
+      await board("Calendário", ".wi-cal");
+      c.newItemMenu.open();
+      const input = await until("campo no dia", () => c.viewContainerEl.querySelector(".wi-cal-draft .wi-draft-title"));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      assert(!c.viewContainerEl.querySelector(".wi-add-btn"), "botão de adicionar repetido");
+    });
     await check("base: a tabela original volta a mostrar arquivos", async () => {
       c.selectView("Nativa");
       await until("arquivos", () => c.view.type === "table" && c.results.size && [...c.results.keys()].every((f) => app.vault.getFileByPath(f.path)));
@@ -632,6 +752,19 @@ async function inApp(DIR, VIEWS, PROJECT) {
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await until("item no lugar certo", () => store.children(act).some((i) => i.title === "Criado na nota"));
+      input.blur();
+    });
+    await check("base em nota: lembra a aba ao reabrir", async () => {
+      const kept = { ...plugin.tabs };
+      const shown = (sel) => leaf.view.containerEl.querySelector(`.markdown-preview-view ${sel}`);
+      [...shown(".wi-bases-tabs").children].find((t) => t.textContent === "Quadro").click();
+      await until("quadro na nota", () => shown(".wi-kanban"));
+      const file = leaf.view.file;
+      await leaf.openFile(app.vault.getFileByPath(`${DIR}/table.md`), { state: { mode: "preview" } });
+      await until("outra nota", () => !shown(".wi-bases-tabs"));
+      await leaf.openFile(file, { state: { mode: "preview" } });
+      await until("quadro de volta", () => shown(".wi-kanban") && shown(".wi-bases-tabs .is-active")?.textContent === "Quadro");
+      plugin.tabs = kept;
     });
   } catch (e) {
     results.push({ name: "preparo", ok: false, info: String(e?.stack ?? e) });

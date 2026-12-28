@@ -168,3 +168,149 @@
   padding: var(--size-4-4);
   color: var(--text-muted);
 }
+
+/* abas: as visualizações da base, acima da barra nativa */
+.wi-bases-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-inline: var(--bases-header-padding-start) var(--bases-header-padding-end);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+}
+.wi-bases-tabs .wi-tab {
+  flex: none;
+  gap: var(--size-2-2);
+  height: auto;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.wi-bases-tabs .wi-tab:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.wi-bases-tabs .wi-tab.is-active {
+  border-bottom-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+.wi-tab-icon {
+  display: inline-flex;
+  --icon-size: var(--icon-xs);
+}
+.wi-tab-add {
+  flex: none;
+}
+/* o nome já está na aba; o seletor continua para configurar e reordenar */
+.wi-has-tabs .bases-toolbar-views-menu .text-button-label {
+  display: none;
+}
+
+/* quadro e calendário: o respiro das visualizações nativas de cartões */
+.bases-view:is([data-view-type="work-items-kanban"], [data-view-type="work-items-calendar"]) {
+  --bases-view-padding: var(--size-4-3);
+  --bases-embed-padding: var(--size-4-2) 1px;
+  --bases-embed-border-width: 0;
+}
+
+/* Gantt: a coluna do nome e o cabeçalho no mesmo lugar e tamanho dos da tabela */
+.bases-view[data-view-type="work-items-gantt"] {
+  --bases-view-padding: 0;
+  --bases-embed-padding: 0;
+  --bases-embed-border-width: var(--border-width);
+  scrollbar-gutter: auto; /* como na tabela, as linhas vão até a borda */
+}
+.bases-view .wi-view-gantt {
+  margin: 0;
+  font-size: inherit;
+}
+.bases-view .wi-gantt {
+  /* alça e caixa de seleção vêm antes da seta na tabela; aqui a caixa não existe, mas o espaço fica */
+  --wi-gantt-grip: 44px;
+  border: none;
+  border-radius: 0;
+}
+.bases-view .wi-gantt-row {
+  height: var(--bases-table-row-height);
+  border-color: var(--bases-table-border-color);
+}
+.bases-view :is(.wi-gantt-label, .wi-gantt-tick) {
+  border-color: var(--bases-table-border-color);
+}
+.bases-view .wi-gantt-label {
+  gap: var(--size-2-1);
+}
+.bases-view .wi-gantt-label .wi-drag-handle {
+  inset-block: 0;
+  inset-inline-start: 2px;
+  align-items: center;
+  width: var(--size-4-5);
+  opacity: 1;
+}
+.bases-view .wi-gantt-title {
+  padding-inline: var(--size-4-2);
+  font-size: var(--bases-table-font-size);
+}
+/* na tabela os dois ícones são encostados */
+.bases-view .wi-gantt-label .wi-icon-btn + .wi-icon-btn {
+  margin-inline-start: calc(-1 * var(--size-2-1));
+}
+.bases-view .wi-view-gantt .wi-empty {
+  padding: var(--size-4-2);
+}
+.bases-view .wi-gantt-label .wi-note-open {
+  color: var(--text-accent);
+}
+@media (hover: hover) {
+  .bases-view .wi-gantt-row:not(:hover) .wi-icon-btn:not(:focus-visible, .wi-note-open) {
+    opacity: 0.35;
+  }
+  .bases-view .wi-gantt-row:hover .wi-drag-handle {
+    color: var(--text-normal);
+  }
+}
+.bases-view .wi-gantt-axis {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--background-primary);
+}
+.bases-view .wi-gantt-axis .wi-gantt-label {
+  gap: 0;
+  padding-inline-start: 36px;
+}
+/* centro da linha, que aqui é mais alta */
+.bases-view .wi-gantt :is(.wi-gantt-bar, .wi-gantt-draw) {
+  top: calc(var(--bases-table-row-height) / 2 - 8px);
+}
+.bases-view .wi-gantt :is(.wi-gantt-milestone, .wi-gantt-point, .wi-gantt-link) {
+  top: calc(var(--bases-table-row-height) / 2 - 5px);
+}
+.bases-view .wi-gantt-tick {
+  line-height: var(--bases-table-row-height);
+}
+.bases-view :is(.wi-add-row, .wi-gantt-note) {
+  padding: var(--size-4-2);
+}
+/* numa aba própria quem rola é o Gantt, para o cabeçalho ficar; o "+ Adicionar" fica embaixo, como na tabela */
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-gantt,
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-gantt > div {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-gantt {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-gantt .wi-add-row {
+  flex: none;
+  margin-top: auto;
+}

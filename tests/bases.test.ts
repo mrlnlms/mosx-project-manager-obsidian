@@ -82,6 +82,7 @@ describe("campos na base", () => {
 });
 
 it("as bases prontas são YAML válido", () => {
-  expect(parse(newBase()).views).toHaveLength(3);
-  expect(parse(projectBase().replace(/```(base)?\n/g, "")).views).toHaveLength(2);
+  const types = ["work-items-table", "work-items-kanban", "work-items-gantt", "work-items-calendar", "work-items-table"];
+  expect(parse(newBase()).views.map((v: { type: string }) => v.type)).toEqual(types);
+  expect(parse(projectBase().replace(/```(base)?\n/g, "")).views.map((v: { type: string }) => v.type)).toEqual(types);
 });

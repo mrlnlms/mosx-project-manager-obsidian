@@ -1,5 +1,5 @@
 // Tabela do Bases com os itens do store: herda da tabela nativa e acrescenta hierarquia, botões e arraste.
-import { Menu, Notice, TFile, setIcon, type App, type BasesPropertyId, type QueryController } from "obsidian";
+import { Menu, Notice, setIcon, type App, type BasesPropertyId, type QueryController } from "obsidian";
 import { parseConfig, type Column } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
@@ -9,31 +9,28 @@ import { confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderDepends } from "../ui/fields";
 import { addButton, draftTitle, draftType, newDraft, saveDraft } from "../views/draft";
 import {
-  STATUS_LABEL, TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, newViewState, noteButton, orphanMark, treeToggle, typeIcon,
-  type Draft, type ViewContext,
+  STATUS_LABEL, TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton, orphanMark, treeToggle, typeIcon,
+  type Draft, type ViewContext, type ViewState,
 } from "../views/shared";
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
-import { allFields, editableFields, toChange, type Fields, type Labels } from "./fields";
-import { makeEntry, type CellRenderer, type ItemEntry, type NativeController, type NativeTableClass, type QueryContext } from "./internals";
+import { editableFields, toChange, type Fields } from "./fields";
+import type { CellRenderer, ItemEntry, NativeTableClass } from "./internals";
+import { ItemSource, LABELS, type BaseStates } from "./source";
 
 export const TABLE_VIEW = "work-items-table";
-const LABELS: Labels = { type: TYPE_LABEL, status: STATUS_LABEL };
 /** Colunas com o editor nativo do Bases. */
 const NATIVE = new Set(["start", "end", "tags", "description"]);
 /** Largura reservada no fim da linha para adicionar dentro e ⋯. */
 const ACTIONS_PX = 72;
 const COLUMN_NAMES: Partial<Record<string, Column>> = { type: "type", status: "status", depends: "depends", note: "note" };
 
-export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugin): NativeTableClass {
+export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugin, states: BaseStates): NativeTableClass {
   return class ItemsTable extends Native {
     override type = TABLE_VIEW;
-    private readonly state = newViewState();
+    private readonly source: ItemSource;
     /** Com busca ativa a árvore começa aberta: o que foi achado poderia estar recolhido. */
     private search = { query: "", collapsed: new Set<string>() };
-    private readonly files = new Map<string, TFile>();
-    private readonly ids = new WeakMap<TFile, string>();
-    private query: QueryContext | null = null;
     private ctx: ViewContext;
     /** Todas as linhas à vista, na ordem da tela (sem a de "+ Adicionar"). */
     private shown: ItemEntry[] = [];
@@ -53,8 +50,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     constructor(controller: QueryController, el: HTMLElement) {
       super(controller, el);
       this.app = this.itemsApp();
+      this.source = new ItemSource(plugin, controller, states, () => this.openDraft("first"));
       this.ctx = this.makeContext([], null, false);
-      this.takeController();
       // o clique é dos botões; sem isto o cabeçalho também ordenaria
       this.headBox.addEventListener("click", (e) => e.stopPropagation());
       this.foot.append(this.bulk);
@@ -62,96 +59,37 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       el.after(this.foot);
     }
 
+    private get state(): ViewState {
+      return this.source.state;
+    }
+
     override onload(): void {
       super.onload();
       plugin.mounted.add(this);
       this.register(() => plugin.mounted.delete(this));
-      this.register(plugin.subscribe(() => this.reload()));
+      this.register(plugin.subscribe(() => this.source.reload()));
       this.registerDomEvent(this.containerEl, "keydown", (e) => this.onKey(e), { capture: true });
       // soltar um arquivo aqui faria o Bases escrever propriedades na nota solta
       for (const type of ["dragover", "drop"] as const)
         this.registerDomEvent(this.scrollEl, type, (e) => e.stopPropagation(), { capture: true });
-      void plugin.ready.then(() => this.reload());
+      void plugin.ready.then(() => this.source.reload());
     }
 
     override onunload(): void {
       super.onunload();
       this.foot.remove();
       this.overlay?.remove();
-      const c = this.queryController;
-      for (const k of ["runQuery", "getProperties"] as const) Reflect.deleteProperty(c, k);
-      Reflect.deleteProperty(c.newItemMenu, "open");
-      // sem isto a próxima view herdaria os itens: o Bases só refaz a consulta quando o filtro muda
-      c.results.clear();
-      c.queryState = "";
+      this.source.release();
     }
 
     // ---------- dados ----------
-
-    /** O Bases filtra, ordena, agrupa e busca sobre `results`: basta que os itens estejam lá no lugar dos arquivos. */
-    private takeController(): void {
-      const c = this.queryController;
-      c.results.clear();
-      c.queryState = "";
-      c.runQuery = (query) => {
-        c.queue.stop();
-        this.query = query;
-        this.state.filtered.fresh.clear();
-        this.reload();
-      };
-      const properties = c.getProperties.bind(c);
-      // as propriedades de arquivo não dizem nada de um item; file.name mostra o título
-      c.getProperties = () => properties().filter((p) => !p.startsWith("file.") || p === "file.name");
-      c.newItemMenu.open = async () => this.openDraft("first");
-    }
-
-    private reload(): void {
-      const c: NativeController = this.queryController;
-      const { query } = this;
-      if (!query) return;
-      const { index } = plugin.store;
-      c.results.clear();
-      for (const item of index.all()) {
-        const entry = this.entry(item);
-        try {
-          if (!query.filter || query.filter.test(entry) || this.state.filtered.fresh.has(item.id)) c.results.set(entry.file, entry);
-        } catch (e) {
-          c.errors.add(`O filtro não pôde ser avaliado: ${e instanceof Error ? e.message : String(e)}`);
-        }
-      }
-      c.initialScan = false;
-      c.requestNotifyView();
-    }
-
-    private entry(item: Item, wi: Partial<ItemEntry["wi"]> = {}): ItemEntry {
-      const fields = wi.draft ? {} : allFields(item, plugin.store.index, LABELS);
-      return makeEntry(this.query ?? {}, plugin.app, this.fileOf(item), fields, { item, depth: 0, hasKids: false, context: false, draft: false, ...wi });
-    }
-
-    /** O Bases identifica cada linha por um arquivo. Este só existe em memória. */
-    private fileOf(item: Item): TFile {
-      let file = this.files.get(item.id);
-      if (!file) {
-        file = Object.create(TFile.prototype) as TFile;
-        file.vault = plugin.app.vault;
-        file.path = `work-items/${item.id}.md`;
-        file.extension = "md";
-        file.parent = null;
-        file.stat = { ctime: 0, mtime: 0, size: 0 };
-        this.files.set(item.id, file);
-        this.ids.set(file, item.id);
-      }
-      file.basename = item.title;
-      file.name = `${item.title}.md`;
-      return file;
-    }
 
     /** Toda gravação da tabela nativa (célula, colar, limpar, desfazer) passa por aqui e vai para o store. */
     private itemsApp(): App {
       const { app } = plugin;
       const fileManager = Object.create(app.fileManager) as App["fileManager"];
       fileManager.processFrontMatter = async (file, fn) => {
-        const id = this.ids.get(file);
+        const id = this.source.idOf(file);
         if (id === undefined) return app.fileManager.processFrontMatter(file, fn);
         const item = plugin.store.get(id);
         if (!item) {
@@ -170,7 +108,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         for (const k of Object.keys(after)) delete after[k];
         Object.assign(after, saved ? editableFields(saved, LABELS) : before);
         // recusado: a célula volta ao valor do item
-        if (!saved) this.reload();
+        if (!saved) this.source.reload();
       };
       return Object.create(app, { fileManager: { value: fileManager } }) as App;
     }
@@ -201,7 +139,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const matches = this.data.data as ItemEntry[];
       this.grouped = groups.length > 1 || !!groups[0]?.hasKey();
       const sorted = this.config.getSort().length > 0;
-      const root = this.rootOf(matches);
+      const root = this.source.rootOf(matches.map((e) => e.wi.item));
       const collapsed = this.collapsed();
       const visible: ItemEntry[] = [];
       this.all = [];
@@ -212,7 +150,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         this.all.push(...rows);
         // lista nova: a original é a que o Bases usa para contar e resumir
         g.entries = foldRows(rows, collapsed).map((r) => {
-          const entry = byId.get(r.item.id) ?? this.entry(r.item);
+          const entry = byId.get(r.item.id) ?? this.source.entry(r.item);
           entry.wi = { ...r, draft: false };
           return entry;
         });
@@ -240,15 +178,6 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         this.drawBulk();
       });
       toggleAll(box, this.all.filter((r) => r.hasKids).map((r) => r.item.id), { collapsed: this.collapsed() }, () => this.redraw());
-    }
-
-    /** Dentro da nota de um projeto ou item, com a base mostrando só o que é dele, o item novo nasce nele. */
-    private rootOf(matches: ItemEntry[]): string | null {
-      const file = this.queryController.getCurrentFile();
-      const id: unknown = file && plugin.app.metadataCache.getFileCache(file)?.frontmatter?.item_id;
-      const { index } = plugin.store;
-      if (typeof id !== "string" || !index.get(id)) return null;
-      return matches.every((e) => e.wi.item.id === id || index.isDescendant(e.wi.item.id, id)) ? id : null;
     }
 
     private makeContext(rows: ItemEntry[], rootId: string | null, sorted: boolean): ViewContext {
@@ -522,7 +451,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, tags: [], note: null, event_id: null,
         created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null,
       };
-      entries.splice(at, 0, this.entry(item, { depth, draft: true }));
+      entries.splice(at, 0, this.source.entry(item, { depth, draft: true }));
     }
 
     private draftFields(): { field: HTMLInputElement; type: HTMLSelectElement } | null {
@@ -629,7 +558,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       // uma transação só: um desfazer volta todos
       return this.createTransaction(async (changes) => {
         for (const item of items) {
-          const file = this.fileOf(item);
+          const file = this.source.fileOf(item);
           await this.app.fileManager.processFrontMatter(file, (fm: Fields) => {
             changes.push({ file, start: { ...fm }, end: fm });
             fm.status = STATUS_LABEL[status];
@@ -771,7 +700,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         overlay.remove();
         this.overlay = null;
         this.dragging = false;
-        this.reload();
+        this.source.reload();
       };
       doc.addEventListener("pointerup", end);
       doc.addEventListener("pointercancel", end);

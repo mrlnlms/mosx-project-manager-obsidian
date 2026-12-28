@@ -1,5 +1,5 @@
 // Tudo o que usamos do Bases e que NÃO é API pública fica aqui. Conferido no Obsidian 1.16.2.
-// Se um update mudar algo, `missingParts` acusa e a view mostra um aviso em vez de quebrar.
+// Se um update mudar algo, `missingInTable` e `missingInController` acusam e a view mostra um aviso em vez de quebrar.
 import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile } from "obsidian";
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
@@ -43,6 +43,13 @@ export interface NativeController extends QueryController {
   queue: { stop(): void };
   view: BasesView | null;
   viewContainerEl: HTMLElement;
+  viewHeaderEl: HTMLElement;
+  viewName: string;
+  query: { views: { name: string; type: string; get(key: string): unknown }[] } | null;
+  events: { on(name: "view-changed", run: () => void): unknown; off(name: "view-changed", run: () => void): void };
+  selectView(name: string): void;
+  promptForAddView(): void;
+  getQueryViewNames(): string[];
   newItemMenu: { open(): Promise<void> };
   requestNotifyView(): void;
   notifyView(): void;
@@ -99,9 +106,17 @@ interface BasesPlugin {
   getRegistration(type: string): BasesViewRegistration | undefined;
 }
 
-export function nativeTableRegistration(app: App): BasesViewRegistration | null {
+function registration(app: App, type: string): BasesViewRegistration | null {
   const plugins = (app as App & { internalPlugins?: { getPluginById(id: string): { instance?: Partial<BasesPlugin> } | null } }).internalPlugins;
-  return plugins?.getPluginById("bases")?.instance?.getRegistration?.("table") ?? null;
+  return plugins?.getPluginById("bases")?.instance?.getRegistration?.(type) ?? null;
+}
+
+export function nativeTableRegistration(app: App): BasesViewRegistration | null {
+  return registration(app, "table");
+}
+
+export function viewIcon(app: App, type: string): string {
+  return registration(app, type)?.icon ?? "file-question";
 }
 
 const TABLE_METHODS = [
@@ -111,14 +126,19 @@ const TABLE_METHODS = [
 const CONTROLLER_METHODS = ["requestNotifyView", "notifyView", "runQuery", "getProperties", "getSearchQuery", "getCurrentFile", "clearError", "update"] as const;
 
 /** Nomes das partes internas que sumiram ou mudaram de forma. */
-function missingParts(table: NativeTable, controller: NativeController): string[] {
+function missingInTable(table: NativeTable): string[] {
   const out: string[] = [];
   for (const m of TABLE_METHODS) if (typeof table[m] !== "function") out.push(`table.${m}`);
-  for (const m of CONTROLLER_METHODS) if (typeof controller[m] !== "function") out.push(`controller.${m}`);
   for (const k of ["groups", "rows", "undoStack", "redoStack"] as const) if (!Array.isArray(table[k])) out.push(`table.${k}`);
   if (!Array.isArray(table.header?.cells)) out.push("table.header");
   if (typeof table.columnInfo !== "object") out.push("table.columnInfo");
   for (const k of ["scrollEl", "containerEl", "theadEl"] as const) if (!(table[k] instanceof HTMLElement)) out.push(`table.${k}`);
+  return out;
+}
+
+export function missingInController(controller: NativeController): string[] {
+  const out: string[] = [];
+  for (const m of CONTROLLER_METHODS) if (typeof controller[m] !== "function") out.push(`controller.${m}`);
   if (!(controller.results instanceof Map)) out.push("controller.results");
   if (!(controller.errors instanceof Set)) out.push("controller.errors");
   if (typeof controller.queue?.stop !== "function") out.push("controller.queue");
@@ -127,10 +147,18 @@ function missingParts(table: NativeTable, controller: NativeController): string[
   return out;
 }
 
+/** O que as abas usam; sem isto a base fica só com o seletor nativo. */
+export function canHaveTabs(c: NativeController): boolean {
+  return (
+    typeof c.selectView === "function" && typeof c.promptForAddView === "function" && typeof c.getQueryViewNames === "function" &&
+    typeof c.events?.on === "function" && typeof c.events.off === "function" && c.viewHeaderEl instanceof HTMLElement
+  );
+}
+
 /** A classe da tabela nativa, tirada de uma instância que nunca vai para a tela. */
 export function nativeTableClass(factory: BasesViewFactory, controller: QueryController): NativeTableClass {
   const probe = factory(controller, createDiv()) as NativeTable;
-  const missing = missingParts(probe, controller as NativeController);
+  const missing = [...missingInTable(probe), ...missingInController(controller as NativeController)];
   if (missing.length) throw new Error(`esta versão do Obsidian mudou partes internas do Bases (${missing.join(", ")}).`);
   return probe.constructor as NativeTableClass;
 }

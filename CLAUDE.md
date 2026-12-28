@@ -67,9 +67,11 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 ## Bases (experimental, `src/bases/`)
 
 - Isolado: blocos `items`, hub e store não dependem dele. A tabela herda da nativa, sem alterar as outras bases.
-- Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingParts` acusa e a view mostra um aviso.
+- Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingInTable` e `missingInController` acusam e a view mostra um aviso.
 - Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
 - Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.
+- `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Quadro, calendário e Gantt (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois.
+- As abas (`tabs.ts`) são as visualizações da própria base: não têm configuração própria.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 
 ## Inspecionar o app: CLI `obsidian`

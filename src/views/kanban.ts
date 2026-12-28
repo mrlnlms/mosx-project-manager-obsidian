@@ -53,10 +53,8 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
   };
 
   for (const status of columns) {
-    const items = ctx.rows
-      .map((r) => r.item)
-      .filter((i) => i.status === status)
-      .sort(siblingOrder);
+    const items = ctx.rows.map((r) => r.item).filter((i) => i.status === status);
+    if (!ctx.keepOrder) items.sort(siblingOrder);
     const col = board.createDiv({ cls: `wi-kanban-col wi-col-${status}`, attr: { "data-status": status } });
     const head = col.createDiv({ cls: "wi-kanban-head" });
     head.createSpan({ cls: `wi-badge wi-badge-${status}`, text: STATUS_LABEL[status] });
