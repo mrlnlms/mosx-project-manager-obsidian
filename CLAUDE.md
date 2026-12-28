@@ -64,6 +64,14 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Bloco escondido não se redesenha; atualiza ao aparecer.
 - Erro de configuração vira mensagem dentro do bloco, nunca exceção.
 
+## Bases (experimental, `src/bases/`)
+
+- Isolado: blocos `items`, hub e store não dependem dele. A tabela herda da nativa, sem alterar as outras bases.
+- Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingParts` acusa e a view mostra um aviso.
+- Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
+- Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.
+- As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
+
 ## Inspecionar o app: CLI `obsidian`
 
 Sempre com `vault=Vault`: `eval code="<expr>"`, `dev:errors`, `dev:console level=warn`, `dev:screenshot path=<arquivo>`, `open path=…`, `command id=work-items:<id>`, `plugin:reload id=work-items`.

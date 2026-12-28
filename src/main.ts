@@ -1,4 +1,5 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
+import { registerBases } from "./bases";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
@@ -60,6 +61,8 @@ export default class WorkItemsPlugin extends Plugin {
     this.registerMarkdownCodeBlockProcessor("item", (_source, el, ctx) => {
       ctx.addChild(new ItemBlock(el, this, ctx.sourcePath, ctx.frontmatter));
     });
+
+    registerBases(this);
 
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {

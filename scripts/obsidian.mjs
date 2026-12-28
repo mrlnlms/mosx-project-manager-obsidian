@@ -7,11 +7,11 @@ function cli(...args) {
     const p = spawn("obsidian", ["vault=Vault", ...args], { stdio: ["ignore", "pipe", "ignore"] });
     let out = "";
     let quiet = null;
-    const limit = setTimeout(() => p.kill(), 5000);
+    const limit = setTimeout(() => p.kill("SIGKILL"), 5000); // preso, ele ignora o SIGTERM
     p.stdout.setEncoding("utf8").on("data", (d) => {
       out += d;
       clearTimeout(quiet);
-      quiet = setTimeout(() => p.kill(), 150);
+      quiet = setTimeout(() => p.kill("SIGKILL"), 150);
     });
     p.on("error", reject);
     p.on("close", () => {

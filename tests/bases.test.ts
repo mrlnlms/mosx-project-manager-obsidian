@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { arrangeTree, foldRows } from "../src/bases/arrange";
+import { allFields, editableFields, toChange, type Labels } from "../src/bases/fields";
+import { newBase, projectBase } from "../src/bases/templates";
+import { parse } from "yaml";
+import { makeStore } from "./helpers";
+
+const labels: Labels = {
+  type: { project: "Projeto", activity: "Atividade", meeting: "Reunião", task: "Tarefa" },
+  status: { todo: "A fazer", doing: "Fazendo", blocked: "Bloqueado", paused: "Pausado", done: "Feito", cancelled: "Cancelado" },
+};
+
+async function tree() {
+  const { store } = await makeStore("");
+  const p = store.create({ type: "project", title: "P" });
+  const a = store.create({ type: "activity", title: "A", parent_id: p.id });
+  const b = store.create({ type: "activity", title: "B", parent_id: p.id });
+  const a1 = store.create({ type: "task", title: "A1", parent_id: a.id });
+  const a2 = store.create({ type: "task", title: "A2", parent_id: a.id });
+  const show = (ids: string[], sorted: boolean, context: boolean) =>
+    arrangeTree(store.index, ids, { sorted, context }).map((r) => `${"-".repeat(r.depth)}${r.item.title}${r.context ? "?" : ""}`);
+  return { store, p, a, b, a1, a2, show };
+}
+
+describe("árvore na base", () => {
+  it("sem ordem escolhida, vale a ordem manual", async () => {
+    const { p, a, b, a1, a2, show } = await tree();
+    expect(show([a2.id, b.id, p.id, a1.id, a.id], false, true)).toEqual(["P", "-A", "--A1", "--A2", "-B"]);
+  });
+  it("a ordem escolhida vale entre irmãos", async () => {
+    const { p, a, b, a1, a2, show } = await tree();
+    expect(show([a2.id, b.id, p.id, a1.id, a.id], true, true)).toEqual(["P", "-B", "-A", "--A2", "--A1"]);
+  });
+  it("pai fora do filtro entra como contexto; raiz única só de contexto sai", async () => {
+    const { store, b, a1, show } = await tree();
+    const other = store.create({ type: "task", title: "Solta" });
+    expect(show([a1.id, b.id], false, true)).toEqual(["A?", "-A1", "B"]);
+    expect(show([a1.id, other.id], false, true)).toEqual(["P?", "-A?", "--A1", "Solta"]);
+  });
+  it("em grupo não há contexto, e quem perdeu o pai sobe", async () => {
+    const { p, b, a1, show } = await tree();
+    expect(show([b.id, p.id, a1.id], true, false)).toEqual(["P", "-B", "-A1"]);
+    expect(show([b.id, p.id, a1.id], false, false)).toEqual(["P", "-A1", "-B"]);
+  });
+  it("recolher esconde só o que está dentro", async () => {
+    const { store, p, a, b, a1, a2 } = await tree();
+    const rows = arrangeTree(store.index, [p.id, a.id, b.id, a1.id, a2.id], { sorted: false, context: true });
+    expect(foldRows(rows, new Set([a.id])).map((r) => r.item.title)).toEqual(["P", "A", "B"]);
+    expect(rows.map((r) => r.hasKids)).toEqual([true, true, false, false, false]);
+  });
+  it("ciclo nos dados não trava nem some", async () => {
+    const line = (id: string, parent_id: string) => JSON.stringify({ id, type: "task", parent_id, title: id, status: "todo" });
+    const { store } = await makeStore([line("x", "y"), line("y", "x")].join("\n"));
+    expect(arrangeTree(store.index, ["x", "y"], { sorted: true, context: true })).toHaveLength(2);
+  });
+});
+
+describe("campos na base", () => {
+  it("leitura traz nomes em português e o projeto", async () => {
+    const { store, p, a1 } = await tree();
+    expect(allFields(a1, store.index, labels)).toMatchObject({ title: "A1", type: "Tarefa", status: "A fazer", parent: "A", project: "P", path: "P / A", project_id: p.id });
+  });
+  it("só o que mudou vira gravação", async () => {
+    const { a1 } = await tree();
+    const before = editableFields(a1, labels);
+    expect(toChange(a1, before, { ...before }, labels)).toEqual({ patch: {}, type: null });
+    const after = { ...before, status: "fazendo", start: "2026-12-18T00:00:00", tags: ["#x", "x", " y "] };
+    expect(toChange(a1, before, after, labels).patch).toEqual({ status: "doing", start: "2026-12-18", tags: ["x", "y"] });
+  });
+  it("reunião guarda hora sem segundos", async () => {
+    const { store } = await tree();
+    const m = store.create({ type: "meeting", title: "R", start: "2026-12-18T09:00", end: "2026-12-18T10:00" });
+    const before = editableFields(m, labels);
+    expect(toChange(m, before, { ...before, end: "2026-12-18T11:30:00" }, labels).patch).toEqual({ end: "2026-12-18T11:30" });
+  });
+  it("recusa status inexistente, coluna derivada e categoria fora de projeto", async () => {
+    const { a1 } = await tree();
+    const before = editableFields(a1, labels);
+    for (const extra of [{ status: "x" }, { status: null }, { path: "z" }, { category: "c" }])
+      expect(() => toChange(a1, before, { ...before, ...extra }, labels)).toThrow();
+  });
+});
+
+it("as bases prontas são YAML válido", () => {
+  expect(parse(newBase()).views).toHaveLength(3);
+  expect(parse(projectBase().replace(/```(base)?\n/g, "")).views).toHaveLength(2);
+});

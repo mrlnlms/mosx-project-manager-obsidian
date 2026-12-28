@@ -14,6 +14,25 @@ const sample = readFileSync("samples/items.jsonl", "utf8").trim().split("\n").ma
 const extra = (id, parent_id) => JSON.stringify({ id, type: "task", parent_id, title: id, status: "todo", start: null, end: null, tags: [], note: null, event_id: null, created: "2026-12-01T10:00:00", updated: "2026-12-01T10:00:00", deleted: false });
 writeFileSync(`Vault/${DIR}/items.jsonl`, [...sample, extra("tsk-ciclo-a", "tsk-ciclo-b"), extra("tsk-ciclo-b", "tsk-ciclo-a")].join("\n") + "\n");
 for (const v of VIEWS) writeFileSync(`Vault/${DIR}/${v}.md`, `\`\`\`items\nview: ${v}\nscope: ${v === "table" ? "all" : PROJECT}\n\`\`\`\n`);
+const baseViews = `views:
+  - type: work-items-table
+    name: Todos
+    order: [note.title, note.type, note.status, note.start, note.end, note.tags]
+    columnSize: {note.title: 420}
+  - type: work-items-table
+    name: Fazendo
+    filters: 'status == "Fazendo"'
+    order: [note.title, note.status]
+  - type: work-items-table
+    name: Grupos
+    groupBy: {property: note.status, direction: ASC}
+    order: [note.title, note.status]
+  - type: table
+    name: Nativa
+    order: [file.name]
+`;
+writeFileSync(`Vault/${DIR}/itens.base`, baseViews);
+writeFileSync(`Vault/${DIR}/base-em-nota.md`, `---\nitem_id: act-recrutamento\n---\n\n\`\`\`base\nfilters: 'path.contains("Recrutamento") && item_id != this.item_id'\n${baseViews}\`\`\`\n`);
 writeFileSync(`Vault/${DIR}/Projeto smoke.md`, "Texto que não pode mudar.\n");
 
 // ---------- roda dentro do Obsidian ----------
@@ -402,6 +421,217 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(!text.includes("item_id"), "sobrou item_id na nota");
       assert(text.includes("Texto que não pode mudar."), "o texto mudou");
       assert((await disk(p.id)).status === "doing", "o projeto não voltou para o JSONL");
+    });
+    // ---------- Bases ----------
+    const baseFile = await until("arquivo da base", () => app.vault.getFileByPath(`${DIR}/itens.base`), 8000);
+    await leaf.openFile(baseFile);
+    const c = leaf.view.controller;
+    const pick = async (name) => {
+      c.selectView(name);
+      await until(`base ${name}`, () => c.viewName === name && c.view?.data?.config === c.view.config && c.view.rows.length);
+      await sleep(80);
+    };
+    const entries = () => c.view.data.groupedData.flatMap((g) => g.entries);
+    const at = (id) => c.view.rows.find((r) => r.entry.wi.item.id === id);
+    /** Rola até a linha: a tabela nativa só mantém no DOM as que estão à vista. */
+    const rowOf = (id) =>
+      until(`linha ${id} na base`, () => {
+        if (at(id)) return at(id);
+        c.view.scrollEl.scrollTop = entries().findIndex((e) => e.wi.item.id === id) * c.view.getRowBaseHeight() - 200;
+        c.view.updateVirtualDisplay();
+        return at(id);
+      });
+    const cellOf = async (id, prop) => (await rowOf(id)).el.querySelector(`[data-property="${prop}"]`);
+    const type = (el, text) => {
+      el.focus();
+      el.textContent = text;
+      el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    const act = "act-recrutamento";
+
+    await check("base: mostra todos os itens em árvore", async () => {
+      await pick("Todos");
+      const n = store.index.size;
+      assert(c.results.size === n && entries().length === n, `${entries().length} linhas de ${n} itens`);
+      assert(entries().find((e) => e.wi.item.id === act).wi.depth === 1, "recuo errado");
+      const t = performance.now();
+      c.notifyView();
+      return `${n} itens, redesenho em ${(performance.now() - t).toFixed(0)} ms`;
+    });
+    await check("base: título no editor nativo grava no disco e desfaz", async () => {
+      const old = store.get(act).title;
+      const el = (await cellOf(act, "note.title")).querySelector("[contenteditable]");
+      type(el, "Pela base");
+      el.blur();
+      await until("gravação", async () => (await disk(act)).title === "Pela base");
+      await c.view.undoTransaction();
+      await until("desfazer", async () => (await disk(act)).title === old);
+    });
+    await check("base: data pelo teclado grava no disco", async () => {
+      const { start } = store.get(act);
+      const day = (await cellOf(act, "note.start")).querySelector('[data-segment-type="day"]');
+      day.focus();
+      day.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      day.blur();
+      await until("gravação", async () => (await disk(act)).start !== start);
+      await c.view.undoTransaction();
+      await until("desfazer", async () => (await disk(act)).start === start);
+    });
+    await check("base: status pelo menu, com desfazer; valor inválido é recusado", async () => {
+      const old = store.get(act).status;
+      const native = app.vault.getConfig("nativeMenus");
+      app.vault.setConfig("nativeMenus", false);
+      try {
+        (await cellOf(act, "note.status")).querySelector(".wi-bases-text").click();
+        const opt = await until("menu de status", () => [...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent.includes("Pausado")));
+        opt.click();
+        await until("gravação", async () => (await disk(act)).status === "paused");
+      } finally {
+        app.vault.setConfig("nativeMenus", native ?? undefined);
+      }
+      await c.view.undoTransaction();
+      await until("desfazer", async () => (await disk(act)).status === old);
+      await c.view.updateProperty(at(act).entry.file, "status", "qualquer");
+      assert(store.get(act).status === old, "aceitou um status que não existe");
+    });
+    await check("base: recolher esconde os filhos", async () => {
+      const n = entries().length;
+      const toggle = async () => (await rowOf(act)).el.querySelector(".wi-tree-toggle").click();
+      await toggle();
+      const inside = store.index.subtree(act).length;
+      assert(inside > 0 && entries().length === n - inside, `${entries().length} linhas, eram ${n}`);
+      await toggle();
+      assert(entries().length === n, "não abriu de novo");
+    });
+    await check("base: botão adicionar dentro cria o filho no fim", async () => {
+      (await rowOf(act)).el.querySelector('[aria-label="Adicionar dentro, no fim"]').click();
+      const input = await until("linha nova", () => c.view.containerEl.querySelector(".wi-draft-title"));
+      assert(document.activeElement === input, "o campo não recebeu o foco");
+      const typeSelect = input.closest(".bases-tr").querySelector('[data-property="note.type"] select');
+      assert(typeSelect?.value === "task", "o tipo não está na coluna dele");
+      typeSelect.focus();
+      await sleep(80);
+      assert(typeSelect.isConnected && input.isConnected, "ir do nome ao tipo fechou a linha");
+      input.focus();
+      input.value = "Filho pela base";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const kid = await until("item criado", () => store.children(act).find((i) => i.title === "Filho pela base"));
+      assert(store.children(act).at(-1).id === kid.id, "não ficou no fim");
+      await sleep(150);
+      const again = c.view.containerEl.querySelector(".wi-draft-title");
+      assert(again && document.activeElement === again && !again.value, "a linha não ficou aberta para outro");
+      again.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await until("linha nova fechada", () => !c.view.containerEl.querySelector(".wi-draft-title"));
+      assert(!app.vault.getFiles().some((f) => f.basename === "Filho pela base"), "criou uma nota");
+    });
+    await check("base: Tab e Shift+Tab mudam o recuo", async () => {
+      const kid = store.children(act).at(-1);
+      const above = store.children(act).at(-2);
+      const tab = async (shiftKey) => {
+        const el = (await cellOf(kid.id, "note.title")).querySelector("[contenteditable]");
+        el.focus();
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+      };
+      await tab(false);
+      await until("entrou no irmão", () => store.get(kid.id).parent_id === above.id);
+      await sleep(200);
+      await tab(true);
+      await until("voltou", () => store.get(kid.id).parent_id === act);
+      await sleep(200);
+    });
+    await check("base: arrastar para dentro de outro item", async () => {
+      const kid = store.children(act).at(-1);
+      const above = store.children(act)[0];
+      await rowOf(above.id);
+      const handle = (await rowOf(kid.id)).el.querySelector(".wi-drag-handle");
+      const [, y] = center((await rowOf(above.id)).el);
+      const [x] = center(handle);
+      await drag(handle, x, y);
+      await until("mudou de pai", () => store.get(kid.id).parent_id === above.id);
+      await until("camada do arraste removida", () => !document.querySelector(".wi-bases-drag"));
+    });
+    await check("base: levar o último filho reto para baixo tira um nível", async () => {
+      await sleep(100);
+      const list = entries();
+      // último filho visível, folha, com um item de nível menor logo abaixo
+      const i = list.findIndex((e, k) => k && e.wi.depth > 0 && !e.wi.hasKids && list[k + 1]?.wi.depth < e.wi.depth);
+      const { item, depth } = list[i].wi;
+      const grand = store.index.parentOf(store.index.parentOf(item))?.id ?? null;
+      const handle = (await rowOf(item.id)).el.querySelector(".wi-drag-handle");
+      const b = handle.closest(".bases-tr").getBoundingClientRect();
+      assert(getComputedStyle(handle).opacity === "1", "a alça não está à vista");
+      await drag(handle, center(handle)[0], b.bottom + b.height * 0.15);
+      await until("saiu do pai", () => (store.get(item.id).parent_id ?? null) === grand);
+      await until("recuo novo na tela", () => entries().find((e) => e.wi.item.id === item.id)?.wi.depth === depth - 1);
+    });
+    await check("base: selecionar tudo e recolher tudo no cabeçalho", async () => {
+      await sleep(100); // soltar um arraste engole o clique seguinte
+      const head = c.view.theadEl;
+      const n = entries().length;
+      const sort = c.view.config.getSort().length;
+      head.querySelector(".wi-toggle-all").click();
+      assert(entries().every((e) => e.wi.depth === 0), "sobrou item aberto");
+      head.querySelector(".wi-check-all").click();
+      assert(c.view.selectedItems().length === n, "não pegou os recolhidos");
+      head.querySelector(".wi-check-all").click();
+      head.querySelector(".wi-toggle-all").click();
+      assert(entries().length === n && !c.view.selectedItems().length, "não voltou ao que era");
+      assert(c.view.config.getSort().length === sort, "o clique ordenou a coluna");
+    });
+    await check("base: botões da linha à vista, sem repetir", async () => {
+      const row = (await rowOf(act)).el;
+      for (const l of ["Abrir no painel", "Adicionar dentro, no fim", "Adicionar dentro, no início", "Ações"]) {
+        const b = row.querySelector(`[aria-label="${l}"]`);
+        assert(b?.getBoundingClientRect().width > 0, `sem o botão ${l}`);
+      }
+      assert(row.querySelectorAll(".wi-bases-actions").length === 1, "botões repetidos");
+    });
+    await check("base: status em lote é um desfazer só", async () => {
+      await sleep(100); // soltar um arraste engole o clique seguinte
+      const ids = store.children(act).slice(0, 2).map((i) => i.id);
+      const old = ids.map((id) => store.get(id).status);
+      for (const id of ids) (await rowOf(id)).el.querySelector(".wi-check").click();
+      assert(leaf.view.containerEl.querySelector(".wi-bulk-count")?.textContent === "2 selecionados", "contagem errada");
+      await c.view.setStatus(c.view.selectedItems(), "blocked");
+      assert(ids.every((id) => store.get(id).status === "blocked"), "não mudou os dois");
+      await c.view.undoTransaction();
+      assert(ids.every((id, i) => store.get(id).status === old[i]), "não desfez os dois");
+    });
+    await check("base: filtro e grupo nativos", async () => {
+      await pick("Fazendo");
+      const doing = store.index.all().filter((i) => i.status === "doing").length;
+      assert(c.results.size === doing, `${c.results.size} de ${doing}`);
+      assert(entries().filter((e) => !e.wi.context).length === doing, "linhas a mais ou a menos");
+      await pick("Grupos");
+      const groups = c.view.data.groupedData;
+      assert(groups.length > 2 && groups.every((g) => g.entries.every((e) => e.frontmatter.status === g.key.toString())), "grupo errado");
+    });
+    await check("base: a tabela original volta a mostrar arquivos", async () => {
+      c.selectView("Nativa");
+      await until("arquivos", () => c.view.type === "table" && c.results.size && [...c.results.keys()].every((f) => app.vault.getFileByPath(f.path)));
+      assert(!leaf.view.containerEl.querySelector(".wi-bases-foot"), "sobrou o rodapé");
+      assert(!Object.hasOwn(c, "runQuery") && !Object.hasOwn(c.newItemMenu, "open"), "o controlador ficou alterado");
+    });
+    await check("base em nota: só o que é do item; adicionar cria nele", async () => {
+      store.update(act, { title: "Recrutamento" }); // o filtro da nota usa o nome
+      const note = await until("nota com base", () => app.vault.getFileByPath(`${DIR}/base-em-nota.md`), 8000);
+      await leaf.openFile(note, { state: { mode: "preview" } });
+      const el = await until("base na nota", () => leaf.view.containerEl.querySelector(".markdown-preview-view .bases-view .wi-bases-title")?.closest(".bases-view"));
+      const inside = store.index.subtree(act).length;
+      const view = [...plugin.mounted].find((m) => m.scrollEl === el);
+      assert(view.queryController.results.size === inside, `${view.queryController.results.size} de ${inside}`);
+      el.scrollLeft = 9999;
+      await sleep(150);
+      const line = view.rows.find((r) => r.entry.wi.item.id !== act);
+      const gap = line.el.querySelector(".wi-bases-actions").getBoundingClientRect().left - line.cells.at(-1).el.getBoundingClientRect().right;
+      assert(el.scrollWidth <= el.clientWidth || gap >= -1, `os botões cobrem ${-gap} px da última coluna`);
+      el.parentElement.querySelector(".wi-bases-foot .wi-add-btn").click();
+      const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
+      input.value = "Criado na nota";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await until("item no lugar certo", () => store.children(act).some((i) => i.title === "Criado na nota"));
     });
   } catch (e) {
     results.push({ name: "preparo", ok: false, info: String(e?.stack ?? e) });

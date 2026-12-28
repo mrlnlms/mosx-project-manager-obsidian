@@ -467,7 +467,7 @@ function moved(r: { item: Item; converted: boolean } | undefined): void {
 }
 
 /** Tab: vira o último filho do irmão de cima. */
-function indent1(item: Item, ctx: ViewContext): void {
+export function indent1(item: Item, ctx: ViewContext): void {
   const store = ctx.plugin.store;
   const parentId = store.index.parentOf(item)?.id ?? null;
   // ordenada por uma coluna, o irmão de cima é o que se vê, não o da posição manual
@@ -481,7 +481,7 @@ function indent1(item: Item, ctx: ViewContext): void {
 }
 
 /** Shift+Tab: sobe um nível, logo abaixo do antigo pai. Não sai do escopo do bloco. */
-function outdent(item: Item, ctx: ViewContext): void {
+export function outdent(item: Item, ctx: ViewContext): void {
   const store = ctx.plugin.store;
   const parent = store.index.parentOf(item);
   if (!parent || parent.id === ctx.rootId) return;
@@ -507,6 +507,7 @@ interface DropTarget {
  * Entre linhas: a altura escolhe a posição e o deslocamento horizontal escolhe o recuo,
  * limitado pelas linhas vizinhas. Arrastar uma linha marcada leva todas as marcadas.
  * `seen`: posições na tela, quando ela não segue a ordem natural (Gantt).
+ * `leaveBelow`: levar o último filho reto para baixo tira um nível, em vez de soltar no mesmo lugar.
  */
 export function startRowDrag(
   down: PointerEvent,
@@ -516,6 +517,7 @@ export function startRowDrag(
   ctx: ViewContext,
   baseDepth: number,
   seen: ReadonlyMap<string, number> = new Map(),
+  leaveBelow = false,
 ): void {
   if (down.button !== 0) return;
   down.preventDefault();
@@ -534,6 +536,7 @@ export function startRowDrag(
   const carried = (id: string) => ids.some((root) => root === id || index.isDescendant(id, root));
   const moving = shown.filter((r) => carried(r.item.id));
   const others = shown.filter((r) => !carried(r.item.id));
+  const ownGap = shown.slice(0, from).filter((r) => !carried(r.item.id)).length;
   const inPlace = (parent: string | null) => siblingsAsSeen(index.children(parent), seen, (s) => s);
   const siblingsOf = (parent: string | null) => inPlace(parent).filter((s) => !ids.includes(s.id));
   const indentPx = parseFloat(getComputedStyle(self.tr).fontSize) * INDENT_EM;
@@ -595,7 +598,8 @@ export function startRowDrag(
     const next = others[g];
     const maxD = prev ? prev.depth + 1 : baseDepth;
     const minD = Math.min(maxD, next ? next.depth : baseDepth);
-    const d = Math.max(minD, Math.min(maxD, self.depth + Math.round((e.clientX - down.clientX) / indentPx)));
+    const leaving = leaveBelow && roots.length === 1 && g === ownGap && y > moving[moving.length - 1].tr.getBoundingClientRect().bottom;
+    const d = Math.max(minD, Math.min(maxD, self.depth - (leaving ? 1 : 0) + Math.round((e.clientX - down.clientX) / indentPx)));
 
     let parent: string | null;
     let at: number;
