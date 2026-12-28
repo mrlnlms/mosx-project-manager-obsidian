@@ -122,6 +122,13 @@
 .wi-table td.wi-col-title {
   min-width: 16em;
 }
+/* com largura total, a sobra vai para o título, não para as datas */
+.wi-full-width .wi-table td.wi-col-title {
+  width: 40%;
+}
+.wi-full-width .wi-table td.wi-col-tags {
+  min-width: 8em;
+}
 .wi-table td.wi-col-path,
 .wi-table td.wi-col-parent,
 .wi-table td.wi-col-note {
@@ -982,6 +989,11 @@
 
 .wi-table-wrap {
   position: relative;
+}
+.wi-block .wi-table .wi-col-handle,
+.wi-block .wi-table .wi-col-actions {
+  /* o Obsidian dá largura mínima a toda coluna de tabela */
+  min-width: 0;
 }
 .wi-table th.wi-col-handle,
 .wi-table td.wi-col-handle {
