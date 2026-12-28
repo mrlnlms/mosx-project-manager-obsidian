@@ -1,4 +1,4 @@
-// Gantt (SPEC §6.2), com arrastar datas e desenhar dependências (desvio: ver CLAUDE.md).
+// Gantt, com arrastar datas e desenhar dependências.
 import { Menu, setIcon } from "obsidian";
 import type { Zoom } from "../blocks/config";
 import { dependencyConflict, dragDates, drawnDates, ganttSpan, type DragMode } from "../model/calendar";

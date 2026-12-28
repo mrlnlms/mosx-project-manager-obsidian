@@ -1,4 +1,4 @@
-// Templates embutidos (SPEC §7). Puro: usado pelo plugin e pelo seed.
+// Templates embutidos. Puro: usado pelo plugin e pelo seed.
 import type { ItemType } from "../model/types";
 
 const FENCE = "```";

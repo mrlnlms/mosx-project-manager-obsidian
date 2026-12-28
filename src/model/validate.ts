@@ -1,4 +1,4 @@
-// Parse, serialização e validação de itens (SPEC §3). Puro.
+// Parse, serialização e validação de itens. Puro.
 import { DATE_RE, DATETIME_RE } from "./dates";
 import { ITEM_TYPES, KNOWN_KEYS, STATUSES, type Item, type ItemType, type Status } from "./types";
 

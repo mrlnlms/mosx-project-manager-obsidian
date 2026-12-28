@@ -1,4 +1,4 @@
-// Bloco `item`: painel de propriedades da nota (SPEC §6.3).
+// Bloco `item`: painel de propriedades da nota.
 import { setIcon } from "obsidian";
 import type { Item } from "../model/types";
 import { noteFile } from "../notes/promote";

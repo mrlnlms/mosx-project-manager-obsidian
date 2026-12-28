@@ -1,4 +1,4 @@
-// Acesso a disco (SPEC §8). Puro: produção implementa sobre app.vault.adapter,
+// Acesso a disco. Puro: produção implementa sobre app.vault.adapter,
 // testes sobre memória.
 //
 // Sem write(): gravar por cima sem olhar o que está no disco perde o que mudou por fora.

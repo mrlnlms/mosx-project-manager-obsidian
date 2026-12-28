@@ -1,4 +1,4 @@
-// Árvore com expandir/recolher (SPEC §6.2).
+// Árvore com expandir/recolher.
 import { setIcon } from "obsidian";
 import { isOverdue } from "../model/query";
 import { addChild } from "../ui/actions";

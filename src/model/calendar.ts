@@ -1,4 +1,4 @@
-// Posicionamento de itens no calendário e no Gantt (SPEC §6.2). Puro.
+// Posicionamento de itens no calendário e no Gantt. Puro.
 import { addDays, dayOf, diffDays, formatDate } from "./dates";
 import type { Item } from "./types";
 

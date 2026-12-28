@@ -1,4 +1,4 @@
-// Bloco `items` (SPEC §6.1).
+// Bloco `items`.
 import { MarkdownRenderChild, parseYaml } from "obsidian";
 import { formatDate } from "../model/dates";
 import { query } from "../model/query";

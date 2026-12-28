@@ -1,4 +1,4 @@
-// Promover item a nota e resolver a nota de um item (SPEC §7).
+// Promover item a nota e resolver a nota de um item.
 import { Notice, TFile, normalizePath } from "obsidian";
 import type { Item } from "../model/types";
 import type WorkItemsPlugin from "../main";

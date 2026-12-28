@@ -1,4 +1,4 @@
-// Ids novos (SPEC §4): <prefixo>-<slug até 28>-<4 base36>. Puro.
+// Ids novos: <prefixo>-<slug até 28>-<4 base36>. Puro.
 import type { ItemType } from "../model/types";
 
 const PREFIX: Record<ItemType, string> = { project: "prj", activity: "act", meeting: "mtg", task: "tsk" };

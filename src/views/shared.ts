@@ -1,4 +1,4 @@
-// Peças comuns às views (SPEC §6.1 "Comportamento comum").
+// Peças comuns às views.
 import { Menu, Notice, setIcon } from "obsidian";
 import type { BlockConfig } from "../blocks/config";
 import type { Row } from "../model/query";

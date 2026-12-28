@@ -5,7 +5,7 @@ import { makeStore, TODAY } from "./helpers";
 const base: QuerySpec = { root: null, includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree" };
 
 describe("carregamento da amostra", () => {
-  it("120 itens com as contagens da SPEC §9", async () => {
+  it("120 itens com as contagens esperadas", async () => {
     const { store } = await makeStore();
     const all = store.index.all();
     expect(all.length).toBe(120);
@@ -26,7 +26,7 @@ describe("subtree e caminho", () => {
     expect(store.index.subtree("prj-viagem-de-fim-de-ano", { includeSelf: true }).length).toBe(12);
   });
 
-  it("caminho mais fundo, exatamente como na SPEC §3", async () => {
+  it("caminho mais fundo da amostra", async () => {
     const { store } = await makeStore();
     const p = store.index.pathOf("tsk-cortar-clipes-de-dificuldade");
     expect(p.text).toBe(

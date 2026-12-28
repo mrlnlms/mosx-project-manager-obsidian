@@ -1,4 +1,4 @@
-// Datas locais sem fuso (SPEC §3, §11). Nunca usar new Date("YYYY-MM-DD").
+// Datas locais sem fuso. Nunca usar new Date("YYYY-MM-DD").
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

@@ -14,7 +14,7 @@ describe("caminho da nota", () => {
     expect(baseNotePath(store.get("act-planejamento")!, F)).toBe("Tarefas/Planejamento.md");
     expect(baseNotePath(store.get("tsk-cortar-clipes-de-dificuldade")!, F)).toBe("Tarefas/Cortar clipes de dificuldade.md");
   });
-  it("sanitiza só o conjunto da spec, preserva — e acentos", () => {
+  it("sanitiza só os caracteres inválidos, preserva — e acentos", () => {
     expect(sanitizeFileName('a\\b/c:d*e?f"g<h>i|j#k^l[m]n')).toBe("a b c d e f g h i j k l m n");
     expect(sanitizeFileName("Revisão — síntese")).toBe("Revisão — síntese");
   });

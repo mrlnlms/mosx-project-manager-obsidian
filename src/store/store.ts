@@ -1,4 +1,4 @@
-// Store em memória sobre o JSONL (SPEC §4, §8). Puro: disco só via Storage.
+// Store em memória sobre o JSONL. Puro: disco só via Storage.
 import { formatDate, formatStamp } from "../model/dates";
 import { noteTitle } from "../model/project";
 import { siblingsAsSeen } from "../model/query";

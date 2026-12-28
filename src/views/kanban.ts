@@ -1,4 +1,4 @@
-// Kanban por status (SPEC §6.2).
+// Kanban por status.
 import type { Menu } from "obsidian";
 import { isOverdue } from "../model/query";
 import { siblingOrder } from "../model/tree";

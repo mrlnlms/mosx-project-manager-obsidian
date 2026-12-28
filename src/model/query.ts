@@ -1,4 +1,4 @@
-// query(config) — SPEC §5/§6.1. Puro.
+// Consulta de itens: filtros e ordenação. Puro.
 import { siblingOrder, type ItemIndex } from "./tree";
 import { STOPPED, type Item, type ItemType, type Status } from "./types";
 
@@ -108,7 +108,7 @@ export function keepOrder(rows: Row[], seen: ReadonlyMap<string, number>): Row[]
   return out.flat();
 }
 
-/** Atrasado: end antes de hoje e status em aberto (SPEC §6.2). */
+/** Atrasado: end antes de hoje e status em aberto. */
 export function isOverdue(item: Item, today: string): boolean {
   return (
     item.end !== null &&

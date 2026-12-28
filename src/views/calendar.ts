@@ -1,5 +1,4 @@
-// Calendário mensal (SPEC §6.2), com barras de vários dias e arrastar como nos apps de calendário
-// (desvio: ver CLAUDE.md).
+// Calendário mensal, com barras de vários dias e arrastar como nos apps de calendário.
 import { setIcon } from "obsidian";
 import { calendarDays, calendarDrag, monthGrid, placeOnCalendar, weekSegments, type DragMode } from "../model/calendar";
 import { diffDays, timeOf } from "../model/dates";

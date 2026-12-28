@@ -1,4 +1,4 @@
-// Modelo de dados (SPEC §3). Puro, sem 'obsidian'.
+// Modelo de dados. Puro, sem 'obsidian'.
 
 export const ITEM_TYPES = ["project", "activity", "meeting", "task"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -46,15 +46,15 @@ export interface Item {
   deleted: boolean;
   /**
    * Ids dos itens que precisam terminar antes deste começar (fim → início).
-   * Campo acrescentado depois da spec: só é gravado quando não está vazio.
+   * Só é gravado quando não está vazio.
    */
   depends_on: string[];
   /**
-   * Posição manual entre os irmãos (menor vem antes). Acrescentado depois da spec:
-   * só existe depois que o usuário reordena; ausente = ordem por data (siblingOrder).
+   * Posição manual entre os irmãos (menor vem antes).
+   * Só existe depois que o usuário reordena; ausente = ordem por data (siblingOrder).
    */
   order: number | null;
-  /** Texto livre curto do item. Acrescentado depois da spec: só é gravado quando não está vazio. */
+  /** Texto livre curto do item. Só é gravado quando não está vazio. */
   description: string | null;
   /** Classificação do projeto ("projeto", "iniciativa"…). Só é gravada quando existe. */
   category: string | null;

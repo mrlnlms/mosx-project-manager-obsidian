@@ -1,4 +1,4 @@
-// Tabela editável (SPEC §6.2).
+// Tabela editável.
 import type { Column } from "../blocks/config";
 import { isOverdue, siblingsAsSeen } from "../model/query";
 import { Notice, setIcon } from "obsidian";

@@ -1,4 +1,4 @@
-// Configuração do bloco `items` (SPEC §6.1). Puro: recebe o objeto já lido do YAML.
+// Configuração do bloco `items`. Puro: recebe o objeto já lido do YAML.
 import { SORT_KEYS, type SortKey } from "../model/query";
 import { ITEM_TYPES, STATUSES, type ItemType, type Status } from "../model/types";
 

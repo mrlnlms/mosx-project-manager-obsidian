@@ -1,4 +1,4 @@
-// Índices e regras de hierarquia (SPEC §4 Leitura, §5). Puro.
+// Índices e regras de hierarquia. Puro.
 import type { Item, ItemType } from "./types";
 
 export interface PathInfo {
@@ -184,7 +184,7 @@ export class ItemIndex {
     return false;
   }
 
-  /** Regras de hierarquia da SPEC §3 para um item do tipo `type` sob `parentId`. */
+  /** Regras de hierarquia para um item do tipo `type` sob `parentId`. */
   canAttach(type: ItemType, parentId: string | null): MoveCheck {
     if (parentId === null) {
       if (type === "activity") return { ok: false, reason: "Atividade precisa estar dentro de um projeto." };

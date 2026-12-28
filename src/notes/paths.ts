@@ -1,4 +1,4 @@
-// Caminho da nota de um item (SPEC §7). Puro.
+// Caminho da nota de um item. Puro.
 import type { Item } from "../model/types";
 
 export interface NoteFolders {
