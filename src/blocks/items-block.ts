@@ -163,7 +163,7 @@ export class ItemsBlock extends LiveBlock {
     return parseBlock(this.source.trim() ? parseYaml(this.source) : null);
   }
 
-  protected initialState(): ViewState {
+  protected initialState(_active: number): ViewState {
     return { collapsed: new Set(), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set() };
   }
 
@@ -207,7 +207,7 @@ export class ItemsBlock extends LiveBlock {
     }
     const config = tabs[active].config;
     el.toggleClass("wi-full-width", config.width === "full");
-    const state = (this.tabStates[active] ??= this.initialState());
+    const state = (this.tabStates[active] ??= this.initialState(active));
     const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
     const toolbar = this.drawToolbar(body, active, state) ?? tabBar;
     // elemento próprio: a view se redesenha sozinha (recolher) sem apagar a barra de filtros

@@ -820,7 +820,9 @@
 /* ---------- gantt ---------- */
 
 .wi-gantt {
-  --wi-gantt-label: 16em;
+  --wi-gantt-label: 18em;
+  /* espaço da alça de arrastar, antes do nome */
+  --wi-gantt-grip: 18px;
   overflow-x: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
@@ -853,9 +855,28 @@
   display: flex;
   align-items: center;
   gap: var(--size-4-1);
+  padding-inline-start: var(--wi-gantt-grip);
   background: var(--background-primary);
   border-inline-end: 1px solid var(--background-modifier-border);
   overflow: hidden;
+}
+.wi-gantt-label .wi-drag-handle {
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--wi-gantt-grip);
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+.wi-gantt-body .wi-gantt-row.wi-drop-into .wi-gantt-label {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+.wi-gantt-body .wi-gantt-row.wi-drop-into .wi-gantt-track {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+.wi-gantt-body .wi-gantt-row.wi-drop-into.wi-drop-invalid :is(.wi-gantt-label, .wi-gantt-track) {
+  background: color-mix(in srgb, var(--text-error) 12%, var(--background-primary));
 }
 .wi-gantt-title {
   white-space: nowrap;
@@ -1226,6 +1247,7 @@
   height: var(--icon-xs);
 }
 .wi-row:hover .wi-drag-handle,
+.wi-gantt-row:hover .wi-drag-handle,
 .wi-row-dragging .wi-drag-handle {
   opacity: 1;
 }

@@ -74,6 +74,12 @@ describe("gantt", () => {
     expect(titles(keepOrder(rows(), seen))).toEqual(titles(before));
     make("d");
     expect(titles(keepOrder(rows(), seen))).toEqual([...titles(before), "d"]);
+    // arrastar parte do que está na tela, não da ordem natural
+    const shown = keepOrder(rows(), seen);
+    const pos = new Map(shown.map((r, i) => [r.item.id, i]));
+    const kids = shown.filter((r) => r.item.parent_id === p.id).map((r) => r.item);
+    store.reorder(kids[3].id, p.id, 0, pos);
+    expect(store.children(p.id).map((i) => i.title)).toEqual([kids[3], kids[0], kids[1], kids[2]].map((i) => i.title));
   });
   it("marcar na linha: um dia, período nos dois sentidos, e completar a data que falta", async () => {
     const { store } = await makeStore();

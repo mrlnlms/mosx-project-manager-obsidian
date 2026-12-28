@@ -23,6 +23,19 @@ export interface ViewContext {
   state: ViewState;
 }
 
+/** Seta de abrir/recolher; `collapsed` null = item sem nada dentro, só guarda o espaço. */
+export function treeToggle(box: HTMLElement, collapsed: boolean | null, onClick: () => void): void {
+  const tog = box.createSpan({ cls: "wi-tree-toggle" });
+  if (collapsed === null) return;
+  tog.addClass("clickable-icon");
+  tog.setAttr("aria-label", collapsed ? "Expandir" : "Recolher");
+  setIcon(tog, collapsed ? "chevron-right" : "chevron-down");
+  tog.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+}
+
 export interface ViewState {
   collapsed: Set<string>;
   /** Mês exibido no calendário, "YYYY-MM". */

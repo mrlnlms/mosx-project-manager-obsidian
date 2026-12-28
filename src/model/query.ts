@@ -76,6 +76,15 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
   });
 }
 
+/** Irmãos na ordem em que estão na tela: posição manual primeiro, depois a já vista, depois os novos. */
+export function siblingsAsSeen<T>(siblings: T[], seen: ReadonlyMap<string, number>, itemOf: (s: T) => Item): T[] {
+  const rank = (s: T) => {
+    const { id, order } = itemOf(s);
+    return order !== null ? -1 : (seen.get(id) ?? Infinity);
+  };
+  return [...siblings].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
+}
+
 /**
  * Mantém os irmãos na posição em que já estavam na tela: marcar uma data não faz a linha pular.
  * Quem tem posição manual (`order`) segue a ordem normal; quem é novo entra no fim dos irmãos.
@@ -89,12 +98,11 @@ export function keepOrder(rows: Row[], seen: ReadonlyMap<string, number>): Row[]
     groups.push([rows[i], ...keepOrder(rows.slice(i + 1, end), seen)]);
     i = end;
   }
-  const rank = ([{ item }]: Row[]) => (item.order !== null ? -1 : (seen.get(item.id) ?? Infinity));
   const out: Row[][] = [];
   for (let i = 0; i < groups.length; ) {
     let end = i + 1;
     while (end < groups.length && groups[end][0].item.parent_id === groups[i][0].item.parent_id) end++;
-    out.push(...groups.slice(i, end).sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))));
+    out.push(...siblingsAsSeen(groups.slice(i, end), seen, ([first]) => first.item));
     i = end;
   }
   return out.flat();

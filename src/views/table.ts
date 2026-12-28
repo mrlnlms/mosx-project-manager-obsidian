@@ -1,6 +1,6 @@
 // Tabela editável (SPEC §6.2).
 import type { Column } from "../blocks/config";
-import { isOverdue } from "../model/query";
+import { isOverdue, siblingsAsSeen } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
 import { ITEM_VIEW, confirmDeleteMany, editItem, moveItem } from "../ui/actions";
@@ -15,14 +15,16 @@ import {
   guard,
   noteButton,
   orphanMark,
+  treeToggle,
   typeIcon,
   type Draft,
   type ViewContext,
+  type ViewState,
 } from "./shared";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 
 /** Recuo por nível na coluna de título (igual à árvore). */
-const INDENT_EM = 1.25;
+export const INDENT_EM = 1.25;
 
 const HEADER: Record<Column, string> = {
   title: "Título",
@@ -61,10 +63,11 @@ const HANDLE_PX = 18;
 const CHECK_PX = 24;
 const ACTIONS_PX = 48;
 
-interface Row {
+/** Linha que pode ser arrastada (tabela e Gantt). */
+export interface DragRow {
   item: Item;
   depth: number;
-  tr: HTMLTableRowElement;
+  tr: HTMLElement;
 }
 
 export function renderTable(el: HTMLElement, ctx: ViewContext): void {
@@ -90,7 +93,10 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   const headCheck = head.createEl("th", { cls: "wi-col-check" });
   for (const c of config.columns) {
     const th = head.createEl("th", { cls: `wi-col-${c}` });
-    if (c === "title" && tree) toggleAll(th.createDiv({ cls: "wi-title-cell" }), ctx, () => redraw());
+    if (c === "title" && tree) {
+      const parents = rows.filter((r, i) => i + 1 < rows.length && rows[i + 1].depth > r.depth).map((r) => r.item.id);
+      toggleAll(th.createDiv({ cls: "wi-title-cell" }), parents, state, () => redraw());
+    }
     else th.setText(HEADER[c]);
   }
   head.createEl("th", { cls: "wi-col-actions" });
@@ -118,7 +124,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   const body = table.createEl("tbody");
   const selection = new Selection(ctx, wrap, headCheck);
   const minDepth = rows.reduce((m, r) => Math.min(m, r.depth), Infinity);
-  const shown: Row[] = [];
+  const shown: DragRow[] = [];
   let hideBelow = Infinity;
 
   rows.forEach(({ item, depth }, i) => {
@@ -274,8 +280,7 @@ class Selection {
 }
 
 /** Cabeçalho do título, com o botão que abre tudo ou, se já está tudo aberto, recolhe tudo. */
-function toggleAll(box: HTMLElement, { rows, state }: ViewContext, redraw: () => void): void {
-  const parents = rows.filter((r, i) => i + 1 < rows.length && rows[i + 1].depth > r.depth).map((r) => r.item.id);
+export function toggleAll(box: HTMLElement, parents: string[], state: ViewState, redraw: () => void): void {
   const tog = box.createSpan({ cls: "wi-tree-toggle" });
   box.createSpan({ text: HEADER.title });
   if (!parents.length) return;
@@ -308,7 +313,7 @@ interface DraftPlace {
 }
 
 /** Onde a linha nova aparece, ou null se ela não cabe mais na tabela. */
-function draftPlace(draft: Draft, shown: Row[], ctx: ViewContext): DraftPlace | null {
+function draftPlace(draft: Draft, shown: DragRow[], ctx: ViewContext): DraftPlace | null {
   const inside = draft.parent ?? ctx.rootId;
   const types = creatableTypes(ctx, inside);
   if (!types.includes(draft.type)) return null;
@@ -352,13 +357,7 @@ function renderTitle(
   const box = td.createDiv({ cls: "wi-title-cell" });
   if (indent > 0) box.style.paddingInlineStart = `${indent * INDENT_EM}em`;
   if (ctx.config.sort === "tree") {
-    const tog = box.createSpan({ cls: "wi-tree-toggle" });
-    if (toggle) {
-      tog.addClass("clickable-icon");
-      tog.setAttr("aria-label", toggle.collapsed ? "Expandir" : "Recolher");
-      setIcon(tog, toggle.collapsed ? "chevron-right" : "chevron-down");
-      tog.addEventListener("click", toggle.rerender);
-    }
+    treeToggle(box, toggle?.collapsed ?? null, () => toggle?.rerender());
   }
   typeIcon(box, item.type);
   // em linha com o texto: os ícones vêm logo depois do nome, qualquer que seja o tamanho
@@ -474,8 +473,17 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
  * Arrastar pela alça. Sobre o meio de uma linha: entra nela (vira o último filho).
  * Entre linhas: a altura escolhe a posição e o deslocamento horizontal escolhe o recuo,
  * limitado pelas linhas vizinhas. Arrastar uma linha marcada leva todas as marcadas.
+ * `seen`: posições na tela, quando ela não segue a ordem natural (Gantt).
  */
-function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLElement, ctx: ViewContext, baseDepth: number): void {
+export function startRowDrag(
+  down: PointerEvent,
+  item: Item,
+  shown: DragRow[],
+  wrap: HTMLElement,
+  ctx: ViewContext,
+  baseDepth: number,
+  seen: ReadonlyMap<string, number> = new Map(),
+): void {
   if (down.button !== 0) return;
   down.preventDefault();
   const store = ctx.plugin.store;
@@ -493,9 +501,10 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   const carried = (id: string) => ids.some((root) => root === id || index.isDescendant(id, root));
   const moving = shown.filter((r) => carried(r.item.id));
   const others = shown.filter((r) => !carried(r.item.id));
-  const siblingsOf = (parent: string | null) => index.children(parent).filter((s) => !ids.includes(s.id));
+  const inPlace = (parent: string | null) => siblingsAsSeen(index.children(parent), seen, (s) => s);
+  const siblingsOf = (parent: string | null) => inPlace(parent).filter((s) => !ids.includes(s.id));
   const indentPx = parseFloat(getComputedStyle(self.tr).fontSize) * INDENT_EM;
-  const titleCell = self.tr.querySelector<HTMLElement>(".wi-col-title") ?? self.tr;
+  const toggle = self.tr.querySelector<HTMLElement>(".wi-tree-toggle") ?? self.tr;
   const scroller = scrollParent(wrap);
   const canGo = (parent: string | null) =>
     roots.every((i) => parent === i.parent_id || index.canMove(i.id, parent).ok || (i.type === "activity" && index.canMove(i.id, parent, "task").ok));
@@ -574,7 +583,7 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
 
     const w = wrap.getBoundingClientRect();
     const top = prev ? prev.tr.getBoundingClientRect().bottom : (next?.tr.getBoundingClientRect().top ?? w.top);
-    const left = titleCell.getBoundingClientRect().left - w.left + (d - baseDepth) * indentPx + 4;
+    const left = toggle.getBoundingClientRect().left - w.left + (d - self.depth) * indentPx;
     line.show();
     line.toggleClass("wi-drop-invalid", !ok);
     line.style.top = `${top - w.top - 1}px`;
@@ -630,6 +639,12 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
     setInto(null);
     for (const r of moving) r.tr.removeClass("wi-row-dragging");
     block?.removeClass("wi-drag-active");
+    // soltar na mesma linha ainda gera um clique nela, que abriria o painel lateral
+    if (started) {
+      const swallow = (c: MouseEvent) => c.stopPropagation();
+      doc.addEventListener("click", swallow, true);
+      setTimeout(() => doc.removeEventListener("click", swallow, true));
+    }
     const t = target;
     if (!started || e.type !== "pointerup" || !t) return;
     if (!t.ok) {
@@ -638,13 +653,13 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
       return;
     }
     if (roots.length > 1) {
-      const converted = guard(() => store.reorderMany(ids, t.parent, t.index));
+      const converted = guard(() => store.reorderMany(ids, t.parent, t.index, seen));
       if (converted) new Notice(`${converted === 1 ? "1 atividade virou tarefa" : `${converted} atividades viraram tarefas`}: atividade só fica direto dentro de projeto.`);
       return;
     }
-    const sameSpot = t.parent === item.parent_id && index.children(item.parent_id).findIndex((s) => s.id === item.id) === t.index;
+    const sameSpot = t.parent === item.parent_id && inPlace(item.parent_id).findIndex((s) => s.id === item.id) === t.index;
     if (sameSpot) return;
-    moved(guard(() => store.reorder(item.id, t.parent, t.index)));
+    moved(guard(() => store.reorder(item.id, t.parent, t.index, seen)));
   };
   // no documento, não na alça: se a tabela for redesenhada a alça sai do DOM, mas o soltar ainda chega
   doc.addEventListener("pointermove", onMove);

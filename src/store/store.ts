@@ -1,6 +1,7 @@
 // Store em memória sobre o JSONL (SPEC §4, §8). Puro: disco só via Storage.
 import { formatDate, formatStamp } from "../model/dates";
 import { noteTitle } from "../model/project";
+import { siblingsAsSeen } from "../model/query";
 import { ItemIndex } from "../model/tree";
 import { sanitizeFileName } from "../notes/paths";
 import type { Item, ItemType, Status } from "../model/types";
@@ -268,13 +269,13 @@ export class Store {
    * Renumera `order` dos irmãos (1, 2, 3…); só as linhas cuja posição muda são reescritas.
    * Atividade levada para fora de um projeto vira tarefa (arrastar não deve esbarrar na regra de tipo).
    */
-  reorder(id: string, parentId: string | null, index: number): { item: Item; converted: boolean } {
-    const converted = this.reorderMany([id], parentId, index);
+  reorder(id: string, parentId: string | null, index: number, seen?: ReadonlyMap<string, number>): { item: Item; converted: boolean } {
+    const converted = this.reorderMany([id], parentId, index, seen);
     return { item: this.requireItem(id), converted: converted > 0 };
   }
 
-  /** Igual a reorder, com vários itens seguidos, na ordem dada e numa só escrita. Devolve quantas atividades viraram tarefa. */
-  reorderMany(ids: string[], parentId: string | null, index: number): number {
+  /** Igual a reorder, com vários itens seguidos, na ordem dada e numa só escrita. Devolve quantas atividades viraram tarefa. `seen`: posições na tela, se ela não estiver na ordem natural (Gantt). */
+  reorderMany(ids: string[], parentId: string | null, index: number, seen: ReadonlyMap<string, number> = new Map()): number {
     const moving = ids.map((id) => {
       const cur = this.requireItem(id);
       if (parentId === cur.parent_id || this.index.canMove(id, parentId).ok) return cur;
@@ -283,7 +284,7 @@ export class Store {
       throw new Error(check.ok ? "Não dá para mover aqui." : check.reason);
     });
     const converted = moving.filter((m) => m.type !== this.requireItem(m.id).type).length;
-    const siblings = this.index.children(parentId).filter((s) => !ids.includes(s.id));
+    const siblings = siblingsAsSeen(this.index.children(parentId), seen, (s) => s).filter((s) => !ids.includes(s.id));
     const at = Math.max(0, Math.min(index, siblings.length));
     siblings.splice(at, 0, ...moving);
     const stamp = formatStamp(this.now());

@@ -42,9 +42,9 @@ class HubBlock extends ItemsBlock {
     return HUB_VIEW;
   }
 
-  /** Projetos começam recolhidos: a tabela geral abre como lista de projetos e itens soltos. */
-  protected override initialState(): ViewState {
-    const projects = this.plugin.store.index.all().filter((i) => i.type === "project");
+  /** Na tabela, projetos começam recolhidos (lista de projetos e itens soltos); o cronograma abre inteiro. */
+  protected override initialState(active: number): ViewState {
+    const projects = this.plugin.store.index.all().filter((i) => i.type === "project" && HUB_TABS[active].key === "table");
     return { collapsed: new Set(projects.map((p) => p.id)), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set() };
   }
 

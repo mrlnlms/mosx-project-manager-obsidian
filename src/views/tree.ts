@@ -14,7 +14,7 @@ import {
   orphanMark,
   statusBadge,
   titleText,
-  typeIcon,
+  treeToggle, typeIcon,
   type ViewContext,
 } from "./shared";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft } from "./draft";
@@ -37,18 +37,12 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
     if (isOverdue(item, ctx.today)) row.addClass("wi-overdue");
     row.style.paddingInlineStart = `${(depth - minDepth) * 1.25}em`;
 
-    const tog = row.createSpan({ cls: "wi-tree-toggle" });
-    if (hasKids) {
-      tog.addClass("clickable-icon");
-      tog.setAttr("aria-label", collapsed ? "Expandir" : "Recolher");
-      setIcon(tog, collapsed ? "chevron-right" : "chevron-down");
-      tog.addEventListener("click", () => {
-        if (state.collapsed.has(item.id)) state.collapsed.delete(item.id);
-        else state.collapsed.add(item.id);
-        el.empty();
-        renderTree(el, ctx);
-      });
-    }
+    treeToggle(row, hasKids ? collapsed : null, () => {
+      if (collapsed) state.collapsed.delete(item.id);
+      else state.collapsed.add(item.id);
+      el.empty();
+      renderTree(el, ctx);
+    });
 
     const cb = row.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox wi-tree-check" });
     cb.checked = item.status === "done";
