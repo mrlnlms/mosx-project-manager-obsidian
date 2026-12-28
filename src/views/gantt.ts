@@ -4,7 +4,7 @@ import type { Zoom } from "../blocks/config";
 import { dependencyConflict, dragDates, ganttSpan, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
 import type { Item } from "../model/types";
-import { QuickEditModal } from "../ui/quick-edit";
+import { editItem } from "../ui/actions";
 import { STATUS_LABEL, emptyState, fmtRange, guard, typeIcon, type ViewContext } from "./shared";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
@@ -120,7 +120,7 @@ function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContex
 
   enableDateDrag(mark, link, svg, item, ctx, geo);
   enableLinkDrag(link, svg, body, item, ctx);
-  label.addEventListener("click", () => new QuickEditModal(ctx.plugin, item).open());
+  label.addEventListener("click", () => void editItem(ctx.plugin, item));
 }
 
 /** Arrastar a barra (move), as bordas (início/fim) ou o marco. Clique sem arrastar abre o modal. */
@@ -204,7 +204,7 @@ function enableDateDrag(
     const onUp = () => {
       finish();
       if (!moved) {
-        new QuickEditModal(ctx.plugin, item).open();
+        void editItem(ctx.plugin, item);
         return;
       }
       if (delta === 0) return restore();
@@ -330,7 +330,7 @@ function undatedSection(el: HTMLElement, rows: GanttRow[], ctx: ViewContext): vo
     const line = sec.createDiv({ cls: "wi-gantt-undated-row", attr: { "data-id": r.item.id } });
     typeIcon(line, r.item.type);
     line.createSpan({ text: r.item.title });
-    line.addEventListener("click", () => new QuickEditModal(ctx.plugin, r.item).open());
+    line.addEventListener("click", () => void editItem(ctx.plugin, r.item));
   }
 }
 

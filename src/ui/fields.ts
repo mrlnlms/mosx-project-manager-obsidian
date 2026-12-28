@@ -1,4 +1,4 @@
-// Campos editáveis de um item (título, status, início, fim, tags): bloco `item` e modal rápido.
+// Campos editáveis de um item (título, status, início, fim, tags): bloco `item` e painel lateral.
 import { setIcon } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
 import { STATUSES, type Item } from "../model/types";
@@ -64,7 +64,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
     grid.createDiv({ cls: "wi-prop-label", text: label });
     return grid.createDiv({ cls: "wi-prop-value" });
   };
-  /** Valor atual no store (o modal continua aberto entre edições). */
+  /** Valor atual no store (o painel continua aberto entre edições). */
   const cur = () => store.get(item.id) ?? item;
 
   const typeCell = row("Tipo");

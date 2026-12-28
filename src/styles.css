@@ -144,9 +144,17 @@
 .wi-table td.wi-col-type {
   white-space: nowrap;
 }
+/* presa à direita: na nota estreita a tabela rola, e os ícones continuam à vista */
 .wi-table td.wi-col-actions,
 .wi-table th.wi-col-actions {
   width: 1%;
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+}
+.wi-block .wi-table tr:not(.wi-drop-into) > .wi-col-actions {
+  /* o tema zera o fundo das células */
+  background: var(--background-primary);
 }
 
 .wi-title-cell {
@@ -186,11 +194,37 @@
   width: auto;
 }
 
-.wi-row.wi-status-done .wi-title-input,
-.wi-row.wi-status-cancelled .wi-title-input {
+.wi-title-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wi-title-text .wi-icon-btn {
+  vertical-align: middle;
+  margin-inline-start: var(--size-4-1);
+}
+/* o espaço do ícone faz parte do nome: se ele quebrar, o ícone fica com a última palavra */
+.wi-title-link:has(+ .wi-note-btn) {
+  padding-inline-end: calc(var(--icon-xs) + var(--size-4-2));
+}
+.wi-title-link + .wi-note-btn {
+  position: relative;
+  margin-inline-start: calc(-1 * (var(--icon-xs) + var(--size-4-1)));
+}
+.wi-block .wi-title-link {
+  color: var(--text-normal);
+  text-decoration: none;
+  cursor: var(--cursor-link);
+}
+.wi-block .wi-title-link:hover {
+  color: var(--link-color);
+  text-decoration: underline;
+}
+
+.wi-row.wi-status-done .wi-title-link,
+.wi-row.wi-status-cancelled .wi-title-link {
   color: var(--text-muted);
 }
-.wi-row.wi-status-cancelled .wi-title-input {
+.wi-row.wi-status-cancelled .wi-title-link {
   text-decoration: line-through;
 }
 
@@ -202,15 +236,41 @@
   color: var(--text-error);
 }
 
-.wi-new-row {
-  padding: var(--size-4-1) 0;
-}
 .wi-add-row {
+  display: flex;
+  justify-content: flex-end;
   padding: var(--size-4-2) 0;
 }
-.wi-draft .wi-title-cell .wi-type-select {
+/* na barra de filtros do hub ou na linha das abas */
+.wi-block .wi-add-top {
+  flex: none;
+  margin-inline-start: auto;
+}
+.wi-draft .wi-title-cell .wi-type-select,
+.wi-tree-row.wi-draft .wi-type-select {
   flex: none;
   width: auto;
+}
+.wi-card.wi-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  cursor: default;
+}
+.wi-card.wi-draft .wi-type-select {
+  align-self: flex-start;
+  width: auto;
+}
+.wi-kanban-new .wi-add-btn {
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+.wi-kanban-new .wi-add-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 .wi-block input.wi-new-input {
   width: 100%;
@@ -442,13 +502,6 @@
 .wi-props select.wi-status-select,
 .wi-props input.wi-date-input {
   width: auto;
-}
-/* Fora de .wi-block o seletor mantém a seta do tema; o background de .wi-cell-input zerou repetição e posição. */
-.wi-quick-edit .wi-props select.dropdown {
-  background-repeat: no-repeat;
-  background-position: right var(--size-2-3) center;
-  background-size: 1em auto;
-  padding-right: var(--size-4-6);
 }
 .wi-prop-label:has(+ .wi-prop-value textarea) {
   align-self: start;
@@ -779,8 +832,19 @@
   cursor: var(--cursor);
 }
 
-.wi-quick-edit .wi-props {
-  margin-top: var(--size-4-2);
+/* ---------- painel lateral ---------- */
+
+.wi-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  margin-bottom: var(--size-4-2);
+}
+.wi-panel-path {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 /* ---------- abas ---------- */
@@ -1134,17 +1198,17 @@
 }
 /* discretos até o cursor (ou o foco) chegar na linha; no toque ficam sempre à vista */
 @media (hover: hover) {
-  .wi-row .wi-edit-btn,
-  .wi-row .wi-col-note .wi-note-create {
+  .wi-row .wi-add-inside,
+  .wi-row .wi-note-create {
     opacity: 0.35;
   }
-  .wi-row:hover .wi-edit-btn,
-  .wi-row:hover .wi-col-note .wi-note-create,
+  .wi-row:hover .wi-add-inside,
+  .wi-row:hover .wi-note-create,
   .wi-row .wi-icon-btn:focus-visible {
     opacity: 1;
   }
 }
-.wi-table .wi-col-note .wi-note-open {
+.wi-table .wi-note-open {
   color: var(--text-accent);
 }
 .wi-hub-filters label {

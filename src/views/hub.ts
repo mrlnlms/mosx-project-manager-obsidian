@@ -48,7 +48,7 @@ class HubBlock extends ItemsBlock {
     return { collapsed: new Set(projects.map((p) => p.id)), month: null, draft: null };
   }
 
-  protected override drawToolbar(el: HTMLElement, active: number, state: ViewState): void {
+  protected override drawToolbar(el: HTMLElement, active: number, state: ViewState): HTMLElement {
     const { index } = this.plugin.store;
     const tab: HubTab = HUB_TABS[active].key;
     const f = this.filters[tab];
@@ -89,6 +89,7 @@ class HubBlock extends ItemsBlock {
       const clear = bar.createEl("button", { cls: "wi-hub-clear", text: "Limpar filtros" });
       clear.addEventListener("click", () => apply(hubDefaults(tab)));
     }
+    return bar;
   }
 }
 

@@ -4,7 +4,8 @@ import { setIcon } from "obsidian";
 import { calendarDays, calendarDrag, monthGrid, placeOnCalendar, weekSegments, type DragMode } from "../model/calendar";
 import { diffDays, timeOf } from "../model/dates";
 import type { Item } from "../model/types";
-import { DayListModal, QuickEditModal } from "../ui/quick-edit";
+import { editItem } from "../ui/actions";
+import { DayListModal } from "../ui/day-list";
 import { fmtRange, guard, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -180,7 +181,7 @@ function startDrag(
     block?.removeClass("wi-drag-active");
     if (e.type !== "pointerup") return;
     if (!started) {
-      new QuickEditModal(ctx.plugin, item).open();
+      void editItem(ctx.plugin, item);
       return;
     }
     if (delta !== 0 && delta !== -Infinity) guard(() => ctx.plugin.store.update(item.id, calendarDrag(item, mode, delta)));

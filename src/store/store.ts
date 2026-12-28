@@ -20,6 +20,8 @@ export interface NewItem {
   start?: string | null;
   end?: string | null;
   tags?: string[];
+  /** Posição entre os irmãos; sem isto vale a ordem natural (siblingOrder). */
+  place?: "first" | "last";
 }
 
 export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description" | "category" | "archived">>;
@@ -143,6 +145,8 @@ export class Store {
     const check = this.index.canAttach(input.type, parentId);
     if (!check.ok) throw new Error(check.reason);
     const stamp = formatStamp(this.now());
+    // menor que todos: só o item novo é gravado, sem renumerar os irmãos (que podem ser notas)
+    const order = input.place === "first" ? Math.min(1, ...this.index.children(parentId).map((s) => s.order ?? 1)) - 1 : null;
     let start = input.start ?? null;
     let end = input.end ?? null;
     if (input.type === "meeting" && !start) {
@@ -167,7 +171,7 @@ export class Store {
       updated: stamp,
       deleted: false,
       depends_on: [],
-      order: null,
+      order,
       description: null,
       category: input.type === "project" ? (input.category ?? null) : null,
       archived: false,
@@ -175,6 +179,9 @@ export class Store {
     this.assertValid(item);
     this.lines.push({ raw: serializeItem(item), item });
     this.commit();
+    // com data, a ordem natural pode deixá-lo antes dos irmãos
+    const siblings = this.index.children(parentId);
+    if (input.place === "last" && siblings[siblings.length - 1].id !== item.id) return this.reorder(item.id, parentId, siblings.length).item;
     return item;
   }
 

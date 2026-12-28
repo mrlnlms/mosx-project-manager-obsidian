@@ -65,6 +65,24 @@ describe("frontmatter", () => {
   });
 });
 
+describe("posição ao criar", () => {
+  it("no início só grava o item novo; no fim fica por último mesmo com data", async () => {
+    const { store, storage } = await setup();
+    const p = store.create({ type: "project", title: "P" });
+    const add = (title: string, place?: "first" | "last", type: "task" | "meeting" = "task") => store.create({ type, title, parent_id: p.id, place });
+    add("a");
+    add("b");
+    await store.flush();
+    const before = fileLines(storage).filter(Boolean);
+    add("c", "first");
+    add("d", "first");
+    await store.flush();
+    expect(fileLines(storage).filter(Boolean).slice(0, before.length)).toEqual(before);
+    add("e", "last", "meeting");
+    expect(store.children(p.id).map((i) => i.title)).toEqual(["d", "c", "a", "b", "e"]);
+  });
+});
+
 describe("store com projetos em notas", () => {
   it("projeto nasce no JSONL e passa para a nota com o mesmo id; a tarefa fica no JSONL", async () => {
     const { store, storage, notes } = await setup();

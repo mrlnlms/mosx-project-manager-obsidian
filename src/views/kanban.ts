@@ -1,22 +1,22 @@
 // Kanban por status (SPEC §6.2).
-import { setIcon, type Menu } from "obsidian";
+import type { Menu } from "obsidian";
 import { isOverdue } from "../model/query";
 import { siblingOrder } from "../model/tree";
 import type { Item, Status } from "../model/types";
 import {
   STATUS_LABEL,
   attachContextMenu,
-  canCreateHere,
+  creatableTypes,
   fmtRange,
   guard,
   menuButton,
-  newItemInput,
   noteButton,
   shortPath,
   titleText,
   typeIcon,
   type ViewContext,
 } from "./shared";
+import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft } from "./draft";
 
 const BASE_COLUMNS: Status[] = ["todo", "doing", "blocked", "done"];
 const DRAG_TYPE = "application/x-wi-id";
@@ -32,7 +32,11 @@ export function kanbanColumns(ctx: ViewContext): Status[] {
 
 export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
   const store = ctx.plugin.store;
+  const { state } = ctx;
   const columns = kanbanColumns(ctx);
+  const types = creatableTypes(ctx);
+  // o filtro mudou e o rascunho não cabe mais aqui
+  if (state.draft && (!types.includes(state.draft.type) || !state.draft.status || !columns.includes(state.draft.status))) state.draft = null;
   const board = el.createDiv({ cls: "wi-kanban", attr: { "data-wi-scroll": "kanban" } });
 
   const moveTo = (item: Item, status: Status) => {
@@ -55,10 +59,6 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
     const head = col.createDiv({ cls: "wi-kanban-head" });
     head.createSpan({ cls: `wi-badge wi-badge-${status}`, text: STATUS_LABEL[status] });
     head.createSpan({ cls: "wi-kanban-count", text: String(items.length) });
-    const canCreate = canCreateHere(ctx);
-    const add = head.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": `Novo item em ${STATUS_LABEL[status]}` } });
-    setIcon(add, "plus");
-
     const list = col.createDiv({ cls: "wi-kanban-list" });
     for (const item of items) {
       const card = list.createDiv({ cls: `wi-card wi-status-${item.status}`, attr: { draggable: "true", "data-id": item.id } });
@@ -82,15 +82,25 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
       card.addEventListener("dragend", () => card.removeClass("wi-dragging"));
     }
 
-    if (!canCreate) add.remove();
-    else {
-      const input = newItemInput(col.createDiv({ cls: "wi-kanban-new" }), ctx, {
-        key: `new:${status}`,
-        status,
-        placeholder: "+ Novo",
-      });
-      add.addEventListener("click", () => input.focus());
+    if (state.draft?.status === status) {
+      const card = list.createDiv({ cls: "wi-card wi-draft" });
+      const field = draftTitle(card, state.draft);
+      bindDraft(card, field, draftType(card, state.draft, types), ctx);
     }
+    if (types.length)
+      addButton(col.createDiv({ cls: "wi-kanban-new" }), () => {
+        if (state.draft?.status !== status) {
+          // rascunho com nome em outra coluna não se perde
+          if (state.draft) saveDraft(ctx, state.draft);
+          state.draft = newDraft(ctx, types, { status });
+          const { scrollLeft } = board;
+          el.empty();
+          renderKanban(el, ctx);
+          const next = el.querySelector(".wi-kanban");
+          if (next) next.scrollLeft = scrollLeft;
+        }
+        focusDraft(el);
+      });
 
     col.addEventListener("dragover", (e) => {
       if (!e.dataTransfer?.types.includes(DRAG_TYPE)) return;

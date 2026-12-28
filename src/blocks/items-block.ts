@@ -97,7 +97,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     }, RENDER_DEBOUNCE_MS);
   }
 
-  /** Campo com foco dentro do bloco (exceto o "+ Novo item" vazio, que aceita re-render). */
+  /** Campo com foco dentro do bloco (exceto a linha "+ Adicionar" vazia, que aceita re-render). */
   private isEditing(): boolean {
     if (this.containerEl.querySelector(".wi-drag-active") || this.containerEl.matches(".wi-drag-active")) return true;
     const a = this.containerEl.ownerDocument.activeElement;
@@ -167,8 +167,10 @@ export class ItemsBlock extends LiveBlock {
     return { collapsed: new Set(), month: null, draft: null };
   }
 
-  /** Espaço entre as abas e a view (filtros do hub). */
-  protected drawToolbar(_el: HTMLElement, _active: number, _state: ViewState): void {}
+  /** Barra entre as abas e a view (filtros do hub); null se não houver. */
+  protected drawToolbar(_el: HTMLElement, _active: number, _state: ViewState): HTMLElement | null {
+    return null;
+  }
 
   /** Chave da aba lembrada. */
   protected stateKey(): string {
@@ -186,8 +188,9 @@ export class ItemsBlock extends LiveBlock {
     const { tabs } = parsed;
     const key = this.stateKey();
     const active = Math.min(this.plugin.getTab(key), tabs.length - 1);
+    let tabBar: HTMLElement | null = null;
     if (parsed.tabbed) {
-      const bar = el.createDiv({ cls: "wi-tabs", attr: { role: "tablist" } });
+      const bar = (tabBar = el.createDiv({ cls: "wi-tabs", attr: { role: "tablist" } }));
       tabs.forEach((t, i) => {
         const b = bar.createEl("button", {
           cls: `wi-tab${i === active ? " is-active" : ""}`,
@@ -205,12 +208,12 @@ export class ItemsBlock extends LiveBlock {
     el.toggleClass("wi-full-width", config.width === "full");
     const state = (this.tabStates[active] ??= this.initialState());
     const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
-    this.drawToolbar(body, active, state);
+    const toolbar = this.drawToolbar(body, active, state) ?? tabBar;
     // elemento próprio: a view se redesenha sozinha (recolher) sem apagar a barra de filtros
-    this.drawView(parsed.tabbed ? body.createDiv() : body, config, state);
+    this.drawView(parsed.tabbed ? body.createDiv() : body, config, state, toolbar);
   }
 
-  private drawView(el: HTMLElement, config: BlockConfig, state: ViewState): void {
+  private drawView(el: HTMLElement, config: BlockConfig, state: ViewState, toolbar: HTMLElement | null): void {
     const store = this.plugin.store;
     let rootId: string | null = null;
     if (config.scope === "this") {
@@ -256,6 +259,7 @@ export class ItemsBlock extends LiveBlock {
       rootId,
       sourcePath: this.sourcePath,
       today: formatDate(new Date()),
+      toolbar,
       state,
     };
     this.containerEl.removeClass(...VIEWS.map((v) => `wi-view-${v}`));

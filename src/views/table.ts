@@ -3,24 +3,23 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
-import { QuickEditModal } from "../ui/quick-edit";
-import { moveItem, openNote, setArchived } from "../ui/actions";
+import { ITEM_VIEW, editItem, moveItem, setArchived } from "../ui/actions";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
   TYPE_LABEL,
   attachContextMenu,
   creatableTypes,
-  createHere,
   emptyState,
   fmtRange,
   guard,
-  menuButton,
   noteButton,
   orphanMark,
   typeIcon,
+  type Draft,
   type ViewContext,
 } from "./shared";
+import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft } from "./draft";
 
 /** Recuo por nível na coluna de título (igual à árvore). */
 const INDENT_EM = 1.25;
@@ -56,6 +55,23 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   for (const c of config.columns) head.createEl("th", { text: HEADER[c], cls: `wi-col-${c}` });
   head.createEl("th", { cls: "wi-col-actions" });
 
+  const redraw = () => {
+    el.empty();
+    renderTable(el, ctx);
+  };
+  /** Abre a linha nova; se havia outra com nome, ela é gravada antes. */
+  const open = (place: "first" | "last" | undefined, parent?: string) => {
+    const cur = state.draft;
+    if (!cur || cur.parent !== parent || cur.place !== place) {
+      if (cur) saveDraft(ctx, cur);
+      const inside = parent ?? ctx.rootId;
+      if (inside) state.collapsed.delete(inside);
+      state.draft = newDraft(ctx, creatableTypes(ctx, inside), { parent, place });
+      redraw();
+    }
+    focusDraft(el);
+  };
+
   const body = table.createEl("tbody");
   const minDepth = rows.reduce((m, r) => Math.min(m, r.depth), Infinity);
   const shown: Row[] = [];
@@ -89,110 +105,80 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
       else renderCell(td, col, item, ctx);
     }
     const actions = tr.createEl("td", { cls: "wi-col-actions" }).createDiv({ cls: "wi-row-actions" });
-    const edit = actions.createEl("button", { cls: "wi-icon-btn clickable-icon wi-edit-btn", attr: { "aria-label": "Editar" } });
-    setIcon(edit, "pencil");
-    edit.addEventListener("click", () => new QuickEditModal(ctx.plugin, item).open());
-    menuButton(actions, item, ctx);
+    // filho além da profundidade do bloco, ou de tipo filtrado, sumiria ao ser gravado
+    if ((!config.depth || depth < config.depth) && creatableTypes(ctx, item.id).length) {
+      addInside(actions, "list-end", "Adicionar dentro, no fim", () => open("last", item.id));
+      addInside(actions, "list-start", "Adicionar dentro, no início", () => open("first", item.id));
+    }
     attachContextMenu(tr, item, ctx);
     shown.push({ item, depth, tr });
   });
 
-  const types = creatableTypes(ctx);
-  if (state.draft && !types.includes(state.draft.type)) state.draft = null; // o filtro mudou
-  const redraw = () => {
-    el.empty();
-    renderTable(el, ctx);
-  };
-  if (state.draft) renderDraft(body, ctx, types, redraw);
-  else if (!rows.length) emptyState(el);
-  if (!types.length) return;
-  const add = el.createDiv({ cls: "wi-add-row" }).createEl("button", { cls: "wi-add-btn", text: "+ Adicionar" });
-  // o clique não tira o foco da linha aberta: ela seria gravada e fechada antes do clique chegar
-  add.addEventListener("mousedown", (e) => e.preventDefault());
-  add.addEventListener("click", () => {
-    if (!state.draft) {
-      const { new_type } = config;
-      state.draft = { type: types.includes(new_type) ? new_type : types[0], title: "" };
-      redraw();
-    }
-    const input = el.querySelector<HTMLElement>(".wi-draft-title");
-    input?.focus();
-    input?.closest("tr")?.scrollIntoView({ block: "nearest" });
-  });
+  const at = state.draft && draftPlace(state.draft, shown, ctx);
+  if (state.draft && at) renderDraft(body, ctx, state.draft, at, minDepth, rows.length ? undefined : redraw);
+  else {
+    state.draft = null; // o filtro mudou, ou o item em que ela estava saiu da tela
+    if (!rows.length) emptyState(el);
+  }
+
+  // o redesenho da tabela não refaz a barra: tira o botão anterior
+  ctx.toolbar?.querySelector(".wi-add-top")?.remove();
+  if (!creatableTypes(ctx).length) return;
+  if (ctx.toolbar) addButton(ctx.toolbar, () => open("first")).addClass("wi-add-top");
+  else if (rows.length) {
+    const row = createDiv({ cls: "wi-add-row" });
+    el.prepend(row);
+    addButton(row, () => open("first"));
+  }
+  addButton(el.createDiv({ cls: "wi-add-row" }), () => open(undefined));
 }
 
-/**
- * Linha nova, ainda não gravada: nome e tipo. Enter grava e deixa outra linha aberta;
- * sair da linha grava o que tem nome; Esc descarta.
- */
-function renderDraft(body: HTMLElement, ctx: ViewContext, types: ItemType[], redraw: () => void): void {
-  const { config, state } = ctx;
-  const draft = state.draft;
-  if (!draft) return;
-  const tr = body.createEl("tr", { cls: "wi-row wi-draft" });
-  if (config.sort === "tree") tr.createEl("td", { cls: "wi-col-handle" });
+function addInside(parent: HTMLElement, icon: string, label: string, onClick: () => void): void {
+  const b = parent.createEl("button", { cls: "wi-icon-btn clickable-icon wi-add-inside", attr: { "aria-label": label } });
+  setIcon(b, icon);
+  // mesmo motivo do addButton: não fechar a linha aberta antes do clique
+  b.addEventListener("mousedown", (e) => e.preventDefault());
+  b.addEventListener("click", onClick);
+}
 
-  const typeSelect = (parent: HTMLElement) => {
-    const sel = parent.createEl("select", { cls: "wi-cell-input dropdown wi-type-select", attr: { "aria-label": "Tipo" } });
-    for (const t of types) sel.createEl("option", { value: t, text: TYPE_LABEL[t] });
-    sel.value = draft.type;
-    sel.addEventListener("change", () => {
-      draft.type = sel.value as ItemType;
-      input?.focus();
-    });
-  };
-  let input: HTMLInputElement | null = null;
-  const titleCell = (td: HTMLElement) => {
-    const box = td.createDiv({ cls: "wi-title-cell" });
-    if (config.sort === "tree") box.createSpan({ cls: "wi-tree-toggle" });
-    if (!config.columns.includes("type")) typeSelect(box);
-    input = box.createEl("input", {
-      type: "text",
-      cls: "wi-new-input wi-draft-title",
-      value: draft.title,
-      attr: { placeholder: "Nome", "data-wi-key": "draft" },
-    });
-  };
-  for (const col of config.columns) {
-    const td = tr.createEl("td", { cls: `wi-col-${col}` });
-    if (col === "title") titleCell(td);
-    else if (col === "type") typeSelect(td);
+interface DraftPlace {
+  types: ItemType[];
+  depth: number;
+  /** Linha antes da qual entra; null = no fim. */
+  before: HTMLElement | null;
+}
+
+/** Onde a linha nova aparece, ou null se ela não cabe mais na tabela. */
+function draftPlace(draft: Draft, shown: Row[], ctx: ViewContext): DraftPlace | null {
+  const inside = draft.parent ?? ctx.rootId;
+  const types = creatableTypes(ctx, inside);
+  if (!types.includes(draft.type)) return null;
+  const i = shown.findIndex((r) => r.item.id === inside);
+  if (draft.parent && i < 0) return null;
+  // a raiz do bloco nem sempre é uma linha
+  if (i < 0) return { types, depth: 1, before: draft.place === "first" ? (shown[0]?.tr ?? null) : null };
+  const { depth } = shown[i];
+  let next = i + 1;
+  if (draft.place !== "first" && ctx.config.sort === "tree") while (next < shown.length && shown[next].depth > depth) next++;
+  return { types, depth: depth + 1, before: shown[next]?.tr ?? null };
+}
+
+/** Linha nova: o nome na coluna de título e o tipo na dele (ou ao lado do nome, se a tabela não a mostra). */
+function renderDraft(body: HTMLElement, ctx: ViewContext, draft: Draft, at: DraftPlace, minDepth: number, onClose?: () => void): void {
+  const { config } = ctx;
+  const tree = config.sort === "tree";
+  const tr = createEl("tr", { cls: "wi-row wi-draft" });
+  body.insertBefore(tr, at.before);
+  if (tree) tr.createEl("td", { cls: "wi-col-handle" });
+  const cells = new Map(config.columns.map((c) => [c, tr.createEl("td", { cls: `wi-col-${c}` })]));
+  const actions = tr.createEl("td", { cls: "wi-col-actions" });
+  const box = (cells.get("title") ?? actions).createDiv({ cls: "wi-title-cell" });
+  if (tree) {
+    if (at.depth > minDepth) box.style.paddingInlineStart = `${(at.depth - minDepth) * INDENT_EM}em`;
+    box.createSpan({ cls: "wi-tree-toggle" });
   }
-  const last = tr.createEl("td", { cls: "wi-col-actions" });
-  // bloco sem a coluna de título: o nome precisa de algum lugar
-  if (!config.columns.includes("title")) titleCell(last);
-
-  const field = input as HTMLInputElement | null;
-  if (!field) return;
-  const save = (): boolean => {
-    const title = field.value.trim();
-    if (!title || !createHere(ctx, draft.type, title)) return false;
-    draft.title = "";
-    field.value = "";
-    return true;
-  };
-  const close = () => {
-    state.draft = null;
-    redraw();
-  };
-  field.addEventListener("input", () => (draft.title = field.value));
-  field.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      close();
-    } else if (e.key === "Enter" && !e.isComposing) {
-      e.preventDefault();
-      save();
-    }
-  });
-  tr.addEventListener("focusout", () => {
-    // depois do ciclo: saber para onde o foco foi e se a linha não saiu por um redesenho
-    window.setTimeout(() => {
-      if (!tr.isConnected || state.draft !== draft || tr.contains(tr.ownerDocument.activeElement)) return;
-      if (field.value.trim() && !save()) return; // recusado: a linha continua aberta com o texto
-      close();
-    }, 0);
-  });
+  const type = draftType(cells.get("type") ?? box, draft, at.types);
+  bindDraft(tr, draftTitle(box, draft), type, ctx, onClose);
 }
 
 function renderTitle(
@@ -215,37 +201,30 @@ function renderTitle(
     }
   }
   typeIcon(box, item.type);
-  const input = box.createEl("input", {
-    type: "text",
-    cls: "wi-cell-input wi-title-input",
-    value: item.title,
-    attr: { "data-wi-key": `title:${item.id}` },
+  // em linha com o texto: os ícones vêm logo depois do nome, qualquer que seja o tamanho
+  const text = box.createDiv({ cls: "wi-title-text" });
+  const link = text.createEl("a", {
+    cls: "wi-title-link",
+    text: item.title,
+    attr: { role: "button", tabindex: "0", "data-wi-key": `title:${item.id}` },
   });
-  const saveTitle = (): boolean => {
-    const v = input.value.trim();
-    if (v === item.title) return true;
-    if (guard(() => store.update(item.id, { title: v }))) return true;
-    input.value = item.title;
-    return false;
-  };
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) input.blur();
-    else if (e.key === "Escape") {
-      input.value = item.title;
-      input.blur();
+  link.addEventListener("click", (e) => {
+    e.preventDefault();
+    void editItem(ctx.plugin, item);
+  });
+  link.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void editItem(ctx.plugin, item);
     } else if (e.key === "Tab" && ctx.config.sort === "tree") {
       e.preventDefault();
-      if (!saveTitle()) return;
-      input.dataset.wiRerender = "1";
-      window.setTimeout(() => delete input.dataset.wiRerender, 300);
       if (e.shiftKey) outdent(item, ctx);
       else indent1(item, ctx);
     }
   });
-  input.addEventListener("change", () => void saveTitle());
-  orphanMark(box, store.index, item);
+  orphanMark(text, store.index, item);
   // com a coluna Nota, o ícone aqui repetiria a mesma ação
-  if (!ctx.config.columns.includes("note")) noteButton(box, item, ctx);
+  if (!ctx.config.columns.includes("note")) noteButton(text, item, ctx);
 }
 
 /** Aviso quando a regra de tipo converteu o item ao mover. */
@@ -519,8 +498,14 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       sel.value = item.type;
       sel.addEventListener("change", () => {
         const next = guard(() => store.changeType(item.id, sel.value as ItemType));
-        if (!next) sel.value = item.type;
-        else if (next.type === "meeting") new Notice(`"${next.title}" virou reunião: ${fmtRange(next)}. Ajuste o horário nas colunas de data.`);
+        if (!next) {
+          sel.value = item.type;
+          return;
+        }
+        // virar ou deixar de ser projeto troca o id: o painel aberto acompanha
+        const panel = ctx.plugin.app.workspace.getLeavesOfType(ITEM_VIEW)[0]?.getViewState().state;
+        if (next.id !== item.id && panel?.item === item.id) void editItem(ctx.plugin, next);
+        if (next.type === "meeting") new Notice(`"${next.title}" virou reunião: ${fmtRange(next)}. Ajuste o horário nas colunas de data.`);
       });
       return;
     }

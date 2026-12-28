@@ -6,6 +6,18 @@ import { createNote, resolveNote } from "../notes/promote";
 import { TYPE_LABEL } from "../views/shared";
 import { ConfirmModal, ItemSuggestModal, PromptModal, moveChoices } from "./modals";
 
+/** Tipo da view do painel lateral de edição (views/item-panel.ts). */
+export const ITEM_VIEW = "work-items-item";
+
+/** Mostra o item no painel lateral, reaproveitando o que já estiver aberto. */
+export async function editItem(plugin: WorkItemsPlugin, item: Item): Promise<void> {
+  const { workspace } = plugin.app;
+  const leaf = workspace.getLeavesOfType(ITEM_VIEW)[0] ?? workspace.getRightLeaf(false);
+  if (!leaf) return;
+  await leaf.setViewState({ type: ITEM_VIEW, state: { item: item.id } });
+  await workspace.revealLeaf(leaf);
+}
+
 /** Abre a nota do item. Se o arquivo sumiu e não foi achado pelo item_id, oferece criar de novo. */
 export async function openNote(plugin: WorkItemsPlugin, item: Item): Promise<void> {
   const file = resolveNote(plugin, item);
@@ -34,19 +46,16 @@ export function addChild(plugin: WorkItemsPlugin, parent: Item, type: ItemType):
 }
 
 /**
- * Botões "+ Atividade" (só em projeto) e "+ Tarefa": painel do bloco `item` e edição rápida.
- * Atividade só nasce dentro de projeto e "+ Novo item" cria tarefa (SPEC §6.1): estes são o caminho.
+ * Botões "+ Atividade" (só em projeto) e "+ Tarefa": painel do bloco `item` e painel lateral.
+ * Atividade só nasce dentro de projeto e "+ Adicionar" só a oferece com um projeto como raiz: estes são o caminho direto.
  */
-export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, item: Item, before?: () => void): void {
+export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, item: Item): void {
   const kinds: [ItemType, string][] = item.type === "project" ? [["activity", "Atividade"], ["task", "Tarefa"]] : [["task", "Tarefa"]];
   for (const [type, label] of kinds) {
     const b = parent.createEl("button", { cls: "wi-add-child-btn" });
     setIcon(b.createSpan({ cls: "wi-btn-icon" }), "plus");
     b.createSpan({ text: label });
-    b.addEventListener("click", () => {
-      before?.();
-      addChild(plugin, item, type);
-    });
+    b.addEventListener("click", () => addChild(plugin, item, type));
   }
 }
 

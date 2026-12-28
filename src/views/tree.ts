@@ -4,13 +4,12 @@ import { isOverdue } from "../model/query";
 import { addChild } from "../ui/actions";
 import {
   attachContextMenu,
-  canCreateHere,
+  creatableTypes,
   childType,
   emptyState,
   fmtRange,
   guard,
   menuButton,
-  newItemInput,
   noteButton,
   orphanMark,
   statusBadge,
@@ -18,6 +17,7 @@ import {
   typeIcon,
   type ViewContext,
 } from "./shared";
+import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft } from "./draft";
 
 export function renderTree(el: HTMLElement, ctx: ViewContext): void {
   const { rows, plugin, state } = ctx;
@@ -73,6 +73,24 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
     attachContextMenu(row, item, ctx);
   });
 
-  if (!rows.length) emptyState(el);
-  if (canCreateHere(ctx)) newItemInput(el.createDiv({ cls: "wi-new-row" }), ctx, { key: "new" });
+  const types = creatableTypes(ctx);
+  if (state.draft && !types.includes(state.draft.type)) state.draft = null;
+  const redraw = () => {
+    el.empty();
+    renderTree(el, ctx);
+  };
+  if (state.draft) {
+    const row = list.createDiv({ cls: "wi-tree-row wi-draft" });
+    row.createSpan({ cls: "wi-tree-toggle" });
+    const type = draftType(row, state.draft, types);
+    bindDraft(row, draftTitle(row, state.draft), type, ctx, rows.length ? undefined : redraw);
+  } else if (!rows.length) emptyState(el);
+  if (types.length)
+    addButton(el.createDiv({ cls: "wi-add-row" }), () => {
+      if (!state.draft) {
+        state.draft = newDraft(ctx, types);
+        redraw();
+      }
+      focusDraft(el);
+    });
 }

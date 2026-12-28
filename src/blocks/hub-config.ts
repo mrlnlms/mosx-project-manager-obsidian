@@ -95,7 +95,7 @@ export function hubConfig(state: HubState): Record<string, unknown> {
   const view = (tab: HubTab, name: string): Record<string, unknown> => {
     const f = state[tab];
     const inProject = f.project !== null && f.project !== NO_PROJECT;
-    const columns: Column[] = ["title", "type", "status", "start", "end", "note"];
+    const columns: Column[] = ["title", "type", "status", "start", "end"];
     if (f.project === NO_PROJECT) columns.splice(3, 0, "parent"); // traz o "Mover para…"
     return {
       name,

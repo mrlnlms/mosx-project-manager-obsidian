@@ -17,6 +17,8 @@ export interface ViewContext {
   rootId: string | null;
   sourcePath: string;
   today: string;
+  /** Barra acima da view (filtros do hub ou abas), onde cabe o "+ Adicionar" de cima. */
+  toolbar: HTMLElement | null;
   /** Estado da view que sobrevive a re-renders do mesmo bloco (só em memória). */
   state: ViewState;
 }
@@ -26,7 +28,23 @@ export interface ViewState {
   /** Mês exibido no calendário, "YYYY-MM". */
   month: string | null;
   /** Linha aberta por "+ Adicionar", ainda não gravada. */
-  draft: { type: ItemType; title: string } | null;
+  draft: Draft | null;
+}
+
+export interface Draft {
+  type: ItemType;
+  title: string;
+  /** Coluna do quadro em que foi aberto. */
+  status?: Status;
+  /** Item em que vai entrar; sem isto, a raiz do bloco. */
+  parent?: string;
+  place?: "first" | "last";
+}
+
+/** O que o menu de um item precisa (o painel lateral não tem bloco). */
+export interface MenuContext {
+  plugin: WorkItemsPlugin;
+  config: Pick<BlockConfig, "new_type">;
 }
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -125,7 +143,7 @@ export function childType(index: ItemIndex, parentId: string | null, preferred: 
   return index.canAttach(preferred, parentId).ok ? preferred : "task";
 }
 
-export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
+export function fillItemMenu(menu: Menu, item: Item, ctx: MenuContext): void {
   const { plugin } = ctx;
   if (item.note) menu.addItem((m) => m.setTitle("Abrir nota").setIcon("file-text").onClick(() => void openNote(plugin, item)));
   else menu.addItem((m) => m.setTitle("Criar nota").setIcon("file-plus").onClick(() => void createNote(plugin, item)));
@@ -150,7 +168,7 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
 }
 
 /** Botão "⋯" que abre o menu do item; o menu de contexto do elemento abre o mesmo menu. */
-export function menuButton(parent: HTMLElement, item: Item, ctx: ViewContext, extra?: (menu: Menu) => void): HTMLElement {
+export function menuButton(parent: HTMLElement, item: Item, ctx: MenuContext, extra?: (menu: Menu) => void): HTMLElement {
   const b = parent.createEl("button", { cls: "wi-icon-btn wi-menu-btn clickable-icon", attr: { "aria-label": "Ações" } });
   setIcon(b, "more-horizontal");
   const open = (e: MouseEvent) => {
@@ -177,64 +195,32 @@ export function attachContextMenu(el: HTMLElement, item: Item, ctx: ViewContext,
 }
 
 /** O item criado aqui apareceria aqui? Sem isto ele nasceria fora do filtro, e pareceria ter sumido. */
-export function canCreateHere(ctx: ViewContext): boolean {
-  return visibleType(ctx, childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type));
-}
-
-function visibleType({ config, rootId }: ViewContext, type: ItemType): boolean {
+function visibleType({ config }: ViewContext, type: ItemType, parentId: string | null): boolean {
   if (config.types && !config.types.includes(type)) return false;
   if (config.unassigned && type === "project") return false;
-  return rootId !== null || (config.archived !== true && (type === "project" || !config.category.length));
+  return parentId !== null || (config.archived !== true && (type === "project" || !config.category.length));
 }
 
-/** Tipos que dá para adicionar aqui: válidos sob a raiz do bloco e visíveis com os filtros atuais. */
-export function creatableTypes(ctx: ViewContext): ItemType[] {
+/** Tipos que dá para adicionar em `parentId` (padrão: a raiz do bloco): válidos ali e visíveis com os filtros atuais. */
+export function creatableTypes(ctx: ViewContext, parentId = ctx.rootId): ItemType[] {
   const { index } = ctx.plugin.store;
-  return (["task", "meeting", "activity", "project"] as const).filter((t) => index.canAttach(t, ctx.rootId).ok && visibleType(ctx, t));
+  return (["task", "meeting", "activity", "project"] as const).filter((t) => index.canAttach(t, parentId).ok && visibleType(ctx, t, parentId));
 }
 
-/** Cria um item no contexto do bloco, com status e categoria que passam nos filtros. */
-export function createHere(ctx: ViewContext, type: ItemType, title: string, status?: Status): Item | undefined {
+/** Grava o rascunho no contexto do bloco, com status e categoria que passam nos filtros. */
+export function createHere(ctx: ViewContext, { type, title, status, parent, place }: Draft): Item | undefined {
   const { config } = ctx;
   return guard(() =>
     ctx.plugin.store.create({
       type,
       title,
-      parent_id: ctx.rootId,
+      parent_id: parent ?? ctx.rootId,
+      place,
       // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
       status: status ?? (config.status && !config.status.includes("todo") ? config.status[0] : undefined),
       category: config.category[0],
     }),
   );
-}
-
-/**
- * Campo "+ Novo item": Enter cria. `key` identifica o campo para devolver o foco
- * depois do re-render (ver ItemsBlock).
- */
-export function newItemInput(
-  parent: HTMLElement,
-  ctx: ViewContext,
-  opts: { key: string; status?: Status; placeholder?: string },
-): HTMLInputElement {
-  const input = parent.createEl("input", {
-    type: "text",
-    cls: "wi-new-input",
-    attr: { placeholder: opts.placeholder ?? "+ Novo item", "data-wi-key": opts.key },
-  });
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      input.value = "";
-      input.blur();
-      return;
-    }
-    if (e.key !== "Enter" || e.isComposing) return;
-    e.preventDefault();
-    const title = input.value.trim();
-    if (!title) return;
-    if (createHere(ctx, childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type), title, opts.status)) input.value = "";
-  });
-  return input;
 }
 
 /** "2026-12-18" → "18/12/2026"; com hora, "18/12/2026 10:00". */

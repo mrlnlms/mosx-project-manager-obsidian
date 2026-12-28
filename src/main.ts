@@ -2,17 +2,17 @@ import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsi
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
-import { openNote } from "./ui/actions";
+import { ITEM_VIEW, editItem, openNote } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
 import { guard } from "./views/shared";
 import { ItemsBlock } from "./blocks/items-block";
 import { startManaging } from "./notes/link";
 import { VaultProjectNotes, linkedItem, migrateProjects, scanNotes, syncNote } from "./notes/project-notes";
-import { QuickEditModal } from "./ui/quick-edit";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
 import type { HubState } from "./blocks/hub-config";
 import { HUB_VIEW, HubView, openHub } from "./views/hub";
+import { ItemPanelView } from "./views/item-panel";
 import { VaultStorage } from "./vault-storage";
 
 const POLL_MS = 5000;
@@ -65,6 +65,7 @@ export default class WorkItemsPlugin extends Plugin {
         }).open(),
     });
     this.registerView(HUB_VIEW, (leaf) => new HubView(leaf, this));
+    this.registerView(ITEM_VIEW, (leaf) => new ItemPanelView(leaf, this));
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
     this.addCommand({
@@ -186,7 +187,7 @@ export default class WorkItemsPlugin extends Plugin {
         kind === "edit"
           ? view.addAction("folder-kanban", "Editar projeto", () => {
               const item = view.file && linkedItem(this, view.file);
-              if (item) new QuickEditModal(this, item).open();
+              if (item) void editItem(this, item);
             })
           : view.addAction(kind === "manage" ? "folder-plus" : "archive-restore", kind === "manage" ? "Gerenciar como projeto" : "Desarquivar projeto", () => {
               if (view.file) void startManaging(this, view.file, true);
