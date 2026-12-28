@@ -83,6 +83,16 @@ export function ganttSpan(item: Item): { shape: GanttShape; from: string | null;
   return { shape: "none", from: null, to: null };
 }
 
+/**
+ * Período marcado na linha do Gantt, de um dia a outro em qualquer direção. Item que já tem
+ * uma das datas parte dela: marcar outro dia completa o período.
+ */
+export function drawnDates(item: Item, from: string, to: string): { start: string; end: string } {
+  const known = item.start ?? item.end;
+  const a = known ? dayOf(known) : from;
+  return a <= to ? { start: a, end: to } : { start: to, end: a };
+}
+
 export type DragMode = "move" | "start" | "end";
 
 function shift(s: string, days: number): string {

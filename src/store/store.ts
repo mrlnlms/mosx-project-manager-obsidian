@@ -269,27 +269,31 @@ export class Store {
    * Atividade levada para fora de um projeto vira tarefa (arrastar não deve esbarrar na regra de tipo).
    */
   reorder(id: string, parentId: string | null, index: number): { item: Item; converted: boolean } {
-    const cur = this.requireItem(id);
-    let type = cur.type;
-    if (parentId !== cur.parent_id) {
-      let check = this.index.canMove(id, parentId);
-      if (!check.ok && cur.type === "activity" && this.index.canMove(id, parentId, "task").ok) {
-        type = "task";
-        check = { ok: true };
-      }
-      if (!check.ok) throw new Error(check.reason);
-    }
-    const siblings = this.index.children(parentId).filter((s) => s.id !== id);
+    const converted = this.reorderMany([id], parentId, index);
+    return { item: this.requireItem(id), converted: converted > 0 };
+  }
+
+  /** Igual a reorder, com vários itens seguidos, na ordem dada e numa só escrita. Devolve quantas atividades viraram tarefa. */
+  reorderMany(ids: string[], parentId: string | null, index: number): number {
+    const moving = ids.map((id) => {
+      const cur = this.requireItem(id);
+      if (parentId === cur.parent_id || this.index.canMove(id, parentId).ok) return cur;
+      if (cur.type === "activity" && this.index.canMove(id, parentId, "task").ok) return { ...cur, type: "task" as const };
+      const check = this.index.canMove(id, parentId);
+      throw new Error(check.ok ? "Não dá para mover aqui." : check.reason);
+    });
+    const converted = moving.filter((m) => m.type !== this.requireItem(m.id).type).length;
+    const siblings = this.index.children(parentId).filter((s) => !ids.includes(s.id));
     const at = Math.max(0, Math.min(index, siblings.length));
-    siblings.splice(at, 0, cur);
+    siblings.splice(at, 0, ...moving);
     const stamp = formatStamp(this.now());
     siblings.forEach((s, i) => {
       const order = i + 1;
-      if (s.id === id) this.replace({ ...s, type, parent_id: parentId, order, updated: stamp });
+      if (ids.includes(s.id)) this.replace({ ...s, parent_id: parentId, order, updated: stamp });
       else if (s.order !== order) this.replace({ ...s, order, updated: stamp });
     });
     this.commit();
-    return { item: this.requireItem(id), converted: type !== cur.type };
+    return converted;
   }
 
   /** `id` passa a depender de `onId` (onId termina antes de id começar). */

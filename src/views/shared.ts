@@ -29,6 +29,12 @@ export interface ViewState {
   month: string | null;
   /** Linha aberta por "+ Adicionar", ainda não gravada. */
   draft: Draft | null;
+  /** Lista "sem data" do calendário; null = abre sozinha se não houver nada com data. */
+  tray: boolean | null;
+  /** Posição de cada linha do Gantt; esquecida ao trocar de aba. */
+  ganttOrder: Map<string, number>;
+  /** Linhas marcadas na tabela. */
+  selected: Set<string>;
 }
 
 export interface Draft {
@@ -39,6 +45,8 @@ export interface Draft {
   /** Item em que vai entrar; sem isto, a raiz do bloco. */
   parent?: string;
   place?: "first" | "last";
+  /** Dia do calendário em que foi aberto. */
+  day?: string;
 }
 
 /** O que o menu de um item precisa (o painel lateral não tem bloco). */
@@ -207,7 +215,7 @@ export function creatableTypes(ctx: ViewContext, parentId = ctx.rootId): ItemTyp
 }
 
 /** Grava o rascunho no contexto do bloco, com status e categoria que passam nos filtros. */
-export function createHere(ctx: ViewContext, { type, title, status, parent, place }: Draft): Item | undefined {
+export function createHere(ctx: ViewContext, { type, title, status, parent, place, day }: Draft): Item | undefined {
   const { config } = ctx;
   return guard(() =>
     ctx.plugin.store.create({
@@ -215,6 +223,8 @@ export function createHere(ctx: ViewContext, { type, title, status, parent, plac
       title,
       parent_id: parent ?? ctx.rootId,
       place,
+      start: day && type === "meeting" ? `${day}T09:00` : day,
+      end: day && type === "meeting" ? `${day}T10:00` : day,
       // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
       status: status ?? (config.status && !config.status.includes("todo") ? config.status[0] : undefined),
       category: config.category[0],
@@ -234,6 +244,7 @@ export function fmtDate(s: string | null): string {
 export function fmtRange(item: Item): string {
   if (item.type === "meeting" && item.start && item.end && item.start.slice(0, 10) === item.end.slice(0, 10))
     return `${fmtDate(item.start)}–${item.end.slice(11, 16)}`;
+  if (item.start && item.start === item.end) return fmtDate(item.start);
   if (item.start && item.end) return `${fmtDate(item.start)} → ${fmtDate(item.end)}`;
   if (item.end) return `→ ${fmtDate(item.end)}`;
   if (item.start) return `${fmtDate(item.start)} →`;

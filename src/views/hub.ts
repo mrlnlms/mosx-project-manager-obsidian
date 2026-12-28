@@ -45,7 +45,7 @@ class HubBlock extends ItemsBlock {
   /** Projetos começam recolhidos: a tabela geral abre como lista de projetos e itens soltos. */
   protected override initialState(): ViewState {
     const projects = this.plugin.store.index.all().filter((i) => i.type === "project");
-    return { collapsed: new Set(projects.map((p) => p.id)), month: null, draft: null };
+    return { collapsed: new Set(projects.map((p) => p.id)), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set() };
   }
 
   protected override drawToolbar(el: HTMLElement, active: number, state: ViewState): HTMLElement {

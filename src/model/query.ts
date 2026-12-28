@@ -76,6 +76,30 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
   });
 }
 
+/**
+ * Mantém os irmãos na posição em que já estavam na tela: marcar uma data não faz a linha pular.
+ * Quem tem posição manual (`order`) segue a ordem normal; quem é novo entra no fim dos irmãos.
+ */
+export function keepOrder(rows: Row[], seen: ReadonlyMap<string, number>): Row[] {
+  /** Uma linha e tudo o que está dentro dela. */
+  const groups: Row[][] = [];
+  for (let i = 0; i < rows.length; ) {
+    let end = i + 1;
+    while (end < rows.length && rows[end].depth > rows[i].depth) end++;
+    groups.push([rows[i], ...keepOrder(rows.slice(i + 1, end), seen)]);
+    i = end;
+  }
+  const rank = ([{ item }]: Row[]) => (item.order !== null ? -1 : (seen.get(item.id) ?? Infinity));
+  const out: Row[][] = [];
+  for (let i = 0; i < groups.length; ) {
+    let end = i + 1;
+    while (end < groups.length && groups[end][0].item.parent_id === groups[i][0].item.parent_id) end++;
+    out.push(...groups.slice(i, end).sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))));
+    i = end;
+  }
+  return out.flat();
+}
+
 /** Atrasado: end antes de hoje e status em aberto (SPEC §6.2). */
 export function isOverdue(item: Item, today: string): boolean {
   return (

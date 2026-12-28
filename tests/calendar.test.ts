@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calendarDays, ganttSpan, monthGrid, placeOnCalendar } from "../src/model/calendar";
-import { query } from "../src/model/query";
+import { calendarDays, drawnDates, ganttSpan, monthGrid, placeOnCalendar } from "../src/model/calendar";
+import { keepOrder, query } from "../src/model/query";
 import { makeStore } from "./helpers";
 
 const research = async () => {
@@ -56,6 +56,34 @@ describe("calendário", () => {
 });
 
 describe("gantt", () => {
+  it("marcar data não muda a linha de lugar; item novo entra no fim", async () => {
+    const { store } = await makeStore("");
+    const p = store.create({ type: "project", title: "P" });
+    const make = (title: string) => store.create({ type: "task", title, parent_id: p.id });
+    make("a");
+    const b = make("b");
+    store.create({ type: "task", title: "b1", parent_id: b.id });
+    make("c");
+    const rows = () => query(store.index, { root: null, includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree" });
+    const titles = (r: { item: { title: string } }[]) => r.map((x) => x.item.title);
+    const before = rows();
+    const seen = new Map(before.map((r, i) => [r.item.id, i]));
+    const last = before[before.length - 1].item;
+    store.update(last.id, { start: "2026-12-20", end: "2026-12-20" });
+    expect(titles(rows())).not.toEqual(titles(before));
+    expect(titles(keepOrder(rows(), seen))).toEqual(titles(before));
+    make("d");
+    expect(titles(keepOrder(rows(), seen))).toEqual([...titles(before), "d"]);
+  });
+  it("marcar na linha: um dia, período nos dois sentidos, e completar a data que falta", async () => {
+    const { store } = await makeStore();
+    const none = store.get("tsk-pedir-3-depoimentos")!;
+    expect(drawnDates(none, "2026-12-20", "2026-12-20")).toEqual({ start: "2026-12-20", end: "2026-12-20" });
+    expect(drawnDates(none, "2026-12-20", "2026-12-15")).toEqual({ start: "2026-12-15", end: "2026-12-20" });
+    const onlyStart = { ...none, start: "2026-12-10" };
+    expect(drawnDates(onlyStart, "2026-12-20", "2026-12-22")).toEqual({ start: "2026-12-10", end: "2026-12-22" });
+    expect(drawnDates({ ...none, end: "2026-12-10" }, "2026-12-01", "2026-12-01")).toEqual({ start: "2026-12-01", end: "2026-12-10" });
+  });
   it("formas: barra, reunião em um dia, losango para só end, sem data", async () => {
     const { store } = await makeStore();
     expect(ganttSpan(store.get("act-campo-sessoes")!).shape).toBe("bar");

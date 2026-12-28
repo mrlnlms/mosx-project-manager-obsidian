@@ -144,6 +144,11 @@ export class ItemIndex {
     return it?.type === "project" ? it : this.pathOf(id).ancestors.find((a) => a.type === "project");
   }
 
+  /** Tira da lista o que já está dentro de outro item dela (excluir ou mover o de cima leva o resto). */
+  topmost(ids: string[]): Item[] {
+    return ids.map((id) => this.byId.get(id)).filter((i): i is Item => !!i && !ids.some((o) => this.isDescendant(i.id, o)));
+  }
+
   isDescendant(id: string, maybeAncestor: string): boolean {
     let cur = this.byId.get(id);
     const seen = new Set<string>();

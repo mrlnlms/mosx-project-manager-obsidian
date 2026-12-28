@@ -81,7 +81,7 @@ export function parseConfig(raw: unknown): BlockConfig {
     columns: DEFAULT_COLUMNS,
     new_type: "task",
     zoom: "week",
-    show_undated: false,
+    show_undated: true,
     date_field: "span",
     width: "readable",
   };

@@ -1,8 +1,8 @@
-// "+ Adicionar": item aberto na própria view, ainda não gravado. Mesmo comportamento na tabela, no quadro e na árvore.
+// "+ Adicionar": item aberto na própria view, ainda não gravado. Mesmo comportamento em todas as views.
 import type { ItemType } from "../model/types";
 import { TYPE_LABEL, createHere, type Draft, type ViewContext } from "./shared";
 
-export function newDraft(ctx: ViewContext, types: ItemType[], where: Pick<Draft, "status" | "parent" | "place"> = {}): Draft {
+export function newDraft(ctx: ViewContext, types: ItemType[], where: Pick<Draft, "status" | "parent" | "place" | "day"> = {}): Draft {
   const { new_type } = ctx.config;
   return { type: types.includes(new_type) ? new_type : types[0], title: "", ...where };
 }
@@ -73,6 +73,17 @@ export function addButton(parent: HTMLElement, onClick: () => void): HTMLButtonE
   add.addEventListener("mousedown", (e) => e.preventDefault());
   add.addEventListener("click", onClick);
   return add;
+}
+
+/**
+ * Botão de cima, na barra do bloco (filtros ou abas). A view se redesenha sem refazer a barra,
+ * então o botão anterior sai aqui. Devolve false se o bloco não tem barra.
+ */
+export function toolbarButton(ctx: ViewContext, onClick: (() => void) | null): boolean {
+  if (!ctx.toolbar) return false;
+  ctx.toolbar.querySelector(".wi-add-top")?.remove();
+  if (onClick) addButton(ctx.toolbar, onClick).addClass("wi-add-top");
+  return true;
 }
 
 export function focusDraft(el: HTMLElement): void {

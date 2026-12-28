@@ -3,7 +3,7 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
-import { ITEM_VIEW, editItem, moveItem } from "../ui/actions";
+import { ITEM_VIEW, confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
@@ -19,7 +19,7 @@ import {
   type Draft,
   type ViewContext,
 } from "./shared";
-import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft } from "./draft";
+import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 
 /** Recuo por nível na coluna de título (igual à árvore). */
 const INDENT_EM = 1.25;
@@ -58,6 +58,7 @@ const WIDTH: Record<Column, number> = {
 /** Início e fim quando há reunião na tabela (data com hora). */
 const DATETIME_WIDTH = 13.5;
 const HANDLE_PX = 18;
+const CHECK_PX = 24;
 const ACTIONS_PX = 48;
 
 interface Row {
@@ -76,15 +77,17 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   const widthOf = (c: Column) => (hasTime && (c === "start" || c === "end") ? DATETIME_WIDTH : WIDTH[c]);
   const cols = table.createEl("colgroup");
   if (tree) cols.createEl("col").style.width = `${HANDLE_PX}px`;
+  cols.createEl("col").style.width = `${CHECK_PX}px`;
   for (const c of config.columns) {
     const col = cols.createEl("col");
     if (c !== "title") col.style.width = `${widthOf(c)}em`;
   }
   cols.createEl("col").style.width = `${ACTIONS_PX}px`;
-  table.style.minWidth = `calc(${config.columns.reduce((sum, c) => sum + widthOf(c), 0)}em + ${ACTIONS_PX + (tree ? HANDLE_PX : 0)}px)`;
+  table.style.minWidth = `calc(${config.columns.reduce((sum, c) => sum + widthOf(c), 0)}em + ${CHECK_PX + ACTIONS_PX + (tree ? HANDLE_PX : 0)}px)`;
 
   const head = table.createEl("thead").createEl("tr");
   if (tree) head.createEl("th", { cls: "wi-col-handle" });
+  const headCheck = head.createEl("th", { cls: "wi-col-check" });
   for (const c of config.columns) {
     const th = head.createEl("th", { cls: `wi-col-${c}` });
     if (c === "title" && tree) toggleAll(th.createDiv({ cls: "wi-title-cell" }), ctx, () => redraw());
@@ -113,6 +116,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   };
 
   const body = table.createEl("tbody");
+  const selection = new Selection(ctx, wrap, headCheck);
   const minDepth = rows.reduce((m, r) => Math.min(m, r.depth), Infinity);
   const shown: Row[] = [];
   let hideBelow = Infinity;
@@ -132,6 +136,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
       setIcon(cell.createSpan({ cls: "wi-drag-handle" }), "grip-vertical");
       cell.addEventListener("pointerdown", (e) => startRowDrag(e, item, shown, wrap, ctx, minDepth));
     }
+    selection.addRow(tr, item);
     for (const col of config.columns) {
       const td = tr.createEl("td", { cls: `wi-col-${col}` });
       if (col === "title" && tree) {
@@ -160,16 +165,112 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
     if (!rows.length) emptyState(el);
   }
 
-  // o redesenho da tabela não refaz a barra: tira o botão anterior
-  ctx.toolbar?.querySelector(".wi-add-top")?.remove();
-  if (!creatableTypes(ctx).length) return;
-  if (ctx.toolbar) addButton(ctx.toolbar, () => open("first")).addClass("wi-add-top");
-  else if (rows.length) {
+  const canAdd = creatableTypes(ctx).length > 0;
+  const inBar = toolbarButton(ctx, canAdd ? () => open("first") : null);
+  if (canAdd && !inBar && rows.length) {
     const row = createDiv({ cls: "wi-add-row" });
     el.prepend(row);
     addButton(row, () => open("first"));
   }
-  addButton(el.createDiv({ cls: "wi-add-row" }), () => open(undefined));
+  const foot = el.createDiv({ cls: "wi-add-row" });
+  selection.attachBar(foot.createDiv({ cls: "wi-bulk" }));
+  if (canAdd) addButton(foot, () => open(undefined));
+}
+
+/** Caixas de seleção da tabela e a barra de ações em lote, que fica no rodapé para nada sair do lugar. */
+class Selection {
+  private readonly boxes: { id: string; tr: HTMLElement; box: HTMLInputElement }[] = [];
+  private readonly all: HTMLInputElement;
+  private bar: HTMLElement | null = null;
+  /** Última caixa clicada: com Shift, marca tudo até ela. */
+  private last = -1;
+
+  constructor(
+    private readonly ctx: ViewContext,
+    private readonly wrap: HTMLElement,
+    head: HTMLElement,
+  ) {
+    const { rows, state } = ctx;
+    // o que saiu do filtro, ou foi excluído, sai da seleção: nada é alterado sem estar na tabela
+    const present = new Set(rows.map((r) => r.item.id));
+    for (const id of state.selected) if (!present.has(id)) state.selected.delete(id);
+    this.all = head.createEl("input", { type: "checkbox", cls: "wi-check", attr: { "aria-label": "Selecionar tudo" } });
+    this.all.disabled = !rows.length;
+    this.all.addEventListener("change", () => {
+      state.selected.clear();
+      if (this.all.checked) for (const id of present) state.selected.add(id);
+      this.refresh();
+    });
+  }
+
+  addRow(tr: HTMLElement, item: Item): void {
+    const { selected } = this.ctx.state;
+    const box = tr.createEl("td", { cls: "wi-col-check" }).createEl("input", {
+      type: "checkbox",
+      cls: "wi-check",
+      attr: { "aria-label": `Selecionar ${item.title}`, "data-wi-key": `check:${item.id}` },
+    });
+    const at = this.boxes.push({ id: item.id, tr, box }) - 1;
+    box.addEventListener("click", (e) => {
+      const from = e.shiftKey && this.last >= 0 ? this.last : at;
+      for (const b of this.boxes.slice(Math.min(from, at), Math.max(from, at) + 1)) {
+        if (box.checked) selected.add(b.id);
+        else selected.delete(b.id);
+      }
+      this.last = at;
+      this.refresh();
+    });
+  }
+
+  attachBar(bar: HTMLElement): void {
+    this.bar = bar;
+    this.refresh();
+  }
+
+  private refresh(): void {
+    const { plugin, rows, state } = this.ctx;
+    const { selected } = state;
+    const n = selected.size;
+    for (const b of this.boxes) {
+      b.box.checked = selected.has(b.id);
+      b.tr.toggleClass("wi-selected", b.box.checked);
+    }
+    this.all.checked = n > 0 && n === rows.length;
+    this.all.indeterminate = n > 0 && n < rows.length;
+    this.wrap.toggleClass("wi-has-selection", n > 0);
+    const bar = this.bar;
+    if (!bar) return;
+    bar.empty();
+    if (!n) return;
+
+    /** Na ordem da tabela. */
+    const items = () => rows.map((r) => r.item.id).filter((id) => selected.has(id));
+    bar.createSpan({ cls: "wi-bulk-count", text: n === 1 ? "1 selecionado" : `${n} selecionados` });
+    const status = bar.createEl("select", { cls: "dropdown", attr: { "aria-label": "Mudar status" } });
+    status.createEl("option", { value: "", text: "Status…" });
+    for (const s of STATUSES) status.createEl("option", { value: s, text: STATUS_LABEL[s] });
+    status.addEventListener("change", () => {
+      const next = STATUSES.find((s) => s === status.value);
+      if (!next) return;
+      status.value = "";
+      for (const id of items()) if (plugin.store.get(id)?.status !== next) guard(() => plugin.store.update(id, { status: next }));
+    });
+    const button = (icon: string, text: string, run: () => void) => {
+      const b = bar.createEl("button", { cls: "wi-add-child-btn" });
+      setIcon(b.createSpan({ cls: "wi-btn-icon" }), icon);
+      b.createSpan({ text });
+      b.addEventListener("click", run);
+      return b;
+    };
+    button("folder-input", "Mover para…", () => moveItem(plugin, ...plugin.store.index.topmost(items())));
+    button("trash-2", "Excluir", () => confirmDeleteMany(plugin, plugin.store.index.topmost(items()))).addClass("mod-warning");
+    const clear = bar.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Limpar seleção" } });
+    setIcon(clear, "x");
+    clear.addEventListener("click", () => {
+      selected.clear();
+      this.refresh();
+    });
+  }
 }
 
 /** Cabeçalho do título, com o botão que abre tudo ou, se já está tudo aberto, recolhe tudo. */
@@ -228,6 +329,7 @@ function renderDraft(body: HTMLElement, ctx: ViewContext, draft: Draft, at: Draf
   const tr = createEl("tr", { cls: "wi-row wi-draft" });
   body.insertBefore(tr, at.before);
   if (tree) tr.createEl("td", { cls: "wi-col-handle" });
+  tr.createEl("td", { cls: "wi-col-check" });
   const cells = new Map(config.columns.map((c) => [c, tr.createEl("td", { cls: `wi-col-${c}` })]));
   const actions = tr.createEl("td", { cls: "wi-col-actions" });
   const box = (cells.get("title") ?? actions).createDiv({ cls: "wi-title-cell" });
@@ -371,7 +473,7 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 /**
  * Arrastar pela alça. Sobre o meio de uma linha: entra nela (vira o último filho).
  * Entre linhas: a altura escolhe a posição e o deslocamento horizontal escolhe o recuo,
- * limitado pelas linhas vizinhas.
+ * limitado pelas linhas vizinhas. Arrastar uma linha marcada leva todas as marcadas.
  */
 function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLElement, ctx: ViewContext, baseDepth: number): void {
   if (down.button !== 0) return;
@@ -384,15 +486,19 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
   const from = shown.findIndex((r) => r.item.id === item.id);
   if (from < 0) return;
   const self = shown[from];
-  let to = from + 1;
-  while (to < shown.length && shown[to].depth > self.depth) to++;
-  const moving = shown.slice(from, to);
-  const others = [...shown.slice(0, from), ...shown.slice(to)];
+  const { selected } = ctx.state;
+  const inOrder = ctx.rows.map((r) => r.item.id).filter((id) => selected.has(id));
+  const roots = selected.has(item.id) ? index.topmost(inOrder) : [item];
+  const ids = roots.map((i) => i.id);
+  const carried = (id: string) => ids.some((root) => root === id || index.isDescendant(id, root));
+  const moving = shown.filter((r) => carried(r.item.id));
+  const others = shown.filter((r) => !carried(r.item.id));
+  const siblingsOf = (parent: string | null) => index.children(parent).filter((s) => !ids.includes(s.id));
   const indentPx = parseFloat(getComputedStyle(self.tr).fontSize) * INDENT_EM;
   const titleCell = self.tr.querySelector<HTMLElement>(".wi-col-title") ?? self.tr;
   const scroller = scrollParent(wrap);
   const canGo = (parent: string | null) =>
-    parent === item.parent_id || index.canMove(item.id, parent).ok || (item.type === "activity" && index.canMove(item.id, parent, "task").ok);
+    roots.every((i) => parent === i.parent_id || index.canMove(i.id, parent).ok || (i.type === "activity" && index.canMove(i.id, parent, "task").ok));
 
   const line = wrap.createDiv({ cls: "wi-drop-line" });
   line.hide();
@@ -429,7 +535,7 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
       if (f > (1 - INTO_BAND) / 2 && f < (1 + INTO_BAND) / 2) {
         const parent = over.item.id;
         const ok = canGo(parent);
-        target = { parent, index: index.children(parent).filter((s) => s.id !== item.id).length, ok };
+        target = { parent, index: siblingsOf(parent).length, ok };
         line.hide();
         setInto(over.tr, ok);
         return;
@@ -458,10 +564,10 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
       let anchor = prev.item;
       for (let k = prev.depth; k > d; k--) anchor = (anchor.parent_id && index.get(anchor.parent_id)) || anchor;
       parent = anchor.parent_id;
-      at = index.children(parent).filter((s) => s.id !== item.id).findIndex((s) => s.id === anchor.id) + 1;
+      at = siblingsOf(parent).findIndex((s) => s.id === anchor.id) + 1;
     } else {
       parent = next ? next.item.parent_id : item.parent_id;
-      at = next ? index.children(parent).filter((s) => s.id !== item.id).findIndex((s) => s.id === next.item.id) : 0;
+      at = next ? siblingsOf(parent).findIndex((s) => s.id === next.item.id) : 0;
     }
     const ok = canGo(parent);
     target = { parent, index: Math.max(0, at), ok };
@@ -502,7 +608,8 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
       ghost = doc.body.createDiv({ cls: "wi-drag-ghost" });
       typeIcon(ghost, item.type);
       ghost.createSpan({ text: item.title });
-      if (moving.length > 1) ghost.createSpan({ cls: "wi-drag-ghost-count", text: `+${moving.length - 1}` });
+      const more = (roots.length > 1 ? roots.length : moving.length) - 1;
+      if (more) ghost.createSpan({ cls: "wi-drag-ghost-count", text: `+${more}` });
     }
     if (ghost) {
       ghost.style.left = `${e.clientX + 14}px`;
@@ -526,8 +633,13 @@ function startRowDrag(down: PointerEvent, item: Item, shown: Row[], wrap: HTMLEl
     const t = target;
     if (!started || e.type !== "pointerup" || !t) return;
     if (!t.ok) {
-      const why = index.canMove(item.id, t.parent);
-      new Notice(why.ok ? "Não dá para mover aqui." : why.reason);
+      const why = roots.map((i) => index.canMove(i.id, t.parent)).find((c) => !c.ok);
+      new Notice(why && !why.ok ? why.reason : "Não dá para mover aqui.");
+      return;
+    }
+    if (roots.length > 1) {
+      const converted = guard(() => store.reorderMany(ids, t.parent, t.index));
+      if (converted) new Notice(`${converted === 1 ? "1 atividade virou tarefa" : `${converted} atividades viraram tarefas`}: atividade só fica direto dentro de projeto.`);
       return;
     }
     const sameSpot = t.parent === item.parent_id && index.children(item.parent_id).findIndex((s) => s.id === item.id) === t.index;

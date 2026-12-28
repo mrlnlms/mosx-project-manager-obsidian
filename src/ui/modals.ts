@@ -144,14 +144,14 @@ export class ItemSuggestModal extends SuggestModal<ItemChoice> {
   }
 }
 
-/** Escolhas de "Mover para…": pais válidos segundo canMove, mais "sem pai" se permitido. */
-export function moveChoices(index: ItemIndex, id: string): ItemChoice[] {
+/** Escolhas de "Mover para…": pais que servem para todos os itens, segundo canMove, mais "sem pai" se permitido. */
+export function moveChoices(index: ItemIndex, ids: string[]): ItemChoice[] {
+  const fits = (parent: string | null) => ids.every((id) => index.canMove(id, parent).ok);
   const out: ItemChoice[] = [];
-  if (index.canMove(id, null).ok) out.push({ item: null, label: "(sem pai — caixa de entrada)" });
-  const cur = index.get(id);
+  if (fits(null)) out.push({ item: null, label: "(sem pai — caixa de entrada)" });
   for (const it of index.all()) {
-    if (it.id === cur?.parent_id) continue;
-    if (index.canMove(id, it.id).ok) out.push({ item: it, label: index.pathOf(it.id).text });
+    if (ids.every((id) => index.get(id)?.parent_id === it.id)) continue;
+    if (fits(it.id)) out.push({ item: it, label: index.pathOf(it.id).text });
   }
   return out.sort((a, b) => (a.item === null ? -1 : b.item === null ? 1 : a.label.localeCompare(b.label, "pt")));
 }

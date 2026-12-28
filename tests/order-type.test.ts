@@ -43,6 +43,27 @@ describe("ordem manual", () => {
     expect(ids(store.children("act-planejamento")).at(-1)).toBe(n.id);
   });
 
+  it("vários de uma vez: ficam juntos, na ordem dada; se um não puder, nenhum muda", async () => {
+    const { store } = await makeStore("");
+    const p = store.create({ type: "project", title: "P" });
+    const q = store.create({ type: "project", title: "Q" });
+    const make = (title: string, parent_id: string, type: "task" | "activity" = "task") => store.create({ type, title, parent_id, place: "last" });
+    const a = make("a", p.id);
+    const a1 = make("a1", a.id);
+    const b = make("b", p.id);
+    const act = make("act", p.id, "activity");
+    const x = make("x", q.id);
+    make("y", q.id);
+    expect(store.index.topmost([a.id, a1.id, b.id]).map((i) => i.title)).toEqual(["a", "b"]);
+    expect(store.reorderMany([b.id, a.id], q.id, 1)).toBe(0);
+    expect(store.children(q.id).map((i) => i.title)).toEqual(["x", "b", "a", "y"]);
+    expect(store.children(a.id).map((i) => i.title)).toEqual(["a1"]);
+    expect(() => store.reorderMany([b.id, p.id], x.id, 0)).toThrow();
+    expect(store.get(b.id)?.parent_id).toBe(q.id);
+    expect(store.reorderMany([act.id, b.id], x.id, 0)).toBe(1); // atividade fora de projeto vira tarefa
+    expect(store.children(x.id).map((i) => [i.title, i.type])).toEqual([["act", "task"], ["b", "task"]]);
+  });
+
   it("reorder com outro pai move e valida a hierarquia", async () => {
     const { store } = await makeStore();
     store.reorder("tsk-escrever-plano-de-pesquisa", "act-recrutamento", 0);

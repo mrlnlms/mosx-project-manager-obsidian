@@ -1,11 +1,13 @@
 // Gantt (SPEC §6.2), com arrastar datas e desenhar dependências (desvio: ver CLAUDE.md).
 import { Menu } from "obsidian";
 import type { Zoom } from "../blocks/config";
-import { dependencyConflict, dragDates, ganttSpan, type DragMode } from "../model/calendar";
+import { dependencyConflict, dragDates, drawnDates, ganttSpan, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
-import type { Item } from "../model/types";
+import { keepOrder } from "../model/query";
+import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
-import { STATUS_LABEL, emptyState, fmtRange, guard, typeIcon, type ViewContext } from "./shared";
+import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
+import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, typeIcon, type Draft, type ViewContext } from "./shared";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
 const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -13,6 +15,8 @@ const PAD_DAYS = 3;
 /** Altura de cada linha (igual ao CSS .wi-gantt-row). */
 const ROW_H = 24;
 const DRAG_THRESHOLD = 3;
+/** Largura da coluna de nomes, em em (igual ao CSS --wi-gantt-label). */
+const LABEL_EM = 16;
 /** Distância da bolinha de dependência até o fim da barra. */
 const LINK_GAP = 12;
 
@@ -29,35 +33,62 @@ interface Geometry {
 }
 
 export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
-  const zoom = ctx.config.zoom;
+  const { state } = ctx;
+  const { zoom, show_undated: showUndated } = ctx.config;
   const px = PX_PER_DAY[zoom];
-  const minDepth = ctx.rows.reduce((m, r) => Math.min(m, r.depth), Infinity);
-  const all: GanttRow[] = ctx.rows.map((r) => ({ item: r.item, depth: r.depth - minDepth, span: ganttSpan(r.item) }));
+  const kept = keepOrder(ctx.rows, state.ganttOrder);
+  state.ganttOrder = new Map(kept.map((r, i) => [r.item.id, i]));
+  const minDepth = kept.reduce((m, r) => Math.min(m, r.depth), Infinity);
+  const all: GanttRow[] = kept.map((r) => ({ item: r.item, depth: r.depth - minDepth, span: ganttSpan(r.item) }));
   const dated = all.filter((r) => r.span.shape !== "none");
-  const undated = all.filter((r) => r.span.shape === "none");
+  const rows = showUndated ? all : dated;
+  const hidden = all.length - rows.length;
 
-  if (!dated.length) {
-    emptyState(el, undated.length ? `Nenhum item com data (${undated.length} sem data).` : "Nenhum item.");
-    if (ctx.config.show_undated) undatedSection(el, undated, ctx);
-    return;
-  }
+  // o item novo nasce sem data: com esses ocultos, sumiria ao ser gravado
+  const types = showUndated ? creatableTypes(ctx) : [];
+  if (state.draft && !types.includes(state.draft.type)) state.draft = null;
+  const redraw = () => {
+    const old = el.querySelector<HTMLElement>(".wi-gantt");
+    const left = old && old.scrollLeft + Number(old.dataset.wiOrigin);
+    el.empty();
+    renderGantt(el, ctx);
+    const next = el.querySelector<HTMLElement>(".wi-gantt");
+    if (next && left !== null) next.scrollLeft = left - Number(next.dataset.wiOrigin);
+  };
+  const open = (place?: "first") => {
+    if (!state.draft || state.draft.place !== place) {
+      if (state.draft) saveDraft(ctx, state.draft);
+      state.draft = newDraft(ctx, types, { place });
+      redraw();
+    }
+    focusDraft(el);
+  };
+  const inBar = toolbarButton(ctx, types.length ? () => open("first") : null);
+  if (types.length && !inBar && rows.length) addButton(el.createDiv({ cls: "wi-add-row" }), () => open("first"));
 
-  let min = dated[0].span.from as string;
-  let max = dated[0].span.to as string;
-  for (const r of dated) {
-    if ((r.span.from as string) < min) min = r.span.from as string;
-    if ((r.span.to as string) > max) max = r.span.to as string;
-  }
-  const from = addDays(min, -PAD_DAYS);
-  const to = addDays(max, PAD_DAYS);
-  const days = diffDays(from, to) + 1;
+  if (hidden) el.createDiv({ cls: "wi-muted wi-gantt-note", text: `${hidden} sem data (ocultos).` });
+  if (rows.length || state.draft) drawChart(el, rows, ctx, types, rows.length ? undefined : redraw);
+  else if (!hidden) emptyState(el);
+  if (types.length) addButton(el.createDiv({ cls: "wi-add-row" }), () => open());
+}
+
+function drawChart(el: HTMLElement, rows: GanttRow[], ctx: ViewContext, types: ItemType[], onDraftClose?: () => void): void {
+  const { zoom } = ctx.config;
+  const { draft } = ctx.state;
+  const px = PX_PER_DAY[zoom];
+  const dates = rows.flatMap((r) => (r.span.from && r.span.to ? [r.span.from, r.span.to] : []));
+  // para marcar datas é preciso ter o hoje à mão
+  if (!dates.length || rows.some((r) => r.span.shape === "none")) dates.push(ctx.today);
+  dates.sort();
+  const from = addDays(dates[0], -PAD_DAYS);
+  // completa o painel: sobra espaço para marcar períodos à frente
+  const room = (el.clientWidth || 900) - LABEL_EM * parseFloat(getComputedStyle(el).fontSize || "13") - 2;
+  const days = Math.max(diffDays(from, dates[dates.length - 1]) + 1 + PAD_DAYS, Math.floor(room / px));
+  const to = addDays(from, days - 1);
   const width = Math.round(days * px);
   const geo: Geometry = { from, px, x: (day: string) => diffDays(from, day) * px };
 
-  if (undated.length && !ctx.config.show_undated)
-    el.createDiv({ cls: "wi-muted wi-gantt-note", text: `${undated.length} sem data (ocultos).` });
-
-  const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt" } });
+  const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt", "data-wi-origin": String(diffDays("2000-01-01", from) * px) } });
   scroller.style.setProperty("--wi-gantt-width", `${width}px`);
 
   const axis = scroller.createDiv({ cls: "wi-gantt-row wi-gantt-axis" });
@@ -68,21 +99,32 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
     t.style.left = `${geo.x(tick.day)}px`;
   }
 
+  // fora do corpo: as setas de dependência contam as linhas dele
+  if (draft?.place === "first") draftRow(scroller, draft, ctx, types, onDraftClose);
   const body = scroller.createDiv({ cls: "wi-gantt-body" });
   const svg = body.createSvg("svg", { cls: "wi-gantt-links" });
   svg.setAttribute("width", String(width));
-  svg.setAttribute("height", String(dated.length * ROW_H));
+  svg.setAttribute("height", String(rows.length * ROW_H));
   defineArrowheads(svg);
 
-  dated.forEach((r) => row(body, svg, r, ctx, geo));
-  drawDependencies(svg, dated, ctx, geo);
+  rows.forEach((r) => row(body, svg, r, ctx, geo));
+  drawDependencies(svg, rows, ctx, geo);
+  if (draft && !draft.place) draftRow(scroller, draft, ctx, types, onDraftClose);
 
   if (ctx.today >= from && ctx.today <= to) {
     const line = body.createDiv({ cls: "wi-gantt-today", attr: { "data-day": ctx.today, "aria-label": "Hoje" } });
     line.style.left = `calc(var(--wi-gantt-label) + ${geo.x(ctx.today) + px / 2}px)`;
+    // abre no hoje; um redesenho repõe a posição em que estava
+    if (width > room) scroller.scrollLeft = Math.max(0, geo.x(ctx.today) - room / 4);
   }
+}
 
-  if (ctx.config.show_undated && undated.length) undatedSection(el, undated, ctx);
+/** Linha nova: o nome na coluna de nomes e o tipo ao lado. */
+function draftRow(parent: HTMLElement, draft: Draft, ctx: ViewContext, types: ItemType[], onClose?: () => void): void {
+  const line = parent.createDiv({ cls: "wi-gantt-row wi-draft" });
+  const label = line.createDiv({ cls: "wi-gantt-label" });
+  const track = line.createDiv({ cls: "wi-gantt-track" });
+  bindDraft(line, draftTitle(label, draft), draftType(track, draft, types), ctx, onClose);
 }
 
 function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContext, geo: Geometry): void {
@@ -93,6 +135,9 @@ function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContex
   typeIcon(label, item.type);
   label.createSpan({ cls: "wi-gantt-title", text: item.title });
   const track = line.createDiv({ cls: "wi-gantt-track" });
+  label.addEventListener("click", () => void editItem(ctx.plugin, item));
+  enableDraw(track, item, ctx, geo);
+  if (span.shape === "none") return;
   const from = span.from as string;
   const to = span.to as string;
   const tip = `${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`;
@@ -120,10 +165,73 @@ function row(body: HTMLElement, svg: SVGSVGElement, r: GanttRow, ctx: ViewContex
 
   enableDateDrag(mark, link, svg, item, ctx, geo);
   enableLinkDrag(link, svg, body, item, ctx);
-  label.addEventListener("click", () => void editItem(ctx.plugin, item));
 }
 
-/** Arrastar a barra (move), as bordas (início/fim) ou o marco. Clique sem arrastar abre o modal. */
+/**
+ * Linha de item sem data, ou só com uma delas: clicar marca o dia e arrastar marca o período.
+ * O que vai ser marcado aparece já ao passar o cursor. No toque, arrastar rola; tocar marca.
+ */
+function enableDraw(track: HTMLElement, item: Item, ctx: ViewContext, geo: Geometry): void {
+  if (item.type === "meeting" || (item.start && item.end)) return;
+  track.addClass("wi-gantt-drawable");
+  const doc = track.ownerDocument;
+  let ghost: HTMLElement | null = null;
+  let anchor: string | null = null;
+
+  const dayAt = (e: PointerEvent) => addDays(geo.from, Math.max(0, Math.floor((e.clientX - track.getBoundingClientRect().left) / geo.px)));
+  const clear = () => {
+    ghost?.remove();
+    ghost = null;
+  };
+  const show = (e: PointerEvent) => {
+    const day = dayAt(e);
+    const next = drawnDates(item, anchor ?? day, day);
+    ghost ??= track.createDiv({ cls: "wi-gantt-draw" });
+    ghost.style.left = `${geo.x(next.start)}px`;
+    ghost.style.width = `${(diffDays(next.start, next.end) + 1) * geo.px}px`;
+    ghost.dataset.dates = next.start === next.end ? fmtDate(next.start) : fmtRange({ ...item, ...next });
+    return next;
+  };
+  track.addEventListener("pointermove", (e) => {
+    if (anchor || e.pointerType === "touch" || track.closest(".wi-drag-active")) return;
+    // sobre o marco ou a bolinha de dependência, o clique é deles
+    if (e.target === track || e.target === ghost) show(e);
+    else clear();
+  });
+  track.addEventListener("pointerleave", () => {
+    if (!anchor) clear();
+  });
+  track.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0) return;
+    if (down.pointerType !== "touch") down.preventDefault();
+    anchor = dayAt(down);
+    // trava o redesenho já no clique (ver table.ts: startRowDrag)
+    const block = track.closest(".wi-block");
+    block?.addClass("wi-drag-active");
+    const focused = doc.activeElement;
+    if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
+    show(down);
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId === down.pointerId) show(e);
+    };
+    const finish = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      doc.removeEventListener("pointermove", onMove);
+      doc.removeEventListener("pointerup", finish);
+      doc.removeEventListener("pointercancel", finish);
+      block?.removeClass("wi-drag-active");
+      const next = e.type === "pointerup" ? show(e) : null;
+      anchor = null;
+      // gravado: a marcação fica na tela até o redesenho trocar pela barra
+      if (!next || !guard(() => ctx.plugin.store.update(item.id, next))) clear();
+    };
+    doc.addEventListener("pointermove", onMove);
+    doc.addEventListener("pointerup", finish);
+    doc.addEventListener("pointercancel", finish);
+  });
+}
+
+/** Arrastar a barra (move), as bordas (início/fim) ou o marco. Clique sem arrastar abre o painel lateral. */
 function enableDateDrag(
   mark: HTMLElement,
   link: HTMLElement,
@@ -290,7 +398,7 @@ function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext
     const j = pos.get(r.item.id) as number;
     for (const pre of index.dependencies(r.item.id)) {
       const i = pos.get(pre.id);
-      if (i === undefined) continue;
+      if (i === undefined || !rows[i].span.to || !r.span.from) continue;
       const preSpan = rows[i].span;
       const x1 = geo.x(preSpan.to as string) + (preSpan.shape === "bar" ? geo.px : geo.px / 2);
       const x2 = geo.x(r.span.from as string) + (r.span.shape === "bar" ? 0 : geo.px / 2 - 5);
@@ -320,17 +428,6 @@ function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext
         menu.showAtMouseEvent(e);
       });
     }
-  }
-}
-
-function undatedSection(el: HTMLElement, rows: GanttRow[], ctx: ViewContext): void {
-  const sec = el.createDiv({ cls: "wi-gantt-undated" });
-  sec.createDiv({ cls: "wi-gantt-undated-head", text: "Sem datas" });
-  for (const r of rows) {
-    const line = sec.createDiv({ cls: "wi-gantt-undated-row", attr: { "data-id": r.item.id } });
-    typeIcon(line, r.item.type);
-    line.createSpan({ text: r.item.title });
-    line.addEventListener("click", () => void editItem(ctx.plugin, r.item));
   }
 }
 

@@ -572,6 +572,100 @@
   margin-inline-start: auto;
   font-size: var(--font-ui-smaller);
 }
+.wi-cal-undated + .wi-add-top {
+  margin-inline-start: 0;
+}
+.wi-block .wi-cal-undated.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+/* a lista fica ao lado; sem espaço, desce */
+.wi-cal-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--size-4-3);
+}
+.wi-cal-main > .wi-cal {
+  flex: 1 1 30em;
+  min-width: 0;
+}
+.wi-cal-tray {
+  flex: 0 1 16em;
+  min-width: 12em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+.wi-cal-tray-head {
+  padding: 2px var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.wi-cal-tray-list {
+  max-height: 32em;
+  overflow-y: auto;
+  padding: var(--size-4-1);
+}
+.wi-cal-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  padding: 2px var(--size-4-1);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-small);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.wi-cal-chip:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-cal-chip.wi-dragging {
+  opacity: 0.3;
+}
+.wi-cal-chip-text {
+  min-width: 0;
+}
+.wi-cal-chip-title,
+.wi-cal-chip-path {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wi-cal-chip-path {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+.wi-cal-can-add:hover {
+  background: var(--background-modifier-hover);
+}
+/* cartão do item novo, por cima do dia: a célula é estreita para o nome */
+.wi-cal-draft {
+  grid-row: 2 / -1;
+  align-self: start;
+  justify-self: start;
+  z-index: 3;
+  width: 16em;
+  padding: var(--size-4-2);
+  background: var(--background-primary);
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow-s);
+}
+.wi-cal-draft-end {
+  justify-self: end;
+}
+.wi-cal-draft-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+}
+.wi-block .wi-cal-draft select.wi-type-select {
+  width: auto;
+}
 
 .wi-cal {
   border-top: 1px solid var(--background-modifier-border);
@@ -832,20 +926,38 @@
   pointer-events: none;
 }
 
-.wi-gantt-undated {
-  margin-top: var(--size-4-2);
+.wi-gantt-drawable {
+  cursor: crosshair;
 }
-.wi-gantt-undated-head {
+.wi-gantt-draw {
+  position: absolute;
+  top: 4px;
+  height: 16px;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--interactive-accent) 45%, transparent);
+  pointer-events: none;
+  z-index: 2;
+}
+.wi-gantt-draw::after {
+  content: attr(data-dates);
+  position: absolute;
+  inset-inline-start: calc(100% + 6px);
+  line-height: 16px;
+  font-size: var(--font-ui-smaller);
   color: var(--text-muted);
-  font-weight: var(--font-semibold);
-  margin-bottom: var(--size-4-1);
+  background: var(--background-primary);
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  white-space: nowrap;
 }
-.wi-gantt-undated-row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-1);
-  padding: 2px 0;
-  cursor: var(--cursor);
+.wi-block .wi-gantt-row.wi-draft input.wi-draft-title {
+  height: 100%;
+}
+.wi-block .wi-gantt-row.wi-draft select.wi-type-select {
+  position: sticky;
+  inset-inline-start: var(--wi-gantt-label);
+  width: auto;
+  height: 100%;
 }
 
 /* ---------- painel lateral ---------- */
@@ -1188,6 +1300,46 @@
 }
 .wi-row.wi-drop-into .wi-cell-input {
   background: transparent;
+}
+
+/* ---------- tabela: seleção ---------- */
+.wi-block .wi-table .wi-col-check {
+  min-width: 0;
+  padding: 0;
+  text-align: center;
+}
+.wi-block input.wi-check {
+  display: block;
+  margin: 0 auto;
+}
+@media (hover: hover) {
+  .wi-table-wrap:not(.wi-has-selection) tr:not(:hover) .wi-check:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+.wi-block .wi-table tr.wi-selected:not(.wi-drop-into) > td {
+  /* vence as listras de tabela do Obsidian; cor opaca: a coluna de ações passa por cima das outras ao rolar */
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+}
+.wi-add-row:has(> .wi-bulk:empty:last-child) {
+  display: none;
+}
+.wi-add-row:has(> .wi-bulk:not(:empty)) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--background-primary);
+}
+.wi-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-inline-end: auto;
+}
+.wi-bulk-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
 }
 
 /* ---------- hub ---------- */

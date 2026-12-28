@@ -108,7 +108,7 @@ export function hubConfig(state: HubState): Record<string, unknown> {
       status: tab === "kanban" ? null : HUB_STATUS[f.status].value,
       new_type: newType(f),
       ...(tab === "table" ? { columns } : {}),
-      ...(tab === "gantt" ? { zoom: "month" } : {}),
+      ...(tab === "gantt" ? { zoom: "week" } : {}),
     };
   };
   return { views: HUB_TABS.map((t) => view(t.key, t.name)) };

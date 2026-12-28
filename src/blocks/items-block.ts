@@ -101,7 +101,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     if (this.containerEl.querySelector(".wi-drag-active") || this.containerEl.matches(".wi-drag-active")) return true;
     const a = this.containerEl.ownerDocument.activeElement;
     if (!(a instanceof HTMLElement) || !this.containerEl.contains(a)) return false;
-    if (!a.matches("input, select, textarea")) return false;
+    if (!a.matches("input:not([type=checkbox]), select, textarea")) return false;
     // a própria ação do campo pediu redesenho (ex.: Tab na tabela muda o recuo); o foco volta por data-wi-key
     if (a.dataset.wiRerender) return false;
     if (a.matches(".wi-new-input") && !(a as HTMLInputElement).value) return false;
@@ -113,7 +113,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     const el = this.containerEl;
     const active = el.ownerDocument.activeElement;
     const focusKey = active instanceof HTMLElement && el.contains(active) ? active.getAttribute("data-wi-key") : null;
-    const scrollers = [...el.querySelectorAll<HTMLElement>("[data-wi-scroll]")].map((s) => [s.dataset.wiScroll, s.scrollLeft, s.scrollTop] as const);
+    const scrollers = [...el.querySelectorAll<HTMLElement>("[data-wi-scroll]")].map((s) => [s.dataset.wiScroll, s.scrollLeft + Number(s.dataset.wiOrigin ?? 0), s.scrollTop] as const);
     el.empty();
     el.addClass("wi-block");
     try {
@@ -126,7 +126,8 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     for (const [key, left, top] of scrollers) {
       const s = el.querySelector<HTMLElement>(`[data-wi-scroll="${key}"]`);
       if (s) {
-        s.scrollLeft = left;
+        // wiOrigin: onde o conteúdo começa; se mudar (Gantt com datas novas), o que se via continua no lugar
+        s.scrollLeft = left - Number(s.dataset.wiOrigin ?? 0);
         s.scrollTop = top;
       }
     }
@@ -163,7 +164,7 @@ export class ItemsBlock extends LiveBlock {
   }
 
   protected initialState(): ViewState {
-    return { collapsed: new Set(), month: null, draft: null };
+    return { collapsed: new Set(), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set() };
   }
 
   /** Barra entre as abas e a view (filtros do hub); null se não houver. */
@@ -198,6 +199,7 @@ export class ItemsBlock extends LiveBlock {
         });
         b.addEventListener("click", () => {
           if (i === this.plugin.getTab(key)) return;
+          this.tabStates[i]?.ganttOrder.clear();
           this.plugin.setTab(key, i);
           this.render();
         });

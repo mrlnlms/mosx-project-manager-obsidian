@@ -59,19 +59,59 @@ export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, it
   }
 }
 
-export function moveItem(plugin: WorkItemsPlugin, item: Item): void {
+export function moveItem(plugin: WorkItemsPlugin, ...items: Item[]): void {
+  const choices = moveChoices(plugin.store.index, items.map((i) => i.id));
+  if (!choices.length) {
+    new Notice("Não há um lugar que sirva para todos os itens selecionados.");
+    return;
+  }
   new ItemSuggestModal(
     plugin.app,
-    () => moveChoices(plugin.store.index, item.id),
-    `Mover "${item.title}" para…`,
+    () => choices,
+    items.length === 1 ? `Mover "${items[0].title}" para…` : `Mover ${items.length} itens para…`,
     (choice) => {
       try {
-        plugin.store.move(item.id, choice.item?.id ?? null);
+        const parent = choice.item?.id ?? null;
+        for (const i of items) if (i.parent_id !== parent) plugin.store.move(i.id, parent);
       } catch (e) {
         new Notice(e instanceof Error ? e.message : String(e));
       }
     },
   ).open();
+}
+
+/** Exclusão em lote: um item dentro de outro da lista já vai junto com ele. */
+export function confirmDeleteMany(plugin: WorkItemsPlugin, items: Item[]): void {
+  if (items.length === 1) {
+    confirmDelete(plugin, items[0]);
+    return;
+  }
+  const { index } = plugin.store;
+  const all = items.flatMap((i) => index.subtree(i.id, { includeSelf: true }));
+  const inside = all.length - items.length;
+  const lines = [`Excluir ${items.length} itens${inside ? ` e ${inside} dentro deles` : ""}?`];
+  if (all.some((i) => i.note)) lines.push("As notas ligadas não serão apagadas: continuam no vault.");
+  new ConfirmModal(plugin.app, "Excluir itens", lines.join("\n"), "Excluir", () => removeWithUndo(plugin, items, () => `${all.length} itens excluídos.`)).open();
+}
+
+/** Exclui e mostra o aviso com "Desfazer". */
+function removeWithUndo(plugin: WorkItemsPlugin, items: Item[], message: (removed: Item[]) => string): void {
+  const removed: Item[] = [];
+  try {
+    for (const i of items) removed.push(...plugin.store.remove(i.id));
+  } catch (e) {
+    new Notice(e instanceof Error ? e.message : String(e));
+  }
+  if (!removed.length) return;
+  const text = createFragment((f) => {
+    f.createDiv({ text: message(removed) });
+    const undo = f.createEl("button", { text: "Desfazer", cls: "wi-undo" });
+    undo.addEventListener("click", () => {
+      plugin.store.restore(removed);
+      notice.hide();
+    });
+  });
+  const notice = new Notice(text, 15000);
 }
 
 export function confirmDelete(plugin: WorkItemsPlugin, item: Item): void {
@@ -89,22 +129,11 @@ export function confirmDelete(plugin: WorkItemsPlugin, item: Item): void {
         ? "1 item tem nota ligada. A nota não será apagada: continua no vault."
         : `${withNotes} itens têm nota ligada. As notas não serão apagadas: continuam no vault.`,
     );
-  new ConfirmModal(plugin.app, item.type === "project" ? "Excluir projeto e itens" : "Excluir item", lines.join("\n"), "Excluir", () => {
-    try {
-      const removed = plugin.store.remove(item.id);
-      const text = createFragment((f) => {
-        f.createDiv({ text: removed.length === 1 ? `"${item.title}" excluído.` : `"${item.title}" e ${removed.length - 1} dentro dele excluídos.` });
-        const undo = f.createEl("button", { text: "Desfazer", cls: "wi-undo" });
-        undo.addEventListener("click", () => {
-          plugin.store.restore(removed);
-          notice.hide();
-        });
-      });
-      const notice = new Notice(text, 15000);
-    } catch (e) {
-      new Notice(e instanceof Error ? e.message : String(e));
-    }
-  }).open();
+  new ConfirmModal(plugin.app, item.type === "project" ? "Excluir projeto e itens" : "Excluir item", lines.join("\n"), "Excluir", () =>
+    removeWithUndo(plugin, [item], (removed) =>
+      removed.length === 1 ? `"${item.title}" excluído.` : `"${item.title}" e ${removed.length - 1} dentro dele excluídos.`,
+    ),
+  ).open();
 }
 
 /** Escolhe um pré-requisito para `item` (só os permitidos por canDepend). */
