@@ -44,7 +44,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     const l = (await app.vault.adapter.read(path)).split("\n").find((x) => x.includes(`"id":"${id}"`));
     return l ? JSON.parse(l) : null;
   };
-  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture };
+  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables };
   const back = app.workspace.activeLeaf;
   let leaf = null;
   let root = null;
@@ -86,6 +86,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
 
   try {
     plugin.saveData = async () => {};
+    plugin.tables = {};
     Element.prototype.setPointerCapture = function (id) {
       if (id !== 77) real.capture.call(this, id); // ponteiro sintético não pode ser capturado
     };
@@ -224,6 +225,95 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await reveal("act-recrutamento");
       assert(q("act-recrutamento").textContent.includes("Mudou escondido"), "voltou desatualizado");
     });
+    const head = (col, sel) => root.querySelector(`th.wi-col-${col} ${sel}`);
+    const visible = () => [...root.querySelectorAll("tr[data-id]")].map((r) => r.dataset.id);
+    /** Clica e espera a tabela ser refeita. */
+    const redrawn = async (act) => {
+      const old = root.querySelector(".wi-table");
+      act();
+      await until("redesenho", () => !old.isConnected);
+    };
+    const clearHead = () => {
+      for (const s of blockOf(root).tabStates) s?.popover?.close();
+      plugin.tables = {};
+      blockOf(root).render();
+    };
+    await check("cabeçalho: ordenar mantém os filhos sob o pai; o terceiro clique volta", async () => {
+      const before = visible().join();
+      await redrawn(() => head("title", ".wi-th-sort").click());
+      assert(root.querySelector("th.wi-col-title").getAttribute("aria-sort") === "ascending", "sem indicação da ordem");
+      const roots = store.index.roots().map((i) => i.id);
+      const titles = visible().filter((id) => roots.includes(id)).map((id) => store.get(id).title);
+      const want = [...titles].sort(new Intl.Collator("pt", { numeric: true }).compare);
+      assert(titles.length > 1 && titles.join("|") === want.join("|"), "raízes fora de ordem");
+      const ids = visible();
+      for (const id of ids) {
+        const p = store.index.parentOf(store.get(id));
+        if (p && ids.includes(p.id)) assert(ids.indexOf(p.id) < ids.indexOf(id), `${id} saiu de dentro do pai`);
+      }
+      assert(!root.querySelector(".wi-drag-handle"), "a alça de arraste continua");
+      await redrawn(() => head("title", ".wi-th-sort").click());
+      assert(root.querySelector("th.wi-col-title").getAttribute("aria-sort") === "descending", "não inverteu");
+      await redrawn(() => head("title", ".wi-th-sort").click());
+      assert(visible().join() === before, "não voltou à ordem do bloco");
+    });
+    await check("cabeçalho: filtro por texto traz os pais, e a janela continua aberta", async () => {
+      const total = visible().length;
+      head("title", ".wi-th-filter").click();
+      const input = await until("janela", () => document.querySelector(".wi-filter-pop input"));
+      assert(document.activeElement === input, "o campo não recebeu o foco");
+      await redrawn(() => {
+        input.value = "planejamento";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      assert(input.isConnected && document.activeElement === input, "a janela fechou ou perdeu o foco");
+      const n = visible().length;
+      assert(n > 0 && n < total, `linhas: ${n} de ${total}`);
+      assert(root.querySelector(".wi-row.wi-context"), "sem o pai como contexto");
+      assert(root.querySelector(".wi-filter-note"), "sem o aviso de filtro");
+      const box = input.closest(".wi-filter-pop").getBoundingClientRect();
+      assert(box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight, "janela fora da tela");
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      assert(!document.querySelector(".wi-filter-pop"), "Esc não fechou");
+      root.querySelector("th .wi-check").click();
+      const picked = parseInt(root.querySelector(".wi-bulk-count").textContent);
+      assert(picked === n - root.querySelectorAll(".wi-context").length, `selecionou ${picked}: os pais de contexto entraram`);
+      root.querySelector("th .wi-check").click();
+      await redrawn(() => root.querySelector(".wi-filter-note button").click());
+      assert(visible().length === total, "limpar não trouxe tudo de volta");
+    });
+    await check("cabeçalho: item criado com filtro ligado não some", async () => {
+      head("status", ".wi-th-filter").click();
+      const label = [...document.querySelectorAll(".wi-filter-pop .wi-filter-option")].find((l) => l.textContent === "Fazendo");
+      await redrawn(() => label.querySelector("input").click());
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      assert(!document.querySelector(".wi-filter-pop"), "clicar fora não fechou");
+      assert(visible().every((id) => store.get(id).status === "doing" || q(id).matches(".wi-context")), "linha fora do filtro");
+      root.querySelector(".wi-add-btn").click();
+      const input = await until("linha nova", () => root.querySelector(".wi-draft-title"));
+      input.value = "Criada com filtro";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const item = await until("item novo", () => store.index.all().find((i) => i.title === "Criada com filtro"));
+      root.querySelector(".wi-draft-title")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await until("linha do item novo", () => q(item.id));
+      assert(item.status === "todo", "o teste precisa de um item fora do filtro");
+      clearHead();
+    });
+    await check("cabeçalho: arrastar a borda muda só aquela coluna; duplo clique volta", async () => {
+      const width = (c) => root.querySelector(`th.wi-col-${c}`).getBoundingClientRect().width;
+      root.querySelector("th.wi-col-status").scrollIntoView({ block: "center" });
+      const [title, status, end] = ["title", "status", "end"].map(width);
+      const edge = head("status", ".wi-th-resize");
+      const [x, y] = center(edge);
+      await redrawn(() => void drag(edge, x + 60, y));
+      assert(Math.abs(width("status") - status - 60) < 2, `status foi de ${status} para ${width("status")}`);
+      assert(Math.abs(width("title") - title) < 2 && Math.abs(width("end") - end) < 2, "outra coluna mudou");
+      assert(!root.matches(".wi-drag-active"), "sobrou marca do arraste");
+      await redrawn(() => head("status", ".wi-th-resize").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+      assert(Math.abs(width("status") - status) < 1 && Math.abs(width("title") - title) < 1, "não voltou ao padrão");
+    });
+    clearHead();
     await check("exportação para PDF: todas as linhas saem", async () => {
       const page = document.body.createDiv("print");
       const block = new (blockOf(root).constructor)(page.createDiv(), plugin, "view: table\nscope: all", `${DIR}/table.md`, null);
@@ -319,6 +409,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     leaf?.detach();
     if (back) app.workspace.setActiveLeaf(back);
     await plugin.store.flush();
+    plugin.tables = real.tables;
     plugin.settings.dataFolder = real.folder;
     await plugin.switchDataFolder();
     delete plugin.saveData;

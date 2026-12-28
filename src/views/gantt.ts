@@ -120,7 +120,9 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   scroller.style.setProperty("--wi-gantt-width", `${width}px`);
 
   const axis = scroller.createDiv({ cls: "wi-gantt-row wi-gantt-axis" });
-  toggleAll(axis.createDiv({ cls: "wi-gantt-label" }), parents, ctx.state, redraw);
+  const label = axis.createDiv({ cls: "wi-gantt-label" });
+  toggleAll(label, parents, ctx.state, redraw);
+  label.createSpan({ text: "Título" });
   const track = axis.createDiv({ cls: "wi-gantt-track" });
   for (const tick of ticks(from, to, zoom)) {
     const t = track.createDiv({ cls: "wi-gantt-tick", text: tick.label });

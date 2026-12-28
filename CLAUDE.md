@@ -60,6 +60,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Todo listener e timer sai no `onunload` do `MarkdownRenderChild`: o Live Preview monta e desmonta blocos várias vezes.
 - Não redesenhar com campo focado nem durante arraste (`.wi-drag-active`); a atualização pendente entra no `focusout`. Tirar o campo do DOM no `blur` impede o `focusout` de chegar ao bloco.
 - O conteúdo de linhas e cartões só é criado perto da tela (`views/lazy.ts`). A linha existe sempre, mas pode estar vazia: não procurar nada dentro dela fora do preenchimento.
+- Ordem, filtros e larguras do cabeçalho da tabela ficam em `data.json` por bloco, nunca no YAML da nota. `ctx.rows` são as linhas já filtradas; pais fora do filtro entram como contexto (`arrangeRows`).
 - Bloco escondido não se redesenha; atualiza ao aparecer.
 - Erro de configuração vira mensagem dentro do bloco, nunca exceção.
 

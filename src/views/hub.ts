@@ -16,8 +16,7 @@ import {
 } from "../blocks/hub-config";
 import { parseBlock } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
-import type { ViewState } from "./shared";
-import { newRowHeights } from "./lazy";
+import { newViewState, type ViewState } from "./shared";
 
 export const HUB_VIEW = "work-items-hub";
 
@@ -46,7 +45,7 @@ class HubBlock extends ItemsBlock {
   /** Na tabela, projetos começam recolhidos (lista de projetos e itens soltos); o cronograma abre inteiro. */
   protected override initialState(active: number): ViewState {
     const projects = this.plugin.store.index.all().filter((i) => i.type === "project" && HUB_TABS[active].key === "table");
-    return { collapsed: new Set(projects.map((p) => p.id)), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set(), heights: newRowHeights() };
+    return newViewState(projects.map((p) => p.id));
   }
 
   protected override drawToolbar(el: HTMLElement, active: number, state: ViewState): HTMLElement {

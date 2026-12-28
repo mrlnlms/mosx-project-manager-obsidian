@@ -11,12 +11,22 @@ import { VaultProjectNotes, linkedItem, migrateProjects, scanNotes, syncNote } f
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
 import type { HubState } from "./blocks/hub-config";
+import { isEmptyLayout, parseLayout, type TableLayout } from "./blocks/table-layout";
 import { HUB_VIEW, HubView, openHub } from "./views/hub";
 import { ItemPanelView } from "./views/item-panel";
 import { VaultStorage } from "./vault-storage";
 
 const POLL_MS = 5000;
-const MAX_TABS_REMEMBERED = 300;
+/** Blocos com aba ou tabela lembrada. */
+const MAX_REMEMBERED = 300;
+
+/** Guarda como o mais recente e esquece os mais antigos. */
+function remember<T>(map: Record<string, T>, key: string, value: T): void {
+  delete map[key];
+  map[key] = value;
+  const keys = Object.keys(map);
+  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_REMEMBERED))) delete map[k];
+}
 
 export default class WorkItemsPlugin extends Plugin {
   override settings: WorkItemsSettings = { ...DEFAULT_SETTINGS };
@@ -28,6 +38,8 @@ export default class WorkItemsPlugin extends Plugin {
   private readonly listeners = new Set<() => void>();
   /** Aba escolhida por bloco (nota + hash do bloco), gravada junto das configurações. */
   private tabs: Record<string, number> = {};
+  /** Ordem, filtros e larguras de cada tabela (nota + hash do bloco + aba), gravados junto das configurações. */
+  private tables: Record<string, unknown> = {};
   /** Filtros de cada visualização do hub, gravados junto das configurações. */
   hubFilters: unknown = null;
   private tabSaveTimer: number | null = null;
@@ -251,11 +263,19 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   setTab(key: string, index: number): void {
-    delete this.tabs[key];
-    this.tabs[key] = index;
-    const keys = Object.keys(this.tabs);
-    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_TABS_REMEMBERED))) delete this.tabs[k];
+    remember(this.tabs, key, index);
     this.persistSoon();
+  }
+
+  getTableLayout(key: string): TableLayout {
+    return parseLayout(this.tables[key]);
+  }
+
+  setTableLayout(key: string, layout: TableLayout): void {
+    if (isEmptyLayout(layout)) delete this.tables[key];
+    else remember(this.tables, key, layout);
+    this.persistSoon();
+    this.emitChange();
   }
 
   saveHubFilters(filters: HubState): void {
@@ -272,10 +292,11 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number>; hub?: unknown };
-    const { tabs, hub, ...settings } = data;
+    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number>; hub?: unknown; tables?: Record<string, unknown> };
+    const { tabs, hub, tables, ...settings } = data;
     this.hubFilters = hub ?? null;
     this.tabs = tabs && typeof tabs === "object" ? tabs : {};
+    this.tables = tables && typeof tables === "object" ? tables : {};
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
   }
 
@@ -285,6 +306,6 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   private persist(): Promise<void> {
-    return this.saveData({ ...this.settings, tabs: this.tabs, hub: this.hubFilters });
+    return this.saveData({ ...this.settings, tabs: this.tabs, hub: this.hubFilters, tables: this.tables });
   }
 }

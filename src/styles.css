@@ -1364,6 +1364,142 @@
   font-size: var(--font-ui-small);
 }
 
+/* ---------- tabela: cabeçalho ---------- */
+.wi-block .wi-table th {
+  position: relative;
+}
+.wi-block .wi-table th.wi-col-actions {
+  position: sticky;
+}
+.wi-th {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.wi-block button.wi-th-sort {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.wi-block button.wi-th-sort:hover,
+.wi-block th[aria-sort] button.wi-th-sort {
+  color: var(--text-normal);
+}
+.wi-block button.wi-th-sort:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+.wi-th-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wi-th-dir {
+  display: inline-flex;
+  flex: none;
+}
+.wi-th svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.wi-block button.wi-th-filter {
+  flex: none;
+  height: auto;
+  padding: 2px;
+  color: var(--text-faint);
+}
+.wi-block button.wi-th-filter.is-active {
+  color: var(--interactive-accent);
+}
+@media (hover: hover) {
+  .wi-table th:not(:hover) .wi-th-filter:not(.is-active, :focus-visible) {
+    opacity: 0;
+  }
+}
+.wi-th-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.wi-th-resize::after {
+  content: "";
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-end: 0;
+  border-inline-end: 1px solid var(--background-modifier-border);
+}
+.wi-th-resize:hover::after,
+.wi-th-resize.is-active::after {
+  inset-block: 0;
+  border-inline-end: 2px solid var(--interactive-accent);
+}
+@media (hover: none) {
+  .wi-th-resize { width: 14px; }
+}
+/* coluna estreitada pelo usuário: o campo não invade a vizinha */
+.wi-table td > .wi-cell-input {
+  max-width: 100%;
+}
+/* pai que não passa no filtro, mostrado só para situar os itens de dentro */
+.wi-row.wi-context > td:not(.wi-col-actions) {
+  opacity: 0.5;
+}
+.wi-filter-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.wi-filter-pop {
+  position: fixed;
+  z-index: var(--layer-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  min-width: 12em;
+  max-width: min(20em, calc(100vw - 16px));
+  padding: var(--size-4-2);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+}
+.wi-filter-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.wi-filter-option,
+.wi-filter-date {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.wi-filter-date {
+  justify-content: space-between;
+}
+.wi-filter-option span {
+  overflow-wrap: anywhere;
+}
+.wi-filter-clear {
+  align-self: flex-end;
+}
+
 /* ---------- hub ---------- */
 /* a barra de rolagem que surge ao expandir não estreita a tabela */
 .view-content.wi-hub {

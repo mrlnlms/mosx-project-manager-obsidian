@@ -9,7 +9,9 @@ export function newDraft(ctx: ViewContext, types: ItemType[], where: Pick<Draft,
 
 /** Grava o rascunho, se tiver nome. Devolve false se não gravou. */
 export function saveDraft(ctx: ViewContext, draft: Draft): boolean {
-  if (!draft.title.trim() || !createHere(ctx, draft)) return false;
+  const item = draft.title.trim() ? createHere(ctx, draft) : undefined;
+  if (!item) return false;
+  ctx.state.filtered.fresh.add(item.id);
   draft.title = "";
   return true;
 }

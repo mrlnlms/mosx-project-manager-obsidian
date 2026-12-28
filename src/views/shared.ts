@@ -1,11 +1,12 @@
 // Peças comuns às views.
 import { Menu, Notice, setIcon } from "obsidian";
-import type { BlockConfig } from "../blocks/config";
+import type { BlockConfig, Column } from "../blocks/config";
+import type { TableLayout } from "../blocks/table-layout";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
-import type { RowHeights } from "./lazy";
+import { newRowHeights, type RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
 import { addChild, confirmDelete, moveItem, openNote, pickDependency } from "../ui/actions";
@@ -22,6 +23,8 @@ export interface ViewContext {
   toolbar: HTMLElement | null;
   /** Estado da view que sobrevive a re-renders do mesmo bloco (só em memória). */
   state: ViewState;
+  /** Ordem, filtros e larguras escolhidos no cabeçalho da tabela. Gravar redesenha o bloco. */
+  layout: { get(): TableLayout; set(change: Partial<TableLayout>): void };
 }
 
 /** Seta de abrir/recolher; `collapsed` null = item sem nada dentro, só guarda o espaço. */
@@ -50,6 +53,24 @@ export interface ViewState {
   /** Linhas marcadas na tabela. */
   selected: Set<string>;
   heights: RowHeights;
+  /** Tabela com filtro nas colunas: recolhidos próprios e itens recém-criados, que ficam à vista. Zera ao mudar o filtro. */
+  filtered: { collapsed: Set<string>; fresh: Set<string> };
+  /** Janela de filtro aberta. */
+  popover: { column: Column; close: () => void } | null;
+}
+
+export function newViewState(collapsed: Iterable<string> = []): ViewState {
+  return {
+    collapsed: new Set(collapsed),
+    month: null,
+    draft: null,
+    tray: null,
+    ganttOrder: new Map(),
+    selected: new Set(),
+    heights: newRowHeights(),
+    filtered: { collapsed: new Set(), fresh: new Set() },
+    popover: null,
+  };
 }
 
 export interface Draft {

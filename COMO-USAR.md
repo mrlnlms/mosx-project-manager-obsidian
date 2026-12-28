@@ -86,6 +86,14 @@ Errou o pai? Botão direito na linha → **Mover para…**.
 - **Teclado:** no nome, **Tab** põe o item dentro do irmão de cima e **Shift+Tab** tira um nível.
 - **Recolher:** a seta ao lado do título esconde ou mostra os filhos.
 
+### Ordenar, filtrar e mudar larguras (cabeçalho da tabela)
+
+- **Ordenar:** clique no nome da coluna. O primeiro clique ordena do menor para o maior, o segundo inverte e o terceiro volta à ordem normal. Os itens continuam dentro do pai: a ordem vale entre irmãos. Quem não tem valor fica no fim. Enquanto a tabela está ordenada assim, não dá para arrastar linhas.
+- **Filtrar:** passe o mouse no cabeçalho e clique no ícone de filtro. Colunas de texto procuram um trecho, datas aceitam um período, e as outras mostram uma lista para marcar. Filtros de colunas diferentes se somam. O pai de um item encontrado aparece apagado, só para mostrar onde ele fica, e não entra em "selecionar tudo". O que você criar com o filtro ligado fica à vista até o filtro mudar.
+- **Largura:** arraste a borda direita do cabeçalho. Dois cliques na borda voltam todas as colunas ao padrão.
+
+Essas escolhas ficam guardadas para aquela tabela, naquela nota. Mudar o texto do bloco ou renomear a nota volta ao padrão.
+
 Depois de reordenar manualmente, a ordem que vale é a sua, e não mais a data de início. Itens novos entram no fim.
 
 ## 4. Datas, status, abas e dependências
@@ -171,7 +179,7 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 | `category` | categorias de projeto (traz tudo dentro dele) | — |
 | `unassigned` | `true`/`false` (só itens fora de projeto) | `false` |
 | `depth` | níveis abaixo do escopo (`0` = todos) | `0` |
-| `sort` | `tree`, `start`, `end`, `title`, `created`, `updated` | `tree` |
+| `sort` | `tree`, `start`, `end`, `title`, `created`, `updated` (ordem inicial; o cabeçalho da tabela pode mudar) | `tree` |
 | `columns` | `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`, `depends`, `category` | `title, status, start, end, path` |
 | `new_type` | tipo sugerido por "+ Adicionar" | `task` |
 | `zoom` (Gantt) | `day`, `week`, `month` | `week` |

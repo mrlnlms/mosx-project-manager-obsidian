@@ -1,5 +1,6 @@
 // Tabela editável.
 import type { Column } from "../blocks/config";
+import { arrangeRows, type TableRow } from "../blocks/table-layout";
 import { isOverdue, siblingsAsSeen } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
@@ -22,28 +23,16 @@ import {
   type ViewState,
 } from "./shared";
 import { LazyRows, scrollParent } from "./lazy";
+import { renderHeadCell, type Widths } from "./table-head";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 
 /** Recuo por nível na coluna de título (igual à árvore). */
 export const INDENT_EM = 1.25;
 
-const HEADER: Record<Column, string> = {
-  title: "Título",
-  type: "Tipo",
-  status: "Status",
-  start: "Início",
-  end: "Fim",
-  tags: "Tags",
-  path: "Caminho",
-  note: "Nota",
-  parent: "Pai",
-  depends: "Depende de",
-  category: "Categoria",
-};
-
 /**
  * Largura de cada coluna, em em. Fixa: calculada pelo conteúdo, mudaria a cada projeto aberto ou recolhido.
  * O título fica com a sobra; a medida dele é a mínima, abaixo da qual a tabela rola.
+ * Quando o usuário muda alguma, todas passam a ter medida e a sobra vai para a coluna de ações.
  */
 const WIDTH: Record<Column, number> = {
   title: 16,
@@ -71,41 +60,61 @@ export interface DragRow {
   tr: HTMLElement;
 }
 
-export function renderTable(el: HTMLElement, ctx: ViewContext): void {
-  const { config, rows, state } = ctx;
+/** `base` traz todas as linhas do bloco; `ctx`, as que passam nos filtros das colunas, na ordem escolhida. */
+export function renderTable(el: HTMLElement, base: ViewContext): void {
+  const { config, state } = base;
   const tree = config.sort === "tree";
-  const wrap = el.createDiv({ cls: "wi-table-wrap" });
+  const layout = base.layout.get();
+  const filtering = config.columns.some((c) => layout.filters[c]);
+  const sorted = !!layout.sort && config.columns.includes(layout.sort.column);
+  // filtrada, a tabela começa aberta: o que foi achado estaria dentro de um projeto recolhido
+  const folded = filtering ? state.filtered : state;
+  const rows = arrangeRows(base.plugin.store.index, base.rows, layout, { columns: config.columns, tree, keep: state.filtered.fresh });
+  const ctx: ViewContext = { ...base, rows };
+  // ordenada por uma coluna, a posição na tela não é a posição manual
+  const canDrag = tree && !sorted;
+  const wrap = el.createDiv({ cls: "wi-table-wrap", attr: { "data-wi-scroll": "table" } });
   const table = wrap.createEl("table", { cls: "wi-table" });
   // todas as linhas contam, também as recolhidas
-  const hasTime = rows.some((x) => x.item.type === "meeting");
+  const hasTime = base.rows.some((x) => x.item.type === "meeting");
   const widthOf = (c: Column) => (hasTime && (c === "start" || c === "end") ? DATETIME_WIDTH : WIDTH[c]);
   const cols = table.createEl("colgroup");
   if (tree) cols.createEl("col").style.width = `${HANDLE_PX}px`;
   cols.createEl("col").style.width = `${CHECK_PX}px`;
-  for (const c of config.columns) {
-    const col = cols.createEl("col");
-    if (c !== "title") col.style.width = `${widthOf(c)}em`;
-  }
-  cols.createEl("col").style.width = `${ACTIONS_PX}px`;
-  table.style.minWidth = `calc(${config.columns.reduce((sum, c) => sum + widthOf(c), 0)}em + ${CHECK_PX + ACTIONS_PX + (tree ? HANDLE_PX : 0)}px)`;
+  const colOf = new Map(config.columns.map((c) => [c, cols.createEl("col")]));
+  const actionsCol = cols.createEl("col");
+  const applyWidths = (widths: Widths) => {
+    const custom = Object.keys(widths).length > 0;
+    let sum = 0;
+    for (const [c, col] of colOf) {
+      const w = widths[c] ?? widthOf(c);
+      sum += w;
+      col.style.width = c === "title" && !custom ? "" : `${w}em`;
+    }
+    actionsCol.style.width = custom ? "" : `${ACTIONS_PX}px`;
+    table.style.minWidth = `calc(${sum}em + ${CHECK_PX + ACTIONS_PX + (tree ? HANDLE_PX : 0)}px)`;
+  };
+  applyWidths(layout.widths);
 
   const head = table.createEl("thead").createEl("tr");
   if (tree) head.createEl("th", { cls: "wi-col-handle" });
   const headCheck = head.createEl("th", { cls: "wi-col-check" });
   for (const c of config.columns) {
     const th = head.createEl("th", { cls: `wi-col-${c}` });
+    const box = th.createDiv();
     if (c === "title" && tree) {
-      const parents = rows.filter((r, i) => i + 1 < rows.length && rows[i + 1].depth > r.depth).map((r) => r.item.id);
-      toggleAll(th.createDiv({ cls: "wi-title-cell" }), parents, state, () => redraw());
+      const parents = rows.filter((r, i) => i + 1 < rows.length && rows[i + 1].level > r.level).map((r) => r.item.id);
+      box.addClass("wi-title-cell");
+      toggleAll(box, parents, folded, () => redraw());
     }
-    else th.setText(HEADER[c]);
+    renderHeadCell(th, box, c, { ctx: base, applyWidths });
   }
   head.createEl("th", { cls: "wi-col-actions" });
 
   const redraw = () => {
     const { scrollLeft } = wrap;
     el.empty();
-    renderTable(el, ctx);
+    renderTable(el, base);
     const next = el.querySelector(".wi-table-wrap");
     if (next) next.scrollLeft = scrollLeft;
   };
@@ -115,7 +124,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
     if (!cur || cur.parent !== parent || cur.place !== place) {
       if (cur) saveDraft(ctx, cur);
       const inside = parent ?? ctx.rootId;
-      if (inside) state.collapsed.delete(inside);
+      if (inside) folded.collapsed.delete(inside);
       state.draft = newDraft(ctx, creatableTypes(ctx, inside), { parent, place });
       redraw();
     }
@@ -123,37 +132,40 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   };
 
   const body = table.createEl("tbody");
-  const selection = new Selection(ctx, wrap, headCheck);
+  const selection = new Selection(ctx, rows, wrap, headCheck);
   const lazy = new LazyRows(el, state.heights);
-  const minDepth = rows.reduce((m, r) => Math.min(m, r.depth), Infinity);
+  const minDepth = rows.reduce((m, r) => Math.min(m, r.level), Infinity);
   const shown: DragRow[] = [];
   let hideBelow = Infinity;
 
-  rows.forEach(({ item, depth }, i) => {
-    if (depth > hideBelow) return;
+  rows.forEach(({ item, depth, level, context }, i) => {
+    if (level > hideBelow) return;
     hideBelow = Infinity;
-    const hasKids = tree && i + 1 < rows.length && rows[i + 1].depth > depth;
-    const collapsed = hasKids && state.collapsed.has(item.id);
-    if (collapsed) hideBelow = depth;
+    const hasKids = tree && i + 1 < rows.length && rows[i + 1].level > level;
+    const collapsed = hasKids && folded.collapsed.has(item.id);
+    if (collapsed) hideBelow = level;
 
     const tr = body.createEl("tr", { cls: `wi-row wi-status-${item.status}`, attr: { "data-id": item.id } });
     if (isOverdue(item, ctx.today)) tr.addClass("wi-overdue");
+    if (context) tr.addClass("wi-context");
     const addBox = selection.addRow(tr, item);
     attachContextMenu(tr, item, ctx);
     lazy.add(tr, item.id, () => {
       if (tree) {
         const cell = tr.createEl("td", { cls: "wi-col-handle" });
-        // sem aria-label: o tooltip do Obsidian ficaria por cima da linha durante o arraste
-        setIcon(cell.createSpan({ cls: "wi-drag-handle" }), "grip-vertical");
-        cell.addEventListener("pointerdown", (e) => startRowDrag(e, item, shown, wrap, ctx, minDepth));
+        if (canDrag) {
+          // sem aria-label: o tooltip do Obsidian ficaria por cima da linha durante o arraste
+          setIcon(cell.createSpan({ cls: "wi-drag-handle" }), "grip-vertical");
+          cell.addEventListener("pointerdown", (e) => startRowDrag(e, item, shown, wrap, ctx, minDepth));
+        }
       }
       addBox();
       for (const col of config.columns) {
         const td = tr.createEl("td", { cls: `wi-col-${col}` });
         if (col === "title" && tree) {
-          renderTitle(td, item, ctx, depth - minDepth, hasKids ? { collapsed, rerender: () => {
-            if (state.collapsed.has(item.id)) state.collapsed.delete(item.id);
-            else state.collapsed.add(item.id);
+          renderTitle(td, item, ctx, level - minDepth, hasKids ? { collapsed, rerender: () => {
+            if (folded.collapsed.has(item.id)) folded.collapsed.delete(item.id);
+            else folded.collapsed.add(item.id);
             redraw();
           } } : null);
         } else if (col === "title") renderTitle(td, item, ctx, 0, null);
@@ -166,14 +178,20 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
         addInside(actions, "list-start", "Adicionar dentro, no início", () => open("first", item.id));
       }
     });
-    shown.push({ item, depth, tr });
+    shown.push({ item, depth: level, tr });
   });
 
   const at = state.draft && draftPlace(state.draft, shown, ctx);
   if (state.draft && at) renderDraft(body, ctx, state.draft, at, minDepth, rows.length ? undefined : redraw);
   else {
     state.draft = null; // o filtro mudou, ou o item em que ela estava saiu da tela
-    if (!rows.length) emptyState(el);
+    if (!rows.length) emptyState(el, filtering && base.rows.length ? "Nenhum item passa nos filtros das colunas." : undefined);
+  }
+  if (filtering) {
+    const note = el.createDiv({ cls: "wi-filter-note" });
+    note.createSpan({ text: `Filtros nas colunas: ${rows.filter((r) => !r.context).length} de ${base.rows.length} itens` });
+    const clear = note.createEl("button", { text: "Limpar filtros das colunas" });
+    clear.addEventListener("click", () => base.layout.set({ filters: {} }));
   }
 
   const canAdd = creatableTypes(ctx).length > 0;
@@ -192,6 +210,8 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
 /** Caixas de seleção da tabela e a barra de ações em lote, que fica no rodapé para nada sair do lugar. */
 class Selection {
   private readonly boxes: { id: string; tr: HTMLElement; box: HTMLInputElement | null }[] = [];
+  /** "Selecionar tudo" e o intervalo do Shift pulam os pais mostrados só como contexto. */
+  private readonly matches: Set<string>;
   private readonly all: HTMLInputElement;
   private bar: HTMLElement | null = null;
   /** Última caixa clicada: com Shift, marca tudo até ela. */
@@ -199,18 +219,20 @@ class Selection {
 
   constructor(
     private readonly ctx: ViewContext,
+    rows: TableRow[],
     private readonly wrap: HTMLElement,
     head: HTMLElement,
   ) {
-    const { rows, state } = ctx;
+    const { state } = ctx;
+    this.matches = new Set(rows.filter((r) => !r.context).map((r) => r.item.id));
     // o que saiu do filtro, ou foi excluído, sai da seleção: nada é alterado sem estar na tabela
     const present = new Set(rows.map((r) => r.item.id));
     for (const id of state.selected) if (!present.has(id)) state.selected.delete(id);
     this.all = head.createEl("input", { type: "checkbox", cls: "wi-check", attr: { "aria-label": "Selecionar tudo" } });
-    this.all.disabled = !rows.length;
+    this.all.disabled = !this.matches.size;
     this.all.addEventListener("change", () => {
       state.selected.clear();
-      if (this.all.checked) for (const id of present) state.selected.add(id);
+      if (this.all.checked) for (const id of this.matches) state.selected.add(id);
       this.refresh();
     });
   }
@@ -230,6 +252,7 @@ class Selection {
       box.addEventListener("click", (e) => {
         const from = e.shiftKey && this.last >= 0 ? this.last : at;
         for (const b of this.boxes.slice(Math.min(from, at), Math.max(from, at) + 1)) {
+          if (b.id !== item.id && !this.matches.has(b.id)) continue;
           if (box.checked) selected.add(b.id);
           else selected.delete(b.id);
         }
@@ -253,8 +276,9 @@ class Selection {
       if (b.box) b.box.checked = on;
       b.tr.toggleClass("wi-selected", on);
     }
-    this.all.checked = n > 0 && n === rows.length;
-    this.all.indeterminate = n > 0 && n < rows.length;
+    const every = n > 0 && [...this.matches].every((id) => selected.has(id));
+    this.all.checked = every;
+    this.all.indeterminate = n > 0 && !every;
     this.wrap.toggleClass("wi-has-selection", n > 0);
     const bar = this.bar;
     if (!bar) return;
@@ -291,10 +315,9 @@ class Selection {
   }
 }
 
-/** Cabeçalho do título, com o botão que abre tudo ou, se já está tudo aberto, recolhe tudo. */
-export function toggleAll(box: HTMLElement, parents: string[], state: ViewState, redraw: () => void): void {
+/** Botão do cabeçalho que abre tudo ou, se já está tudo aberto, recolhe tudo. */
+export function toggleAll(box: HTMLElement, parents: string[], state: Pick<ViewState, "collapsed">, redraw: () => void): void {
   const tog = box.createSpan({ cls: "wi-tree-toggle" });
-  box.createSpan({ text: HEADER.title });
   if (!parents.length) return;
   const expand = parents.some((id) => state.collapsed.has(id));
   tog.addClass("clickable-icon", "wi-toggle-all");
@@ -446,7 +469,11 @@ function moved(r: { item: Item; converted: boolean } | undefined): void {
 /** Tab: vira o último filho do irmão de cima. */
 function indent1(item: Item, ctx: ViewContext): void {
   const store = ctx.plugin.store;
-  const sibs = store.children(store.index.parentOf(item)?.id ?? null);
+  const parentId = store.index.parentOf(item)?.id ?? null;
+  // ordenada por uma coluna, o irmão de cima é o que se vê, não o da posição manual
+  const sibs = ctx.layout.get().sort
+    ? ctx.rows.map((r) => r.item).filter((i) => (store.index.parentOf(i)?.id ?? null) === parentId)
+    : store.children(parentId);
   const i = sibs.findIndex((s) => s.id === item.id);
   if (i <= 0) return;
   const parent = sibs[i - 1];

@@ -4,8 +4,7 @@ import { formatDate } from "../model/dates";
 import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
 import { renderTable } from "../views/table";
-import type { ViewContext, ViewState } from "../views/shared";
-import { newRowHeights } from "../views/lazy";
+import { newViewState, type ViewContext, type ViewState } from "../views/shared";
 import { renderKanban } from "../views/kanban";
 import { renderTree } from "../views/tree";
 import { renderCalendar } from "../views/calendar";
@@ -183,7 +182,12 @@ export class ItemsBlock extends LiveBlock {
   }
 
   protected initialState(_active: number): ViewState {
-    return { collapsed: new Set(), month: null, draft: null, tray: null, ganttOrder: new Map(), selected: new Set(), heights: newRowHeights() };
+    return newViewState();
+  }
+
+  override onunload(): void {
+    for (const s of this.tabStates) s?.popover?.close();
+    super.onunload();
   }
 
   /** Barra entre as abas e a view (filtros do hub); null se não houver. */
@@ -230,10 +234,10 @@ export class ItemsBlock extends LiveBlock {
     const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
     const toolbar = this.drawToolbar(body, active, state) ?? tabBar;
     // elemento próprio: a view se redesenha sozinha (recolher) sem apagar a barra de filtros
-    this.drawView(parsed.tabbed ? body.createDiv() : body, config, state, toolbar);
+    this.drawView(parsed.tabbed ? body.createDiv() : body, config, state, toolbar, `${key}:${active}`);
   }
 
-  private drawView(el: HTMLElement, config: BlockConfig, state: ViewState, toolbar: HTMLElement | null): void {
+  private drawView(el: HTMLElement, config: BlockConfig, state: ViewState, toolbar: HTMLElement | null, layoutKey: string): void {
     const store = this.plugin.store;
     let rootId: string | null = null;
     if (config.scope === "this") {
@@ -273,6 +277,13 @@ export class ItemsBlock extends LiveBlock {
       today: formatDate(new Date()),
       toolbar,
       state,
+      layout: {
+        get: () => this.plugin.getTableLayout(layoutKey),
+        set: (change) => {
+          if (change.filters) state.filtered = { collapsed: new Set(), fresh: new Set() };
+          this.plugin.setTableLayout(layoutKey, { ...this.plugin.getTableLayout(layoutKey), ...change });
+        },
+      },
     };
     this.containerEl.removeClass(...VIEWS.map((v) => `wi-view-${v}`));
     this.containerEl.addClass(`wi-view-${config.view}`);
