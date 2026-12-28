@@ -58,8 +58,14 @@ export function renderCategory(parent: HTMLElement, item: Item, plugin: WorkItem
   });
 }
 
-/** `owner`: vive até o próximo desenho; é quem desmonta o editor da descrição. `beside`: o que vai ao lado do título. */
-export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, owner: Component, beside?: (row: HTMLElement) => void): void {
+/** O que o painel lateral põe entre os campos. */
+interface FieldSlots {
+  besideTitle?: (row: HTMLElement) => void;
+  aboveDescription?: (parent: HTMLElement) => void;
+}
+
+/** `owner`: vive até o próximo desenho; é quem desmonta o editor da descrição. */
+export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, owner: Component, slots: FieldSlots = {}): void {
   const store = plugin.store;
   /** Valor atual no store (o painel continua aberto entre edições). */
   const cur = () => store.get(item.id) ?? item;
@@ -83,7 +89,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
     if (v === cur().title || !guard(() => store.update(item.id, { title: v }))) title.value = cur().title;
   });
 
-  beside?.(head);
+  slots.besideTitle?.(head);
 
   const grid = parent.createDiv({ cls: "wi-props" });
   const row = (label: string) => {
@@ -117,6 +123,8 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   }
 
   renderDepends(row("Depende de"), item, plugin);
+
+  slots.aboveDescription?.(parent);
 
   const box = parent.createDiv({ cls: "wi-desc" });
   const save = (text: string) => {
