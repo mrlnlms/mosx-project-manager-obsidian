@@ -1,8 +1,8 @@
 // Smoke das views no Obsidian real (o app precisa estar aberto com o vault Vault/).
 // Usa dados próprios em Vault/_smoke/: a pasta de dados e as configurações do usuário não são alteradas.
 // Uso: npm run build && npm run smoke
-import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { runInApp } from "./obsidian.mjs";
 
 const DIR = "_smoke";
 const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"];
@@ -71,6 +71,13 @@ async function inApp(DIR, VIEWS, PROJECT) {
     ptr(document, "pointerup", x, y);
   };
   const q = (id, sel = "") => root.querySelector(`[data-id="${id}"]${sel}`);
+  /** Rola até a linha; o conteúdo dela é criado ao chegar perto da tela. */
+  const reveal = (id) =>
+    until(`linha ${id} preenchida`, () => {
+      q(id)?.scrollIntoView({ block: "center" });
+      return q(id)?.childElementCount;
+    });
+  const blockOf = (el) => [...plugin.mounted].find((m) => m.containerEl === el);
   const addDays = (d, n) => {
     const [y, m, dd] = d.split("-").map(Number);
     const t = new Date(y, m - 1, dd + n);
@@ -93,7 +100,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         await show(v);
         let ms = Infinity;
         for (let i = 0; i < 3; i++) {
-          const child = [...plugin.mounted].find((m) => m.containerEl === root);
+          const child = blockOf(root);
           const t = performance.now();
           child.render();
           void root.offsetHeight; // conta também o layout
@@ -105,10 +112,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
 
     await show("table");
     await check("tabela: ciclo de pais aparece com aviso", async () => {
+      await reveal("tsk-ciclo-a");
       assert(q("tsk-ciclo-a") && q("tsk-ciclo-b"), "itens do ciclo não aparecem");
       assert(q("tsk-ciclo-a", " .wi-orphan"), "sem ⚠");
     });
     await check("tabela: editar o nome grava no disco", async () => {
+      await reveal("act-recrutamento");
       q("act-recrutamento", " .wi-title-name").focus();
       const field = await until("campo do nome", () => q("act-recrutamento", " textarea"));
       field.value = "Recrutamento (smoke)";
@@ -116,12 +125,14 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("gravação", async () => (await disk("act-recrutamento")).title === "Recrutamento (smoke)");
     });
     await check("tabela: mudar o status grava no disco", async () => {
+      await reveal("act-recrutamento");
       const sel = q("act-recrutamento", " .wi-status-select");
       sel.value = "blocked";
       sel.dispatchEvent(new Event("change", { bubbles: true }));
       await until("gravação", async () => (await disk("act-recrutamento")).status === "blocked");
     });
     await check("tabela: não redesenha com campo focado; aplica ao sair", async () => {
+      await reveal("act-planejamento");
       q("act-planejamento", " .wi-title-name").focus();
       const field = await until("campo do nome", () => q("act-planejamento", " textarea"));
       store.update("act-recrutamento", { title: "Mudou por baixo" });
@@ -131,6 +142,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("redesenho", () => q("act-recrutamento").textContent.includes("Mudou por baixo"));
     });
     await check("tabela: adicionar dentro de um item", async () => {
+      await reveal("act-planejamento");
       q("act-planejamento", " .wi-add-inside").click();
       const input = await until("linha nova", () => root.querySelector(".wi-draft-title"));
       input.value = "Criada no smoke";
@@ -142,8 +154,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       root.querySelector(".wi-draft-title")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     await check("tabela: arrastar para dentro de outro item", async () => {
-      const row = await until("linha", () => q("tsk-ciclo-b"));
-      row.scrollIntoView({ block: "center" });
+      await reveal("tsk-ciclo-b");
       await sleep(100);
       const target = q("tsk-ciclo-b").previousElementSibling.previousElementSibling;
       await drag(q("tsk-ciclo-b", " .wi-col-handle"), ...center(target));
@@ -160,12 +171,70 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(await disk("tsk-de-fora"), "o item de fora sumiu do arquivo");
       assert((await disk("act-planejamento")).status === "blocked", "a edição daqui não foi gravada");
       await until("item de fora na tela", () => q("tsk-de-fora"));
+      await reveal("tsk-de-fora");
     });
     await check("disco: edição externa sem nada pendente chega à tela", async () => {
       await sleep(50);
       await app.vault.adapter.write(path, (await app.vault.adapter.read(path)).replace('"title":"De fora"', '"title":"De fora 2"'));
       await store.checkExternal();
       await until("título novo", () => q("tsk-de-fora").textContent.includes("De fora 2"));
+    });
+
+    await check("tabela longa: linhas longe da tela ficam vazias; selecionar tudo pega todas", async () => {
+      const rows = () => [...root.querySelectorAll("tr[data-id]")];
+      blockOf(root).render();
+      assert(rows().some((r) => !r.childElementCount), "todas as linhas foram preenchidas");
+      root.querySelector("th .wi-check").click();
+      const count = root.querySelector(".wi-bulk-count").textContent;
+      assert(count === `${rows().length} selecionados`, `seleção: ${count} de ${rows().length}`);
+      const last = rows().pop().dataset.id;
+      await reveal(last);
+      assert(q(last, " .wi-check").checked, "a caixa da última linha não veio marcada");
+      root.querySelector("th .wi-check").click();
+      return `${rows().length} linhas`;
+    });
+    await check("tabela longa: editar no fim não tira a rolagem do lugar", async () => {
+      const id = [...root.querySelectorAll("tr[data-id]")].pop().dataset.id;
+      await reveal(id);
+      await sleep(100);
+      const top = q(id).getBoundingClientRect().top;
+      const old = q(id);
+      store.update(id, { status: "doing" });
+      await until("redesenho", () => !old.isConnected);
+      await sleep(100);
+      const moved = Math.abs(q(id).getBoundingClientRect().top - top);
+      assert(q(id).childElementCount, "a linha à vista ficou vazia");
+      assert(moved < 3, `a linha andou ${moved.toFixed(0)} px`);
+    });
+    await check("bloco escondido não se redesenha; atualiza ao voltar", async () => {
+      const old = q("act-recrutamento");
+      const cover = app.workspace.getLeaf("tab");
+      app.workspace.setActiveLeaf(cover, { focus: true });
+      try {
+        await until("nota escondida", () => !root.isShown());
+        store.update("act-recrutamento", { title: "Mudou escondido" });
+        await sleep(200);
+        // o Obsidian pode tirar a aba escondida da página: vale se a linha ainda é a mesma no bloco
+        assert(root.contains(old), `redesenhou escondido (bloco na página: ${root.isConnected})`);
+      } finally {
+        cover.detach();
+        app.workspace.setActiveLeaf(leaf, { focus: true });
+      }
+      await until("redesenho ao voltar", () => root.isShown() && !root.contains(old));
+      await reveal("act-recrutamento");
+      assert(q("act-recrutamento").textContent.includes("Mudou escondido"), "voltou desatualizado");
+    });
+    await check("exportação para PDF: todas as linhas saem", async () => {
+      const page = document.body.createDiv("print");
+      const block = new (blockOf(root).constructor)(page.createDiv(), plugin, "view: table\nscope: all", `${DIR}/table.md`, null);
+      try {
+        block.load();
+        await until("tabela", () => page.querySelector("tr[data-id]"));
+        assert([...page.querySelectorAll("tr[data-id]")].every((r) => r.childElementCount), "há linhas vazias");
+      } finally {
+        block.unload();
+        page.remove();
+      }
     });
 
     await check("quadro: arrastar o cartão muda o status", async () => {
@@ -258,51 +327,6 @@ async function inApp(DIR, VIEWS, PROJECT) {
   return results;
 }
 
-// ---------- conversa com o app ----------
-/** O processo `obsidian` às vezes responde e não encerra: é encerrado aqui 150 ms depois da última saída. */
-function cli(...args) {
-  return new Promise((resolve, reject) => {
-    const p = spawn("obsidian", ["vault=Vault", ...args], { stdio: ["ignore", "pipe", "ignore"] });
-    let out = "";
-    let quiet = null;
-    const limit = setTimeout(() => p.kill(), 5000);
-    p.stdout.setEncoding("utf8").on("data", (d) => {
-      out += d;
-      clearTimeout(quiet);
-      quiet = setTimeout(() => p.kill(), 150);
-    });
-    p.on("error", reject);
-    p.on("close", () => {
-      clearTimeout(limit);
-      clearTimeout(quiet);
-      resolve(out);
-    });
-  });
-}
-const evaluate = (code) => cli("eval", `code=${code}`);
-
-if (!(await evaluate("!!app.plugins.plugins['work-items']")).includes("true")) {
-  console.error("O Obsidian precisa estar aberto com o vault Vault/ e o plugin ativo.");
-  process.exit(1);
-}
-const emulateFocus = (enabled) => cli("dev:cdp", "method=Emulation.setFocusEmulationEnabled", `params=${JSON.stringify({ enabled })}`);
-await emulateFocus(true);
-let results = null;
-try {
-  const args = [DIR, VIEWS, PROJECT].map((a) => JSON.stringify(a)).join(",");
-  await evaluate(`(window.__wiSmoke = null, (${inApp})(${args}).then((r) => { window.__wiSmoke = JSON.stringify(r); }), "ok")`);
-  for (const end = Date.now() + 45000; Date.now() < end && !results; ) {
-    await new Promise((r) => setTimeout(r, 500));
-    const out = await evaluate("window.__wiSmoke");
-    const at = out.indexOf("[{");
-    if (at >= 0) results = JSON.parse(out.slice(at, out.lastIndexOf("]") + 1));
-  }
-} finally {
-  await emulateFocus(false);
-}
-if (!results) {
-  console.error("O smoke não terminou em 45 s.");
-  process.exit(1);
-}
+const results = await runInApp(inApp, [DIR, VIEWS, PROJECT]);
 for (const r of results) console.log(`${r.ok ? "✓" : "✗"} ${r.name}${r.info ? ` — ${r.info}` : ""}`);
 process.exit(results.every((r) => r.ok) ? 0 : 1);

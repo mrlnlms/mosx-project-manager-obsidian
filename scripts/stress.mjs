@@ -1,0 +1,130 @@
+// Mede as views no Obsidian real com bases grandes e muito aninhadas (dados em Vault/_stress/).
+// Uso: npm run build && npm run stress [-- 500 2000 5000]
+import { mkdirSync, writeFileSync } from "node:fs";
+import { runInApp } from "./obsidian.mjs";
+
+const DIR = "_stress";
+const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"];
+const sizes = process.argv.slice(2).map(Number).filter(Boolean);
+if (!sizes.length) sizes.push(500, 2000, 5000);
+const MAX_DEPTH = 12;
+
+/** Determinístico: ~1 projeto a cada 40 itens, atividades, itens soltos e ramos com até MAX_DEPTH níveis. */
+function generate(n) {
+  let x = 20261218;
+  const rnd = (k) => (x = (x * 16807) % 2147483647) % k;
+  const pick = (list) => list[rnd(list.length)];
+  const pad = (v) => String(v).padStart(2, "0");
+  const items = [];
+  let deepest = 0;
+  const add = (type, parent, depth) => {
+    const month = rnd(12);
+    const day = `${month < 6 ? 2026 : 2027}-${pad(month < 6 ? month + 7 : month - 5)}-${pad(1 + rnd(20))}`;
+    const end = `${day.slice(0, 8)}${pad(Number(day.slice(8)) + rnd(8))}`;
+    const dated = type === "meeting" || rnd(5) > 0;
+    const id = `${{ project: "prj", activity: "act", meeting: "mtg", task: "tsk" }[type]}-s${items.length}`;
+    items.push({
+      id, type, parent_id: parent, title: `${type} ${items.length} com um nome de tamanho comum`,
+      status: type === "project" ? "doing" : pick(["todo", "todo", "doing", "blocked", "done"]),
+      start: !dated ? null : type === "meeting" ? `${day}T09:00` : day, end: !dated ? null : type === "meeting" ? `${day}T10:00` : end,
+      tags: rnd(4) ? [] : ["tag"], note: null, event_id: null, created: "2026-07-01T10:00:00", updated: "2026-07-01T10:00:00", deleted: false,
+    });
+    deepest = Math.max(deepest, depth);
+    return { id, depth };
+  };
+  while (items.length < n) {
+    const project = add("project", null, 0);
+    const pool = [project];
+    for (let i = 0; i < 3; i++) pool.push(add("activity", project.id, 1));
+    for (let i = 0; i < 35 && items.length < n; i++) {
+      // metade das vezes continua do último: é o que cria os ramos fundos
+      const last = pool[pool.length - 1];
+      const under = rnd(2) && last.depth < MAX_DEPTH ? last : pick(pool.filter((p) => p.depth < MAX_DEPTH));
+      pool.push(add(rnd(8) ? "task" : "meeting", under.id, under.depth + 1));
+    }
+    if (items.length < n) add("task", null, 0);
+  }
+  return { items, deepest, projects: items.filter((i) => i.type === "project").length };
+}
+
+mkdirSync(`Vault/${DIR}`, { recursive: true });
+for (const v of VIEWS) writeFileSync(`Vault/${DIR}/${v}.md`, `\`\`\`items\nview: ${v}\nscope: all\n${v === "table" ? "columns: [title, type, status, start, end]\n" : ""}\`\`\`\n`);
+
+async function inApp(DIR, VIEWS) {
+  const app = window.app;
+  const plugin = app.plugins.plugins["work-items"];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (what, fn, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) {
+      const v = await fn();
+      if (v) return v;
+    }
+    throw new Error(`não aconteceu: ${what}`);
+  };
+  const folder = plugin.settings.dataFolder;
+  const back = app.workspace.activeLeaf;
+  const out = [];
+  let leaf = null;
+  try {
+    plugin.saveData = async () => {};
+    plugin.settings.dataFolder = DIR;
+    const t0 = performance.now();
+    await plugin.switchDataFolder();
+    out.push({ what: "abrir a base", ms: performance.now() - t0 });
+    leaf = app.workspace.getLeaf("tab");
+    app.workspace.setActiveLeaf(leaf, { focus: true });
+    for (const v of VIEWS) {
+      const file = await until(v, () => app.vault.getFileByPath(`${DIR}/${v}.md`));
+      await leaf.openFile(file, { state: { mode: "preview" } });
+      const root = await until(v, () => leaf.view.containerEl.querySelector(`.markdown-preview-view .wi-view-${v}`));
+      const block = [...plugin.mounted].find((m) => m.containerEl === root);
+      const measure = () => {
+        let best = null;
+        for (let i = 0; i < 2; i++) {
+          const a = performance.now();
+          block.render();
+          const b = performance.now();
+          void root.offsetHeight;
+          const c = performance.now();
+          if (!best || c - a < best.ms) best = { ms: c - a, js: b - a, layout: c - b };
+        }
+        return { ...best, nodes: root.querySelectorAll("*").length };
+      };
+      out.push({ what: v, ...measure() });
+      if (v === "table") {
+        // o clique do usuário até a tela mudar: gravação em memória, espera de 50 ms e redesenho
+        const id = root.querySelector("tr[data-id]").dataset.id;
+        const old = root.querySelector("tr[data-id]");
+        const a = performance.now();
+        plugin.store.update(id, { status: "blocked" });
+        const mem = performance.now() - a;
+        await until("redesenho", () => !old.isConnected);
+        void root.offsetHeight;
+        out.push({ what: "table: mudar um status", ms: performance.now() - a, js: mem });
+        root.querySelector(".wi-toggle-all")?.click();
+        await sleep(50);
+        out.push({ what: "table: tudo recolhido", ...measure() });
+      }
+    }
+  } catch (e) {
+    out.push({ what: `ERRO ${e?.message ?? e}`, ms: 0 });
+  } finally {
+    leaf?.detach();
+    if (back) app.workspace.setActiveLeaf(back);
+    await plugin.store.flush();
+    plugin.settings.dataFolder = folder;
+    await plugin.switchDataFolder();
+    delete plugin.saveData;
+  }
+  return out;
+}
+
+const n0 = (v) => (v === undefined ? "" : String(Math.round(v)));
+for (const n of sizes) {
+  const { items, deepest, projects } = generate(n);
+  writeFileSync(`Vault/${DIR}/items.jsonl`, items.map((i) => JSON.stringify(i)).join("\n") + "\n");
+  console.log(`\n${n} itens, ${projects} projetos, até ${deepest} subníveis`);
+  console.log(`${"".padEnd(26)}${"total ms".padStart(9)}${"js".padStart(8)}${"layout".padStart(8)}${"elementos".padStart(11)}`);
+  for (const r of await runInApp(inApp, [DIR, VIEWS], 60))
+    console.log(`${r.what.padEnd(26)}${n0(r.ms).padStart(9)}${n0(r.js).padStart(8)}${n0(r.layout).padStart(8)}${n0(r.nodes).padStart(11)}`);
+}

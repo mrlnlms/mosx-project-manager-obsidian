@@ -10,6 +10,7 @@ Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniõe
 - `npm run build`: checagem de tipos e build de produção.
 - `npm test`: vitest, com `samples/items.jsonl` (120 itens) como fixture.
 - `npm run smoke`: views no Obsidian real, em ~6 s. Precisa do app aberto em `Vault/` e do build feito. Usa `Vault/_smoke/`.
+- `npm run stress [-- 500 2000 5000]`: tempo de cada view com bases grandes e 12 subníveis. Usa `Vault/_stress/`.
 - `npm run seed`: recria os dados do vault (fora do git). Sobrescreve o que gera e não apaga o resto.
 
 ## Verificação
@@ -19,6 +20,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Interação nova de view ganha cenário em `scripts/smoke.mjs`.
 - Mudou o store ou as notas de projeto: `SEEDS=6000 npx vitest run tests/projects.test.ts`.
 - O que nada disso cobre (menus, toque, celular, aparência) é testado à mão ou relatado como não testado.
+- Mudou o desenho de uma view: comparar `npm run stress` antes e depois.
 - Mudou o que o usuário vê: atualizar o `COMO-USAR.md` no mesmo commit.
 
 ## Arquitetura
@@ -57,6 +59,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 
 - Todo listener e timer sai no `onunload` do `MarkdownRenderChild`: o Live Preview monta e desmonta blocos várias vezes.
 - Não redesenhar com campo focado nem durante arraste (`.wi-drag-active`); a atualização pendente entra no `focusout`. Tirar o campo do DOM no `blur` impede o `focusout` de chegar ao bloco.
+- O conteúdo de linhas e cartões só é criado perto da tela (`views/lazy.ts`). A linha existe sempre, mas pode estar vazia: não procurar nada dentro dela fora do preenchimento.
+- Bloco escondido não se redesenha; atualiza ao aparecer.
 - Erro de configuração vira mensagem dentro do bloco, nunca exceção.
 
 ## Inspecionar o app: CLI `obsidian`
