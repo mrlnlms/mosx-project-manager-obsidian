@@ -87,11 +87,11 @@ export function orphanMark(parent: HTMLElement, index: ItemIndex, item: Item): v
   w.title = "Pai ausente: mostrado como raiz";
 }
 
-/** Ícone de nota: abre a nota se houver; senão, "criar nota". */
+/** Ícone de nota: abre a nota se houver; senão, cria (em projeto, escolhe entre criar e vincular). */
 export function noteButton(parent: HTMLElement, item: Item, ctx: ViewContext): void {
   const has = !!item.note && !!noteFile(ctx.plugin, item);
   const missing = !!item.note && !has;
-  const label = has ? "Abrir nota" : missing ? "Nota não encontrada" : "Criar nota";
+  const label = has ? "Abrir nota" : missing ? "Nota não encontrada" : item.type === "project" ? "Vincular ou criar nota" : "Criar nota";
   const b = parent.createEl("button", {
     cls: `wi-icon-btn wi-note-btn clickable-icon ${has ? "wi-note-open" : "wi-note-create"}`,
     attr: { "aria-label": label },
@@ -101,6 +101,7 @@ export function noteButton(parent: HTMLElement, item: Item, ctx: ViewContext): v
     e.preventDefault();
     e.stopPropagation();
     if (item.note) void openNote(ctx.plugin, item);
+    else if (item.type === "project") pickNote(ctx.plugin, item);
     else void createNote(ctx.plugin, item);
   });
 }

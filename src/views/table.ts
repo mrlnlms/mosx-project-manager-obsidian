@@ -5,7 +5,7 @@ import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
 import { QuickEditModal } from "../ui/quick-edit";
 import { moveItem, openNote, setArchived } from "../ui/actions";
-import { renderCategory, renderDepends, renderNoteLink } from "../ui/fields";
+import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
   TYPE_LABEL,
@@ -530,7 +530,7 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       td.title = store.index.pathOf(item.id).text;
       return;
     case "note":
-      renderNoteLink(td, item, ctx.plugin);
+      noteButton(td, item, ctx);
       return;
     case "archived": {
       if (item.type !== "project") {

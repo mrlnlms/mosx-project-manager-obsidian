@@ -76,6 +76,37 @@ export class ConfirmModal extends Modal {
   }
 }
 
+/** Pergunta com uma ação por botão; a primeira é a sugerida. Fechar não faz nada. */
+export class ChoiceModal extends Modal {
+  constructor(
+    app: App,
+    private readonly heading: string,
+    private readonly message: string,
+    private readonly choices: { text: string; run: () => void }[],
+  ) {
+    super(app);
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText(this.heading);
+    this.contentEl.createEl("p", { text: this.message });
+    const row = new Setting(this.contentEl);
+    this.choices.forEach((c, i) =>
+      row.addButton((b) => {
+        b.setButtonText(c.text).onClick(() => {
+          this.close();
+          c.run();
+        });
+        if (i === 0) b.setCta();
+      }),
+    );
+  }
+
+  override onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 export interface ItemChoice {
   item: Item | null;
   label: string;

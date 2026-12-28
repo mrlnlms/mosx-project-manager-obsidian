@@ -130,13 +130,16 @@
   min-width: 8em;
 }
 .wi-table td.wi-col-path,
-.wi-table td.wi-col-parent,
-.wi-table td.wi-col-note {
+.wi-table td.wi-col-parent {
   font-size: var(--font-ui-smaller);
   max-width: 22em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.wi-table td.wi-col-note {
+  width: 1%;
+  white-space: nowrap;
 }
 .wi-table td.wi-col-type {
   white-space: nowrap;
@@ -1132,19 +1135,17 @@
 /* discretos até o cursor (ou o foco) chegar na linha; no toque ficam sempre à vista */
 @media (hover: hover) {
   .wi-row .wi-edit-btn,
-  .wi-row .wi-note-cell .wi-icon-btn {
+  .wi-row .wi-col-note .wi-note-create {
     opacity: 0.35;
   }
   .wi-row:hover .wi-edit-btn,
-  .wi-row:hover .wi-note-cell .wi-icon-btn,
+  .wi-row:hover .wi-col-note .wi-note-create,
   .wi-row .wi-icon-btn:focus-visible {
     opacity: 1;
   }
 }
-.wi-note-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--size-2-1);
+.wi-table .wi-col-note .wi-note-open {
+  color: var(--text-accent);
 }
 .wi-hub-filters label {
   display: flex;

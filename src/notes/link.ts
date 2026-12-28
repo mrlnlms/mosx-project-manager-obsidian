@@ -3,10 +3,43 @@ import { FuzzySuggestModal, Notice, TFile } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import type { Frontmatter } from "../model/project";
 import type { Item } from "../model/types";
-import { ensureItemsBlock, linkedItem, saveOpenEditors, syncNote } from "./project-notes";
+import { ChoiceModal, fold } from "../ui/modals";
+import { sanitizeFileName } from "./paths";
+import { confirmManageNote, ensureItemsBlock, linkedItem, manageNote, saveOpenEditors, syncNote } from "./project-notes";
 import { createNote } from "./promote";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * "Gerenciar" numa nota. Se já existe projeto sem nota com o mesmo nome, pergunta se é ele,
+ * para não nascer um segundo projeto igual. `confirm`: pede confirmação quando não há pergunta.
+ */
+export async function startManaging(plugin: WorkItemsPlugin, file: TFile, confirm: boolean): Promise<void> {
+  await plugin.ready;
+  const { index } = plugin.store;
+  const name = fold(file.basename);
+  const same = linkedItem(plugin, file)
+    ? []
+    : index.all().filter((i) => i.type === "project" && !i.note && fold(sanitizeFileName(i.title)) === name);
+  if (!same.length) {
+    if (confirm) confirmManageNote(plugin, file);
+    else await manageNote(plugin, file);
+    return;
+  }
+  const count = (i: Item) => {
+    const n = index.subtree(i.id).length;
+    return n === 0 ? "sem itens" : n === 1 ? "1 item" : `${n} itens`;
+  };
+  new ChoiceModal(
+    plugin.app,
+    "Gerenciar como projeto",
+    `Já existe ${same.length === 1 ? "um projeto sem nota" : "mais de um projeto sem nota"} chamado "${file.basename}". Esta nota é dele?`,
+    [
+      ...same.map((i) => ({ text: `Vincular ao existente (${count(i)})`, run: () => void linkNote(plugin, i, file) })),
+      { text: "Criar projeto novo", run: () => void manageNote(plugin, file) },
+    ],
+  ).open();
+}
 
 /** Escolhe a nota do projeto: criar uma nova ou uma existente que ainda não esteja ligada a nada. */
 export function pickNote(plugin: WorkItemsPlugin, item: Item): void {

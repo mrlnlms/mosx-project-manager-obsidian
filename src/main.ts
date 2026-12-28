@@ -6,7 +6,8 @@ import { openNote } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
 import { guard } from "./views/shared";
 import { ItemsBlock } from "./blocks/items-block";
-import { VaultProjectNotes, confirmManageNote, linkedItem, manageNote, migrateProjects, scanNotes, syncNote } from "./notes/project-notes";
+import { startManaging } from "./notes/link";
+import { VaultProjectNotes, linkedItem, migrateProjects, scanNotes, syncNote } from "./notes/project-notes";
 import { QuickEditModal } from "./ui/quick-edit";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
@@ -74,7 +75,7 @@ export default class WorkItemsPlugin extends Plugin {
         if (!file || file.extension !== "md") return false;
         const linked = linkedItem(this, file);
         if (linked && !linked.archived) return false;
-        if (!checking) void manageNote(this, file);
+        if (!checking) void startManaging(this, file, false);
         return true;
       },
     });
@@ -188,7 +189,7 @@ export default class WorkItemsPlugin extends Plugin {
               if (item) new QuickEditModal(this, item).open();
             })
           : view.addAction(kind === "manage" ? "folder-plus" : "archive-restore", kind === "manage" ? "Gerenciar como projeto" : "Desarquivar projeto", () => {
-              if (view.file) confirmManageNote(this, view.file);
+              if (view.file) void startManaging(this, view.file, true);
             });
       this.headerActions.set(view, { el, kind });
     }
