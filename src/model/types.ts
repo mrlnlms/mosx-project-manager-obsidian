@@ -6,6 +6,9 @@ export type ItemType = (typeof ITEM_TYPES)[number];
 export const STATUSES = ["todo", "doing", "blocked", "paused", "done", "cancelled"] as const;
 export type Status = (typeof STATUSES)[number];
 
+/** Projeto parado: os itens dentro dele acompanham o status dele nas views (ver query). */
+export const STOPPED: readonly Status[] = ["paused", "cancelled"];
+
 /** Ordem canônica das chaves ao serializar. */
 export const KNOWN_KEYS = [
   "id",
@@ -25,7 +28,6 @@ export const KNOWN_KEYS = [
   "order",
   "description",
   "category",
-  "archived",
 ] as const;
 
 export interface Item {
@@ -56,8 +58,6 @@ export interface Item {
   description: string | null;
   /** Classificação do projeto ("projeto", "iniciativa"…). Só é gravada quando existe. */
   category: string | null;
-  /** Projeto arquivado: ele e os itens dentro dele saem das views, sem excluir nada. */
-  archived: boolean;
   /** Propriedades da nota de projeto que o plugin não entendeu. Só em memória. */
   problems?: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */

@@ -5,7 +5,6 @@ import { formatDate, formatStamp } from "../model/dates";
 import { adoptFrontmatter, noteTitle, projectFromFrontmatter, writeProjectFields, type Frontmatter } from "../model/project";
 import type { Item } from "../model/types";
 import type { ProjectNotes } from "../store/projects";
-import { setArchived } from "../ui/actions";
 import { ConfirmModal } from "../ui/modals";
 import { baseNotePath, sanitizeFileName, uniqueNotePath } from "./paths";
 import { ensureFolder } from "./promote";
@@ -98,10 +97,6 @@ export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<
   const { app, store } = plugin;
   await plugin.ready;
   const linked = linkedItem(plugin, file);
-  if (linked?.archived) {
-    setArchived(plugin, linked, false);
-    return;
-  }
   if (linked) {
     new Notice(`"${file.basename}" já está ligada a um item.`);
     return;
@@ -125,10 +120,6 @@ export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<
 }
 
 export function confirmManageNote(plugin: WorkItemsPlugin, file: TFile): void {
-  if (linkedItem(plugin, file)?.archived) {
-    void manageNote(plugin, file);
-    return;
-  }
   new ConfirmModal(
     plugin.app,
     "Gerenciar como projeto",

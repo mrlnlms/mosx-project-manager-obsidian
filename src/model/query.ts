@@ -1,6 +1,6 @@
 // query(config) — SPEC §5/§6.1. Puro.
 import { siblingOrder, type ItemIndex } from "./tree";
-import type { Item, ItemType, Status } from "./types";
+import { STOPPED, type Item, type ItemType, type Status } from "./types";
 
 export const SORT_KEYS = ["tree", "start", "end", "title", "created", "updated"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
@@ -18,8 +18,8 @@ export interface QuerySpec {
   category?: string[];
   /** Só itens fora de qualquer projeto. */
   unassigned?: boolean;
-  /** true = só o arquivado; "all" = os dois; padrão: só o ativo. */
-  archived?: boolean | "all";
+  /** Esconde o que está dentro de projeto parado (quadro e calendário), a não ser que o filtro peça só parados. */
+  hideStopped?: boolean;
   /** Profundidade relativa máxima; 0 = ilimitada. */
   depth: number;
   sort: SortKey;
@@ -41,12 +41,21 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
 
   const catSet = spec.category?.length ? new Set(spec.category.map((c) => c.toLowerCase())) : null;
 
+  const onlyStopped = !!spec.status?.length && spec.status.every((s) => STOPPED.includes(s));
+  const rootProject = spec.root !== null ? index.projectOf(spec.root)?.id : undefined;
+  /** O item acompanha o projeto parado; dentro do escopo do próprio projeto, vale o status do item. */
+  const passesStatus = (item: Item): boolean => {
+    const project = index.projectOf(item.id);
+    if (!project || project.id === item.id || project.id === rootProject || !STOPPED.includes(project.status)) return statusSet.has(item.status);
+    if (!statusSet.has(project.status)) return false;
+    return onlyStopped || (!spec.hideStopped && statusSet.has(item.status));
+  };
+
   const rows = index.subtreeWithDepth(spec.root, spec.includeSelf).filter(({ item, depth }) => {
     if (spec.depth > 0 && depth > spec.depth) return false;
     if (typeSet && !typeSet.has(item.type)) return false;
-    if (!statusSet.has(item.status)) return false;
+    if (!passesStatus(item)) return false;
     if (tagSet && !item.tags.some((t) => tagSet.has(t))) return false;
-    if (spec.archived !== "all" && index.isArchived(item.id) !== (spec.archived ?? false)) return false;
     if (spec.unassigned && index.projectOf(item.id)) return false;
     if (catSet && !catSet.has((index.projectOf(item.id)?.category ?? "").toLowerCase())) return false;
     return true;

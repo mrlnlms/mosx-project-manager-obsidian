@@ -7,7 +7,7 @@ import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { addChild, confirmDelete, moveItem, openNote, pickDependency, setArchived } from "../ui/actions";
+import { addChild, confirmDelete, moveItem, openNote, pickDependency } from "../ui/actions";
 
 export interface ViewContext {
   plugin: WorkItemsPlugin;
@@ -163,8 +163,6 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: MenuContext): void {
   menu.addItem((m) => m.setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, item)));
   menu.addItem((m) => m.setTitle("Adicionar dependência…").setIcon("git-merge").onClick(() => pickDependency(plugin, item)));
   menu.addSeparator();
-  if (item.type === "project" && item.archived)
-    menu.addItem((m) => m.setTitle("Desarquivar").setIcon("archive-restore").onClick(() => setArchived(plugin, item, false)));
   menu.addItem((m) => m.setTitle(item.type === "project" ? "Excluir projeto e itens…" : "Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
 }
 
@@ -199,7 +197,7 @@ export function attachContextMenu(el: HTMLElement, item: Item, ctx: ViewContext,
 function visibleType({ config }: ViewContext, type: ItemType, parentId: string | null): boolean {
   if (config.types && !config.types.includes(type)) return false;
   if (config.unassigned && type === "project") return false;
-  return parentId !== null || (config.archived !== true && (type === "project" || !config.category.length));
+  return parentId !== null || type === "project" || !config.category.length;
 }
 
 /** Tipos que dá para adicionar em `parentId` (padrão: a raiz do bloco): válidos ali e visíveis com os filtros atuais. */

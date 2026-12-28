@@ -3,7 +3,7 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
-import { ITEM_VIEW, editItem, moveItem, setArchived } from "../ui/actions";
+import { ITEM_VIEW, editItem, moveItem } from "../ui/actions";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
@@ -36,8 +36,29 @@ const HEADER: Record<Column, string> = {
   parent: "Pai",
   depends: "Depende de",
   category: "Categoria",
-  archived: "Situação",
 };
+
+/**
+ * Largura de cada coluna, em em. Fixa: calculada pelo conteúdo, mudaria a cada projeto aberto ou recolhido.
+ * O título fica com a sobra; a medida dele é a mínima, abaixo da qual a tabela rola.
+ */
+const WIDTH: Record<Column, number> = {
+  title: 16,
+  type: 8.5,
+  status: 8.5,
+  start: 9.5,
+  end: 9.5,
+  tags: 10,
+  path: 14,
+  note: 4,
+  parent: 12,
+  depends: 14,
+  category: 9,
+};
+/** Início e fim quando há reunião na tabela (data com hora). */
+const DATETIME_WIDTH = 13.5;
+const HANDLE_PX = 18;
+const ACTIONS_PX = 48;
 
 interface Row {
   item: Item;
@@ -50,14 +71,33 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   const tree = config.sort === "tree";
   const wrap = el.createDiv({ cls: "wi-table-wrap" });
   const table = wrap.createEl("table", { cls: "wi-table" });
+  // todas as linhas contam, também as recolhidas
+  const hasTime = rows.some((x) => x.item.type === "meeting");
+  const widthOf = (c: Column) => (hasTime && (c === "start" || c === "end") ? DATETIME_WIDTH : WIDTH[c]);
+  const cols = table.createEl("colgroup");
+  if (tree) cols.createEl("col").style.width = `${HANDLE_PX}px`;
+  for (const c of config.columns) {
+    const col = cols.createEl("col");
+    if (c !== "title") col.style.width = `${widthOf(c)}em`;
+  }
+  cols.createEl("col").style.width = `${ACTIONS_PX}px`;
+  table.style.minWidth = `calc(${config.columns.reduce((sum, c) => sum + widthOf(c), 0)}em + ${ACTIONS_PX + (tree ? HANDLE_PX : 0)}px)`;
+
   const head = table.createEl("thead").createEl("tr");
   if (tree) head.createEl("th", { cls: "wi-col-handle" });
-  for (const c of config.columns) head.createEl("th", { text: HEADER[c], cls: `wi-col-${c}` });
+  for (const c of config.columns) {
+    const th = head.createEl("th", { cls: `wi-col-${c}` });
+    if (c === "title" && tree) toggleAll(th.createDiv({ cls: "wi-title-cell" }), ctx, () => redraw());
+    else th.setText(HEADER[c]);
+  }
   head.createEl("th", { cls: "wi-col-actions" });
 
   const redraw = () => {
+    const { scrollLeft } = wrap;
     el.empty();
     renderTable(el, ctx);
+    const next = el.querySelector(".wi-table-wrap");
+    if (next) next.scrollLeft = scrollLeft;
   };
   /** Abre a linha nova; se havia outra com nome, ela é gravada antes. */
   const open = (place: "first" | "last" | undefined, parent?: string) => {
@@ -98,8 +138,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
         renderTitle(td, item, ctx, depth - minDepth, hasKids ? { collapsed, rerender: () => {
           if (state.collapsed.has(item.id)) state.collapsed.delete(item.id);
           else state.collapsed.add(item.id);
-          el.empty();
-          renderTable(el, ctx);
+          redraw();
         } } : null);
       } else if (col === "title") renderTitle(td, item, ctx, 0, null);
       else renderCell(td, col, item, ctx);
@@ -131,6 +170,25 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
     addButton(row, () => open("first"));
   }
   addButton(el.createDiv({ cls: "wi-add-row" }), () => open(undefined));
+}
+
+/** Cabeçalho do título, com o botão que abre tudo ou, se já está tudo aberto, recolhe tudo. */
+function toggleAll(box: HTMLElement, { rows, state }: ViewContext, redraw: () => void): void {
+  const parents = rows.filter((r, i) => i + 1 < rows.length && rows[i + 1].depth > r.depth).map((r) => r.item.id);
+  const tog = box.createSpan({ cls: "wi-tree-toggle" });
+  box.createSpan({ text: HEADER.title });
+  if (!parents.length) return;
+  const expand = parents.some((id) => state.collapsed.has(id));
+  tog.addClass("clickable-icon", "wi-toggle-all");
+  tog.setAttr("aria-label", expand ? "Expandir tudo" : "Recolher tudo");
+  setIcon(tog, expand ? "chevrons-up-down" : "chevrons-down-up");
+  tog.addEventListener("click", () => {
+    for (const id of parents) {
+      if (expand) state.collapsed.delete(id);
+      else state.collapsed.add(id);
+    }
+    redraw();
+  });
 }
 
 function addInside(parent: HTMLElement, icon: string, label: string, onClick: () => void): void {
@@ -529,7 +587,7 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
     case "type": {
       const choices = store.index.typeChoices(item.id);
       if (choices.length < 2) {
-        td.setText(TYPE_LABEL[item.type]);
+        td.createSpan({ cls: "wi-cell-text", text: TYPE_LABEL[item.type] });
         return;
       }
       const sel = td.createEl("select", { cls: "wi-cell-input dropdown wi-type-select" });
@@ -556,19 +614,6 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
     case "note":
       noteButton(td, item, ctx);
       return;
-    case "archived": {
-      if (item.type !== "project") {
-        td.addClass("wi-muted");
-        if (store.index.projectOf(item.id)) td.setText(store.index.isArchived(item.id) ? "Arquivado" : "Ativo");
-        return;
-      }
-      const sel = td.createEl("select", { cls: "wi-cell-input dropdown" });
-      sel.createEl("option", { value: "active", text: "Ativo" });
-      sel.createEl("option", { value: "archived", text: "Arquivado" });
-      sel.value = item.archived ? "archived" : "active";
-      sel.addEventListener("change", () => setArchived(ctx.plugin, item, sel.value === "archived"));
-      return;
-    }
     case "category":
       if (item.type === "project") renderCategory(td, item, ctx.plugin);
       else {

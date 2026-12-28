@@ -100,8 +100,14 @@
 
 .wi-block .wi-table {
   width: 100%;
+  table-layout: fixed; /* larguras no colgroup (views/table.ts) */
   border-collapse: collapse;
   margin: 0;
+}
+
+/* na nota, o tema dá este tamanho só às células; na tabela, as larguras em em acompanham a letra */
+.markdown-rendered .wi-table {
+  font-size: var(--table-text-size);
 }
 
 .wi-block .wi-table th,
@@ -119,27 +125,16 @@
   white-space: nowrap;
 }
 
-.wi-table td.wi-col-title {
-  min-width: 16em;
-}
-/* com largura total, a sobra vai para o título, não para as datas */
-.wi-full-width .wi-table td.wi-col-title {
-  width: 40%;
-}
-.wi-full-width .wi-table td.wi-col-tags {
-  min-width: 8em;
-}
 .wi-table td.wi-col-path,
 .wi-table td.wi-col-parent {
   font-size: var(--font-ui-smaller);
-  max-width: 22em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.wi-table td.wi-col-note {
-  width: 1%;
-  white-space: nowrap;
+/* texto parado alinhado com os seletores da mesma coluna */
+.wi-cell-text {
+  padding-inline-start: calc(var(--size-2-2) + 1px);
 }
 .wi-table td.wi-col-type {
   white-space: nowrap;
@@ -147,7 +142,6 @@
 /* presa à direita: na nota estreita a tabela rola, e os ícones continuam à vista */
 .wi-table td.wi-col-actions,
 .wi-table th.wi-col-actions {
-  width: 1%;
   position: sticky;
   inset-inline-end: 0;
   z-index: 1;
@@ -1097,7 +1091,6 @@
 }
 .wi-table th.wi-col-handle,
 .wi-table td.wi-col-handle {
-  width: 18px;
   padding: 0;
 }
 .wi-table td.wi-col-handle {
@@ -1198,6 +1191,10 @@
 }
 
 /* ---------- hub ---------- */
+/* a barra de rolagem que surge ao expandir não estreita a tabela */
+.view-content.wi-hub {
+  scrollbar-gutter: stable;
+}
 .wi-hub-filters {
   display: flex;
   flex-wrap: wrap;
@@ -1250,7 +1247,6 @@
   padding: var(--size-2-1) var(--size-4-2);
   font-size: var(--font-ui-smaller);
 }
-.wi-unarchive,
 .wi-undo {
   display: block;
   margin-top: var(--size-4-2);

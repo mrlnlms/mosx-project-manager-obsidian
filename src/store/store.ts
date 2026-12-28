@@ -24,7 +24,7 @@ export interface NewItem {
   place?: "first" | "last";
 }
 
-export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description" | "category" | "archived">>;
+export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "tags" | "note" | "description" | "category">>;
 
 export interface StoreOptions {
   /** Caminho do arquivo no vault, ex.: "_data/items.jsonl". */
@@ -174,7 +174,6 @@ export class Store {
       order,
       description: null,
       category: input.type === "project" ? (input.category ?? null) : null,
-      archived: false,
     };
     this.assertValid(item);
     this.lines.push({ raw: serializeItem(item), item });
@@ -242,7 +241,6 @@ export class Store {
   private changeId(cur: Item, changed: Item): Item {
     const next: Item = { ...changed, id: newId(changed.type, changed.title, (i) => this.idTaken(i), this.random) };
     delete next.problems;
-    if (next.type !== "project") next.archived = false;
     const fromNote = this.isNoteProject(cur.id);
     this.lines.push({ raw: serializeItem(next), item: next });
     for (const it of this.index.all()) {

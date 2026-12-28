@@ -59,16 +59,6 @@ export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, it
   }
 }
 
-/** Arquivar não exclui nada: tira o projeto e os itens dele das views. */
-export function setArchived(plugin: WorkItemsPlugin, project: Item, archived: boolean): void {
-  try {
-    plugin.store.update(project.id, { archived });
-    new Notice(archived ? `"${project.title}" foi arquivado com os itens.` : `"${project.title}" foi desarquivado.`);
-  } catch (e) {
-    new Notice(e instanceof Error ? e.message : String(e));
-  }
-}
-
 export function moveItem(plugin: WorkItemsPlugin, item: Item): void {
   new ItemSuggestModal(
     plugin.app,

@@ -190,25 +190,28 @@ describe("store com projetos em notas", () => {
     expect(fileLines(storage).filter(Boolean).length).toBe(1);
   });
 
-  it("arquivar tira o projeto e os itens das consultas, sem excluir", async () => {
-    const { store, notes } = await setup();
+  it("itens de projeto parado acompanham o status dele, sem mudar o próprio", async () => {
+    const { store } = await setup();
     const p = store.create({ type: "project", title: "P" });
-    store.create({ type: "task", title: "T", parent_id: p.id });
+    const t = store.create({ type: "task", title: "T", parent_id: p.id });
     store.create({ type: "task", title: "solta" });
-    await store.moveProjectToNote(p.id);
-    store.update(p.id, { archived: true });
-    await store.flush();
-    expect(notes.notes.get("Projetos/P.md")?.archived).toBe(true);
-    const q = { root: null, includeSelf: false, types: null, status: null, tags: [], depth: 0, sort: "tree" as const };
-    const titles = (extra: object) => query(store.index, { ...q, ...extra }).map((r) => r.item.title);
-    expect(titles({})).toEqual(["solta"]);
-    expect(titles({ archived: true })).toEqual(["P", "T"]);
-    expect(titles({ archived: "all" }).length).toBe(3);
-    store.update(p.id, { archived: false });
-    await store.flush();
-    expect("archived" in notes.notes.get("Projetos/P.md")!).toBe(false);
-    expect(titles({}).length).toBe(3);
-    expect(titles({ unassigned: true })).toEqual(["solta"]);
+    const open = ["todo", "doing", "blocked"];
+    const all = [...open, "paused", "done", "cancelled"];
+    const titles = (status: string[] | null, extra: object = {}) =>
+      query(store.index, { root: null, includeSelf: false, types: null, status: status as Item["status"][] | null, tags: [], depth: 0, sort: "title", ...extra }).map((r) => r.item.title);
+    for (const status of ["paused", "cancelled"] as const) {
+      store.update(p.id, { status });
+      expect(titles(open)).toEqual(["solta"]);
+      expect(titles([status])).toEqual(["P", "T"]); // o filtro do status traz o projeto com o conteúdo
+      expect(titles(all)).toEqual(["P", "solta", "T"]);
+      expect(titles(all, { hideStopped: true })).toEqual(["P", "solta"]);
+      expect(titles(open, { root: p.id, hideStopped: true })).toEqual(["T"]); // dentro do próprio projeto nada some
+    }
+    expect(titles(null)).toEqual(["solta"]); // padrão sem cancelados
+    expect(store.get(t.id)?.status).toBe("todo");
+    store.update(p.id, { status: "done" });
+    expect(titles(open, { hideStopped: true })).toEqual(["solta", "T"]);
+    expect(titles(null, { unassigned: true })).toEqual(["solta"]);
   });
 
   it("projeto convertido com id antigo ganha prefixo prj- ao ir para a nota", async () => {

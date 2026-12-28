@@ -4,7 +4,7 @@ import { ITEM_TYPES, STATUSES, type ItemType, type Status } from "../model/types
 
 export const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"] as const;
 export type ViewKind = (typeof VIEWS)[number];
-export const COLUMNS = ["title", "type", "status", "start", "end", "tags", "path", "note", "parent", "depends", "category", "archived"] as const;
+export const COLUMNS = ["title", "type", "status", "start", "end", "tags", "path", "note", "parent", "depends", "category"] as const;
 export type Column = (typeof COLUMNS)[number];
 export const ZOOMS = ["day", "week", "month"] as const;
 export type Zoom = (typeof ZOOMS)[number];
@@ -25,8 +25,6 @@ export interface BlockConfig {
   category: string[];
   /** Só itens fora de qualquer projeto. */
   unassigned: boolean;
-  /** true = só projetos arquivados (e o que está dentro); "all" = ativos e arquivados. */
-  archived: boolean | "all";
   depth: number;
   sort: SortKey;
   columns: Column[];
@@ -41,7 +39,7 @@ export interface BlockConfig {
 export const DEFAULT_COLUMNS: Column[] = ["title", "status", "start", "end", "path"];
 
 const KEYS = [
-  "view", "scope", "include_self", "types", "status", "tags", "category", "unassigned", "archived", "depth", "sort",
+  "view", "scope", "include_self", "types", "status", "tags", "category", "unassigned", "depth", "sort",
   "columns", "new_type", "zoom", "show_undated", "date_field", "width",
 ] as const;
 
@@ -78,7 +76,6 @@ export function parseConfig(raw: unknown): BlockConfig {
     tags: [],
     category: [],
     unassigned: false,
-    archived: false,
     depth: 0,
     sort: "tree",
     columns: DEFAULT_COLUMNS,
@@ -105,7 +102,6 @@ export function parseConfig(raw: unknown): BlockConfig {
   if (o.tags !== undefined && o.tags !== null) cfg.tags = listOf("tags", o.tags, null).map((t) => t.replace(/^#/, ""));
   if (o.category !== undefined && o.category !== null) cfg.category = listOf("category", o.category, null);
   if (o.unassigned !== undefined) cfg.unassigned = bool("unassigned", o.unassigned);
-  if (o.archived !== undefined) cfg.archived = o.archived === "all" ? "all" : bool("archived", o.archived);
   if (o.depth !== undefined) {
     if (typeof o.depth !== "number" || !Number.isInteger(o.depth) || o.depth < 0)
       throw new Error("depth: esperado um inteiro maior ou igual a 0.");

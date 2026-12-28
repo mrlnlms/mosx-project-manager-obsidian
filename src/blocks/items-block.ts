@@ -3,7 +3,6 @@ import { MarkdownRenderChild, parseYaml } from "obsidian";
 import { formatDate } from "../model/dates";
 import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
-import { setArchived } from "../ui/actions";
 import { renderTable } from "../views/table";
 import type { ViewContext, ViewState } from "../views/shared";
 import { renderKanban } from "../views/kanban";
@@ -228,14 +227,6 @@ export class ItemsBlock extends LiveBlock {
       return;
     }
 
-    const project = rootId !== null ? store.index.projectOf(rootId) : undefined;
-    if (project?.archived && !config.archived) {
-      const box = el.createDiv({ cls: "wi-empty", text: `"${project.title}" está arquivado. Os itens estão guardados.` });
-      const b = box.createEl("button", { cls: "wi-unarchive", text: "Desarquivar" });
-      b.addEventListener("click", () => setArchived(this.plugin, project, false));
-      return;
-    }
-
     const rows = query(
       store.index,
       {
@@ -246,7 +237,7 @@ export class ItemsBlock extends LiveBlock {
         tags: config.tags,
         category: config.category,
         unassigned: config.unassigned,
-        archived: config.archived,
+        hideStopped: config.view === "kanban" || config.view === "calendar",
         depth: config.depth,
         sort: TREE_ORDER.includes(config.view) ? "tree" : config.sort,
       },

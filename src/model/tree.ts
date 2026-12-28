@@ -144,11 +144,6 @@ export class ItemIndex {
     return it?.type === "project" ? it : this.pathOf(id).ancestors.find((a) => a.type === "project");
   }
 
-  /** Está dentro de um projeto arquivado (ou é ele). */
-  isArchived(id: string): boolean {
-    return this.projectOf(id)?.archived === true;
-  }
-
   isDescendant(id: string, maybeAncestor: string): boolean {
     let cur = this.byId.get(id);
     const seen = new Set<string>();

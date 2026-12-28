@@ -32,8 +32,8 @@ export default class WorkItemsPlugin extends Plugin {
   hubFilters: unknown = null;
   private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
-  /** Botão no cabeçalho de cada nota: "Editar projeto", "Desarquivar projeto" ou, em nota sem item, "Gerenciar como projeto". */
-  private readonly headerActions = new Map<MarkdownView, { el: HTMLElement; kind: "edit" | "manage" | "unarchive" }>();
+  /** Botão no cabeçalho de cada nota: "Editar projeto" ou, em nota sem item, "Gerenciar como projeto". */
+  private readonly headerActions = new Map<MarkdownView, { el: HTMLElement; kind: "edit" | "manage" }>();
   /** Notas com item_id repetido já avisadas nesta sessão. */
   readonly duplicatesWarned = new Set<string>();
 
@@ -74,8 +74,7 @@ export default class WorkItemsPlugin extends Plugin {
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
         if (!file || file.extension !== "md") return false;
-        const linked = linkedItem(this, file);
-        if (linked && !linked.archived) return false;
+        if (linkedItem(this, file)) return false;
         if (!checking) void startManaging(this, file, false);
         return true;
       },
@@ -177,7 +176,7 @@ export default class WorkItemsPlugin extends Plugin {
       const view = leaf.view;
       if (!(view instanceof MarkdownView) || !view.file) continue;
       const linked = linkedItem(this, view.file);
-      const kind = linked === null ? "manage" : linked.archived ? "unarchive" : linked.type === "project" ? "edit" : null;
+      const kind = linked === null ? "manage" : linked.type === "project" ? "edit" : null;
       if (!kind) continue;
       keep.add(view);
       const cur = this.headerActions.get(view);
@@ -189,7 +188,7 @@ export default class WorkItemsPlugin extends Plugin {
               const item = view.file && linkedItem(this, view.file);
               if (item) void editItem(this, item);
             })
-          : view.addAction(kind === "manage" ? "folder-plus" : "archive-restore", kind === "manage" ? "Gerenciar como projeto" : "Desarquivar projeto", () => {
+          : view.addAction("folder-plus", "Gerenciar como projeto", () => {
               if (view.file) void startManaging(this, view.file, true);
             });
       this.headerActions.set(view, { el, kind });

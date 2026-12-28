@@ -75,13 +75,12 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
     order: typeof fm.order === "number" && Number.isFinite(fm.order) ? fm.order : null,
     description: text(fm.description),
     category: text(fm.category),
-    archived: fm.archived === true,
   };
   if (problems.length) item.problems = problems;
   return item;
 }
 
-const FIELDS = ["status", "start", "end", "category", "tags", "description", "depends_on", "order", "archived"] as const;
+const FIELDS = ["status", "start", "end", "category", "tags", "description", "depends_on", "order"] as const;
 
 /**
  * Escreve no frontmatter só os campos que mudaram em relação a `base` (null = todos).
@@ -94,8 +93,8 @@ export function writeProjectFields(fm: Frontmatter, item: Item, base: Item | nul
   for (const k of FIELDS) {
     const v = k === "tags" && !base ? [...new Set([...strings(fm.tags).map((t) => t.replace(/^#/, "")), ...item.tags])] : item[k];
     if (base && JSON.stringify(base[k]) === JSON.stringify(v)) continue;
-    if (v === null || v === false || (Array.isArray(v) && !v.length)) {
-      if (base || k === "archived") delete fm[k];
+    if (v === null || (Array.isArray(v) && !v.length)) {
+      if (base) delete fm[k];
     } else fm[k] = Array.isArray(v) ? [...v] : v;
   }
 }

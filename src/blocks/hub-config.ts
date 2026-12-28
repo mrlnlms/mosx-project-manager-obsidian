@@ -106,8 +106,6 @@ export function hubConfig(state: HubState): Record<string, unknown> {
       types: HUB_TYPE[f.type].value,
       // no quadro as colunas são os status (pausado e cancelado seguem a regra do quadro)
       status: tab === "kanban" ? null : HUB_STATUS[f.status].value,
-      // sem controle de arquivado no hub: mostra tudo, para nada ficar escondido sem saída
-      archived: "all",
       new_type: newType(f),
       ...(tab === "table" ? { columns } : {}),
       ...(tab === "gantt" ? { zoom: "month" } : {}),
