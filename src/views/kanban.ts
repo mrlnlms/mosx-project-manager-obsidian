@@ -24,6 +24,8 @@ export function kanbanColumns(ctx: ViewContext): Status[] {
   const { status } = ctx.config;
   const withCancelled = status ? status.includes("cancelled") : ctx.plugin.settings.showCancelled;
   const cols: Status[] = withCancelled ? [...BASE_COLUMNS, "cancelled"] : [...BASE_COLUMNS];
+  // "Pausado" só ocupa espaço quando pedido no bloco ou quando há item pausado
+  if (status?.includes("paused") || ctx.rows.some((r) => r.item.status === "paused")) cols.splice(cols.indexOf("done"), 0, "paused");
   return status ? cols.filter((c) => status.includes(c)) : cols;
 }
 

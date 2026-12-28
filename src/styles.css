@@ -239,6 +239,7 @@
 .wi-badge-todo { color: var(--text-muted); }
 .wi-badge-doing { color: var(--color-blue); }
 .wi-badge-blocked { color: var(--color-red); }
+.wi-badge-paused { color: var(--color-orange); }
 .wi-badge-done { color: var(--color-green); }
 .wi-badge-cancelled { color: var(--text-faint); }
 
@@ -577,6 +578,7 @@
 }
 .wi-cal-bar.wi-status-doing { border-inline-start-color: var(--color-blue); }
 .wi-cal-bar.wi-status-blocked { border-inline-start-color: var(--color-red); }
+.wi-cal-bar.wi-status-paused { border-inline-start-color: var(--color-orange); }
 .wi-cal-bar.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
 .wi-cal-bar.wi-status-cancelled { text-decoration: line-through; color: var(--text-faint); }
 .wi-cal-bar.wi-type-meeting {
@@ -737,6 +739,7 @@
 .wi-bar-todo { background: var(--text-faint); }
 .wi-bar-doing { background: var(--color-blue); }
 .wi-bar-blocked { background: var(--color-red); }
+.wi-bar-paused { background: var(--color-orange); }
 .wi-bar-done { background: var(--color-green); }
 .wi-bar-cancelled { background: var(--background-modifier-border); }
 
@@ -824,6 +827,7 @@
 .wi-dep-chip.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
 .wi-dep-chip.wi-status-doing { border-inline-start-color: var(--color-blue); }
 .wi-dep-chip.wi-status-blocked { border-inline-start-color: var(--color-red); }
+.wi-dep-chip.wi-status-paused { border-inline-start-color: var(--color-orange); }
 .wi-dep-chip.wi-dep-conflict {
   color: var(--text-error);
   outline: 1px solid var(--text-error);

@@ -12,31 +12,38 @@ function itemsBlock(lines: string[]): string {
   return `${FENCE}items\n${lines.join("\n")}\n${FENCE}`;
 }
 
+/** Bloco padrão de projeto e atividade. */
+export function projectItemsSection(): string {
+  return [
+    "## Itens",
+    itemsBlock([
+      "scope: this",
+      "views:",
+      "  - name: Em aberto",
+      "    view: table",
+      "    status: [todo, doing, blocked]",
+      "    columns: [title, type, status, start, end, path]",
+      "    sort: tree",
+      "  - name: Quadro",
+      "    view: kanban",
+      "    types: [task, meeting]",
+      "  - name: Cronograma",
+      "    view: gantt",
+      "  - name: Calendário",
+      "    view: calendar",
+      "    date_field: span",
+    ]),
+    "",
+  ].join("\n");
+}
+
 export function noteTemplate(type: ItemType, id: string): string {
   switch (type) {
     case "project":
     case "activity":
       return [
         header(id, type !== "project"),
-        "## Itens",
-        itemsBlock([
-          "scope: this",
-          "views:",
-          "  - name: Em aberto",
-          "    view: table",
-          "    status: [todo, doing, blocked]",
-          "    columns: [title, type, status, start, end, path]",
-          "    sort: tree",
-          "  - name: Quadro",
-          "    view: kanban",
-          "    types: [task, meeting]",
-          "  - name: Cronograma",
-          "    view: gantt",
-          "  - name: Calendário",
-          "    view: calendar",
-          "    date_field: span",
-        ]),
-        "",
+        projectItemsSection(),
         "## Notas",
         "",
       ].join("\n");

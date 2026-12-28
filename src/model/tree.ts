@@ -138,6 +138,12 @@ export class ItemIndex {
     return info;
   }
 
+  /** Projeto a que o item pertence (ele mesmo, se for projeto). */
+  projectOf(id: string): Item | undefined {
+    const it = this.byId.get(id);
+    return it?.type === "project" ? it : this.pathOf(id).ancestors.find((a) => a.type === "project");
+  }
+
   isDescendant(id: string, maybeAncestor: string): boolean {
     let cur = this.byId.get(id);
     const seen = new Set<string>();

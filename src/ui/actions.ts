@@ -71,7 +71,9 @@ export function confirmDelete(plugin: WorkItemsPlugin, item: Item): void {
   const lines = [
     sub.length ? `Excluir "${item.title}" e ${sub.length} ${sub.length === 1 ? "subitem" : "subitens"}?` : `Excluir "${item.title}"?`,
   ];
-  if (withNotes)
+  const isProject = plugin.store.isNoteProject(item.id);
+  if (isProject) lines.push("A nota continua no vault com o texto e as propriedades; só deixa de ser gerenciada como projeto.");
+  if (withNotes && !isProject)
     lines.push(
       withNotes === 1
         ? "1 item tem nota ligada. A nota não será apagada: continua no vault."

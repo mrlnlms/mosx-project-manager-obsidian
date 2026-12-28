@@ -38,6 +38,25 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
   fill();
 }
 
+/** Categoria do projeto: texto livre, com as já usadas como sugestão. */
+export function renderCategory(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
+  const { store } = plugin;
+  const input = parent.createEl("input", { type: "text", cls: "wi-cell-input", value: item.category ?? "", attr: { placeholder: "—" } });
+  const used = store.index.all().map((i) => i.category).filter((c): c is string => !!c);
+  const list = parent.createEl("datalist");
+  list.id = `wi-cat-${Math.random().toString(36).slice(2)}`;
+  for (const c of new Set(["projeto", "iniciativa", ...used])) list.createEl("option", { value: c });
+  input.setAttr("list", list.id);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) input.blur();
+  });
+  input.addEventListener("change", () => {
+    const v = input.value.trim() || null;
+    const cur = store.get(item.id)?.category ?? null;
+    if (v !== cur && !guard(() => store.update(item.id, { category: v }))) input.value = cur ?? "";
+  });
+}
+
 export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
   const store = plugin.store;
   const grid = parent.createDiv({ cls: "wi-props" });
@@ -72,6 +91,8 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   sel.addEventListener("change", () => {
     if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = cur().status;
   });
+
+  if (item.type === "project") renderCategory(row("Categoria"), item, plugin);
 
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
     const input = row(label).createEl("input", {

@@ -5,8 +5,8 @@ import { createNote, onNoteRenamed } from "./notes/promote";
 import { openNote } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
 import { guard } from "./views/shared";
-import { ItemsBlock, noteItemId } from "./blocks/items-block";
-import type { Item } from "./model/types";
+import { ItemsBlock } from "./blocks/items-block";
+import { VaultProjectNotes, confirmManageNote, linkedItem, manageNote, migrateProjects, scanNotes, syncNote } from "./notes/project-notes";
 import { QuickEditModal } from "./ui/quick-edit";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
@@ -27,8 +27,10 @@ export default class WorkItemsPlugin extends Plugin {
   private tabs: Record<string, number> = {};
   private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
-  /** Botão "Editar projeto" no cabeçalho de cada aba que mostra uma nota de projeto. */
-  private readonly headerActions = new Map<MarkdownView, HTMLElement>();
+  /** Botão no cabeçalho de cada nota: "Editar projeto" ou, em nota sem item, "Gerenciar como projeto". */
+  private readonly headerActions = new Map<MarkdownView, { el: HTMLElement; kind: "edit" | "manage" }>();
+  /** Notas com item_id repetido já avisadas nesta sessão. */
+  readonly duplicatesWarned = new Set<string>();
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -54,8 +56,28 @@ export default class WorkItemsPlugin extends Plugin {
       callback: () =>
         new PromptModal(this.app, "Novo projeto", "Título do projeto", (title) => {
           const item = guard(() => this.store.create({ type: "project", title, start: formatDate(new Date()) }));
-          if (item) void createNote(this, item);
+          // a gravação da nota está na fila; a nota pode ter ganhado um sufixo de desempate
+          if (item)
+            void this.store.flush().then(() => {
+              const cur = this.store.get(item.id);
+              if (cur) void createNote(this, cur);
+            });
         }).open(),
+    });
+    this.addCommand({
+      id: "manage-note",
+      name: "Gerenciar esta nota como projeto",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || file.extension !== "md" || linkedItem(this, file)) return false;
+        if (!checking) void manageNote(this, file);
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "migrate-projects",
+      name: "Passar projetos do JSONL para as notas",
+      callback: () => void migrateProjects(this),
     });
     this.addCommand({
       id: "create-note-for-item",
@@ -85,6 +107,7 @@ export default class WorkItemsPlugin extends Plugin {
       name: "Recarregar dados",
       callback: async () => {
         await this.store.reload();
+        scanNotes(this);
         new Notice(`Work Items: ${this.store.index.size} itens carregados.`);
       },
     });
@@ -100,7 +123,23 @@ export default class WorkItemsPlugin extends Plugin {
     const sync = () => this.syncHeaderActions();
     this.registerEvent(this.app.workspace.on("layout-change", sync));
     this.registerEvent(this.app.workspace.on("file-open", sync));
-    this.registerEvent(this.app.metadataCache.on("changed", sync));
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (file, _data, cache) => {
+        void this.ready.then(() => {
+          syncNote(this, file, cache.frontmatter ?? {});
+          sync();
+        });
+      }),
+    );
+    this.registerEvent(
+      this.app.metadataCache.on("deleted", (file) => {
+        void this.ready.then(() => {
+          this.store.syncProjectNote(file.path, null);
+          // uma cópia que estava ignorada pode assumir o lugar da original
+          scanNotes(this);
+        });
+      }),
+    );
     this.register(this.subscribe(sync));
     this.app.workspace.onLayoutReady(() => void this.ready.then(sync));
 
@@ -120,31 +159,34 @@ export default class WorkItemsPlugin extends Plugin {
       void this.persist();
     }
     this.unwireStore?.();
-    for (const el of this.headerActions.values()) el.remove();
+    for (const { el } of this.headerActions.values()) el.remove();
     this.headerActions.clear();
-  }
-
-  /** Projeto cuja nota está aberta na view (item_id do frontmatter), se houver. */
-  private projectOf(view: MarkdownView): Item | null {
-    const id = view.file ? noteItemId(this, view.file.path, null) : null;
-    const item = id ? this.store.get(id) : undefined;
-    return item && item.type === "project" ? item : null;
   }
 
   private syncHeaderActions(): void {
     const keep = new Set<MarkdownView>();
     for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
       const view = leaf.view;
-      if (!(view instanceof MarkdownView) || !this.projectOf(view)) continue;
+      if (!(view instanceof MarkdownView) || !view.file) continue;
+      const linked = linkedItem(this, view.file);
+      const kind = linked === null ? "manage" : linked.type === "project" ? "edit" : null;
+      if (!kind) continue;
       keep.add(view);
-      if (this.headerActions.has(view)) continue;
-      const el = view.addAction("folder-kanban", "Editar projeto", () => {
-        const item = this.projectOf(view);
-        if (item) new QuickEditModal(this, item).open();
-      });
-      this.headerActions.set(view, el);
+      const cur = this.headerActions.get(view);
+      if (cur?.kind === kind) continue;
+      cur?.el.remove();
+      const el =
+        kind === "edit"
+          ? view.addAction("folder-kanban", "Editar projeto", () => {
+              const item = view.file && linkedItem(this, view.file);
+              if (item) new QuickEditModal(this, item).open();
+            })
+          : view.addAction("folder-plus", "Gerenciar como projeto", () => {
+              if (view.file) confirmManageNote(this, view.file);
+            });
+      this.headerActions.set(view, { el, kind });
     }
-    for (const [view, el] of this.headerActions)
+    for (const [view, { el }] of this.headerActions)
       if (!keep.has(view)) {
         el.remove();
         this.headerActions.delete(view);
@@ -155,13 +197,23 @@ export default class WorkItemsPlugin extends Plugin {
     this.unwireStore?.();
     this.store = new Store(new VaultStorage(this.app.vault.adapter), {
       path: normalizePath(`${this.settings.dataFolder}/items.jsonl`),
+      projects: new VaultProjectNotes(this),
+      onProjectError: (e, item) => {
+        console.error("[work-items]", e);
+        new Notice(`Work Items: a nota de "${item.title}" não foi gravada: ${e instanceof Error ? e.message : String(e)}`);
+      },
       onWriteError: (e) => new Notice(`Work Items: falha ao gravar os dados (${String(e)}).`),
     });
     this.unwireStore = this.store.on("change", () => this.emitChange());
-    this.ready = this.store.load().catch((e) => {
-      new Notice(`Work Items: não foi possível ler ${this.store.path} (${String(e)}).`);
-      console.error("[work-items]", e);
-    });
+    const layout = new Promise<void>((resolve) => this.app.workspace.onLayoutReady(resolve));
+    // os projetos vêm do cache de metadados, que só está pronto junto com o layout
+    this.ready = Promise.all([
+      this.store.load().catch((e) => {
+        new Notice(`Work Items: não foi possível ler ${this.store.path} (${String(e)}).`);
+        console.error("[work-items]", e);
+      }),
+      layout,
+    ]).then(() => scanNotes(this));
   }
 
   /** Troca a pasta de dados: grava o pendente, abre o store novo e redesenha os blocos. */

@@ -210,6 +210,7 @@ export class ItemsBlock extends LiveBlock {
         types: config.types,
         status: config.status,
         tags: config.tags,
+        category: config.category,
         depth: config.depth,
         sort: TREE_ORDER.includes(config.view) ? "tree" : config.sort,
       },

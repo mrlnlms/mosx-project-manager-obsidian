@@ -30,6 +30,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   todo: "A fazer",
   doing: "Fazendo",
   blocked: "Bloqueado",
+  paused: "Pausado",
   done: "Feito",
   cancelled: "Cancelado",
 };
@@ -74,6 +75,10 @@ export function shortPath(index: ItemIndex, item: Item, n = 2): string {
 }
 
 export function orphanMark(parent: HTMLElement, index: ItemIndex, item: Item): void {
+  if (item.problems?.length) {
+    const text = `Propriedades da nota: ${item.problems.join("; ")}`;
+    parent.createSpan({ cls: "wi-orphan", text: "⚠", attr: { "aria-label": text } });
+  }
   if (!index.pathOf(item.id).orphan) return;
   const w = parent.createSpan({ cls: "wi-orphan", text: "⚠", attr: { "aria-label": "Pai ausente: mostrado como raiz" } });
   w.title = "Pai ausente: mostrado como raiz";

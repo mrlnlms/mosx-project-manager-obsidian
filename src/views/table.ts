@@ -4,7 +4,7 @@ import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
 import { openNote } from "../ui/actions";
-import { renderDepends } from "../ui/fields";
+import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
   TYPE_LABEL,
@@ -34,6 +34,7 @@ const HEADER: Record<Column, string> = {
   note: "Nota",
   parent: "Pai",
   depends: "Depende de",
+  category: "Categoria",
 };
 
 interface Row {
@@ -433,6 +434,13 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
           e.preventDefault();
           void openNote(ctx.plugin, item);
         });
+      }
+      return;
+    case "category":
+      if (item.type === "project") renderCategory(td, item, ctx.plugin);
+      else {
+        td.addClass("wi-muted");
+        td.setText(store.index.projectOf(item.id)?.category ?? "");
       }
       return;
     case "depends":

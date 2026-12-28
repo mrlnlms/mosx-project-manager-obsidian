@@ -3,7 +3,7 @@
 export const ITEM_TYPES = ["project", "activity", "meeting", "task"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
-export const STATUSES = ["todo", "doing", "blocked", "done", "cancelled"] as const;
+export const STATUSES = ["todo", "doing", "blocked", "paused", "done", "cancelled"] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** Ordem canônica das chaves ao serializar. */
@@ -24,6 +24,7 @@ export const KNOWN_KEYS = [
   "depends_on",
   "order",
   "description",
+  "category",
 ] as const;
 
 export interface Item {
@@ -52,6 +53,10 @@ export interface Item {
   order: number | null;
   /** Texto livre curto do item. Acrescentado depois da spec: só é gravado quando não está vazio. */
   description: string | null;
+  /** Classificação do projeto ("projeto", "iniciativa"…). Só é gravada quando existe. */
+  category: string | null;
+  /** Propriedades da nota de projeto que o plugin não entendeu. Só em memória. */
+  problems?: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */
   extra?: Record<string, unknown>;
 }

@@ -36,7 +36,7 @@ export function resolveNote(plugin: WorkItemsPlugin, item: Item): TFile | null {
   return found;
 }
 
-async function ensureFolder(plugin: WorkItemsPlugin, path: string): Promise<void> {
+export async function ensureFolder(plugin: WorkItemsPlugin, path: string): Promise<void> {
   const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   if (dir && !plugin.app.vault.getFolderByPath(dir)) await plugin.app.vault.createFolder(dir);
 }
@@ -65,8 +65,9 @@ export async function createNote(plugin: WorkItemsPlugin, item: Item, open = tru
 
 /** Mantém `note` em dia quando a nota é renomeada ou movida. */
 export function onNoteRenamed(plugin: WorkItemsPlugin, file: TFile, oldPath: string): void {
+  plugin.store.renameProjectNote(oldPath, file.path, file.basename);
   for (const it of plugin.store.index.all()) {
-    if (it.note === oldPath) {
+    if (it.note === oldPath && !plugin.store.isNoteProject(it.id)) {
       try {
         plugin.store.update(it.id, { note: file.path });
       } catch (e) {
