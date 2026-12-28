@@ -1105,8 +1105,20 @@
 .wi-hub-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--size-4-4);
-  margin-bottom: var(--size-4-3);
+  align-items: center;
+  gap: var(--size-4-2) var(--size-4-4);
+  margin: var(--size-4-2) 0 var(--size-4-3);
+}
+.wi-hub-add {
+  margin-inline-start: auto;
+}
+.wi-hub-filters select {
+  max-width: 16em;
+}
+.wi-note-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
 }
 .wi-hub-filters label {
   display: flex;

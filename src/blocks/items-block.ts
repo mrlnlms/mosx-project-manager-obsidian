@@ -3,7 +3,7 @@ import { MarkdownRenderChild, parseYaml } from "obsidian";
 import { formatDate } from "../model/dates";
 import { query } from "../model/query";
 import type WorkItemsPlugin from "../main";
-import { setManaged } from "../ui/actions";
+import { setArchived } from "../ui/actions";
 import { renderTable } from "../views/table";
 import type { ViewContext, ViewState } from "../views/shared";
 import { renderKanban } from "../views/kanban";
@@ -65,6 +65,10 @@ export abstract class LiveBlock extends MarkdownRenderChild {
         if (file.path === this.sourcePath) this.schedule();
       }),
     );
+    // escolher num seletor já encerra a edição: sem isto o redesenho esperava o foco sair dele
+    this.registerDomEvent(this.containerEl, "change", (e) => {
+      if (e.target instanceof HTMLSelectElement) e.target.dataset.wiRerender = "1";
+    });
     this.registerDomEvent(this.containerEl, "pointerup", () => {
       window.setTimeout(() => {
         if (this.pending && !this.isEditing()) this.render();
@@ -159,6 +163,13 @@ export class ItemsBlock extends LiveBlock {
     return parseBlock(this.source.trim() ? parseYaml(this.source) : null);
   }
 
+  protected initialState(): ViewState {
+    return { collapsed: new Set(), month: null };
+  }
+
+  /** Espaço entre as abas e a view (filtros do hub). */
+  protected drawToolbar(_el: HTMLElement, _active: number, _state: ViewState): void {}
+
   /** Chave da aba lembrada. */
   protected stateKey(): string {
     return tabKey(this.sourcePath, this.source);
@@ -192,8 +203,9 @@ export class ItemsBlock extends LiveBlock {
     }
     const config = tabs[active].config;
     el.toggleClass("wi-full-width", config.width === "full");
-    const state = (this.tabStates[active] ??= { collapsed: new Set(), month: null });
+    const state = (this.tabStates[active] ??= this.initialState());
     const body = parsed.tabbed ? el.createDiv({ cls: "wi-tab-body" }) : el;
+    this.drawToolbar(body, active, state);
     this.drawView(body, config, state);
   }
 
@@ -216,7 +228,7 @@ export class ItemsBlock extends LiveBlock {
     if (project?.archived && !config.archived) {
       const box = el.createDiv({ cls: "wi-empty", text: `"${project.title}" está arquivado. Os itens estão guardados.` });
       const b = box.createEl("button", { cls: "wi-unarchive", text: "Desarquivar" });
-      b.addEventListener("click", () => setManaged(this.plugin, project, true));
+      b.addEventListener("click", () => setArchived(this.plugin, project, false));
       return;
     }
 

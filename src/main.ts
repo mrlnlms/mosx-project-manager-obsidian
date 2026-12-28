@@ -10,6 +10,7 @@ import { VaultProjectNotes, confirmManageNote, linkedItem, manageNote, migratePr
 import { QuickEditModal } from "./ui/quick-edit";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
+import type { HubState } from "./blocks/hub-config";
 import { HUB_VIEW, HubView, openHub } from "./views/hub";
 import { VaultStorage } from "./vault-storage";
 
@@ -26,6 +27,8 @@ export default class WorkItemsPlugin extends Plugin {
   private readonly listeners = new Set<() => void>();
   /** Aba escolhida por bloco (nota + hash do bloco), gravada junto das configurações. */
   private tabs: Record<string, number> = {};
+  /** Filtros de cada visualização do hub, gravados junto das configurações. */
+  hubFilters: unknown = null;
   private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
   /** Botão no cabeçalho de cada nota: "Editar projeto", "Desarquivar projeto" ou, em nota sem item, "Gerenciar como projeto". */
@@ -246,6 +249,15 @@ export default class WorkItemsPlugin extends Plugin {
     this.tabs[key] = index;
     const keys = Object.keys(this.tabs);
     for (const k of keys.slice(0, Math.max(0, keys.length - MAX_TABS_REMEMBERED))) delete this.tabs[k];
+    this.persistSoon();
+  }
+
+  saveHubFilters(filters: HubState): void {
+    this.hubFilters = filters;
+    this.persistSoon();
+  }
+
+  private persistSoon(): void {
     if (this.tabSaveTimer !== null) window.clearTimeout(this.tabSaveTimer);
     this.tabSaveTimer = window.setTimeout(() => {
       this.tabSaveTimer = null;
@@ -254,8 +266,9 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number> };
-    const { tabs, ...settings } = data;
+    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number>; hub?: unknown };
+    const { tabs, hub, ...settings } = data;
+    this.hubFilters = hub ?? null;
     this.tabs = tabs && typeof tabs === "object" ? tabs : {};
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
   }
@@ -266,6 +279,6 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   private persist(): Promise<void> {
-    return this.saveData({ ...this.settings, tabs: this.tabs });
+    return this.saveData({ ...this.settings, tabs: this.tabs, hub: this.hubFilters });
   }
 }

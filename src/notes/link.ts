@@ -1,0 +1,67 @@
+// Vincular e desvincular uma nota de um projeto criado no plugin.
+import { FuzzySuggestModal, Notice, TFile } from "obsidian";
+import type WorkItemsPlugin from "../main";
+import type { Frontmatter } from "../model/project";
+import type { Item } from "../model/types";
+import { ensureItemsBlock, linkedItem, saveOpenEditors, syncNote } from "./project-notes";
+import { createNote } from "./promote";
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Escolhe a nota do projeto: criar uma nova ou uma existente que ainda não esteja ligada a nada. */
+export function pickNote(plugin: WorkItemsPlugin, item: Item): void {
+  new NotePicker(plugin, item).open();
+}
+
+class NotePicker extends FuzzySuggestModal<TFile | null> {
+  constructor(
+    private readonly plugin: WorkItemsPlugin,
+    private readonly item: Item,
+  ) {
+    super(plugin.app);
+    this.setPlaceholder(`Nota para "${item.title}"…`);
+  }
+
+  getItems(): (TFile | null)[] {
+    const free = this.plugin.app.vault.getMarkdownFiles().filter((f) => !linkedItem(this.plugin, f));
+    return [null, ...free.sort((a, b) => b.stat.mtime - a.stat.mtime)];
+  }
+  getItemText(file: TFile | null): string {
+    return file ? file.path.replace(/\.md$/, "") : `+ Criar nota nova: ${this.item.title}`;
+  }
+  onChooseItem(file: TFile | null): void {
+    if (file) void linkNote(this.plugin, this.item, file);
+    else void createNote(this.plugin, this.item);
+  }
+}
+
+/** A nota passa a guardar os dados do projeto. O texto e o nome dela não mudam. */
+export async function linkNote(plugin: WorkItemsPlugin, item: Item, file: TFile): Promise<void> {
+  try {
+    await saveOpenEditors(plugin, file);
+    await plugin.store.moveProjectToNote(item.id, file.path);
+    // relê a nota: o que já existia nela e o projeto não tinha passa a valer
+    let fm: Frontmatter = {};
+    await plugin.app.fileManager.processFrontMatter(file, (cur: Frontmatter) => {
+      fm = { ...cur };
+    });
+    syncNote(plugin, file, fm);
+    await ensureItemsBlock(plugin, file);
+    new Notice(`"${item.title}" vinculado à nota "${file.basename}".`);
+  } catch (e) {
+    console.error("[work-items]", e);
+    new Notice(`Não foi possível vincular a nota: ${errorText(e)}`);
+  }
+}
+
+export async function unlinkNote(plugin: WorkItemsPlugin, item: Item): Promise<void> {
+  const file = item.note ? plugin.app.vault.getFileByPath(item.note) : null;
+  try {
+    if (file) await saveOpenEditors(plugin, file);
+    plugin.store.unlinkProjectNote(item.id);
+    await plugin.store.flush();
+    new Notice(`"${item.title}" continua no plugin com os itens. A nota ficou no vault, sem vínculo.`);
+  } catch (e) {
+    new Notice(errorText(e));
+  }
+}

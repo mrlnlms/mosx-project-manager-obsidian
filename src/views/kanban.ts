@@ -6,6 +6,7 @@ import type { Item, Status } from "../model/types";
 import {
   STATUS_LABEL,
   attachContextMenu,
+  canCreateHere,
   fmtRange,
   guard,
   menuButton,
@@ -54,6 +55,7 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
     const head = col.createDiv({ cls: "wi-kanban-head" });
     head.createSpan({ cls: `wi-badge wi-badge-${status}`, text: STATUS_LABEL[status] });
     head.createSpan({ cls: "wi-kanban-count", text: String(items.length) });
+    const canCreate = canCreateHere(ctx);
     const add = head.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": `Novo item em ${STATUS_LABEL[status]}` } });
     setIcon(add, "plus");
 
@@ -80,12 +82,15 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
       card.addEventListener("dragend", () => card.removeClass("wi-dragging"));
     }
 
-    const input = newItemInput(col.createDiv({ cls: "wi-kanban-new" }), ctx, {
-      key: `new:${status}`,
-      status,
-      placeholder: "+ Novo",
-    });
-    add.addEventListener("click", () => input.focus());
+    if (!canCreate) add.remove();
+    else {
+      const input = newItemInput(col.createDiv({ cls: "wi-kanban-new" }), ctx, {
+        key: `new:${status}`,
+        status,
+        placeholder: "+ Novo",
+      });
+      add.addEventListener("click", () => input.focus());
+    }
 
     col.addEventListener("dragover", (e) => {
       if (!e.dataTransfer?.types.includes(DRAG_TYPE)) return;

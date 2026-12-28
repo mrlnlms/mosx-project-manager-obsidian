@@ -14,6 +14,8 @@ export interface NewItem {
   type: ItemType;
   title: string;
   parent_id?: string | null;
+  /** Só vale para projeto. */
+  category?: string;
   status?: Status;
   start?: string | null;
   end?: string | null;
@@ -167,7 +169,7 @@ export class Store {
       depends_on: [],
       order: null,
       description: null,
-      category: input.type === "project" ? "projeto" : null,
+      category: input.type === "project" ? (input.category ?? "projeto") : null,
       archived: false,
     };
     this.assertValid(item);
@@ -407,6 +409,16 @@ export class Store {
     this.commit();
   }
 
+  /** Desvincula a nota: o projeto continua no plugin, com os itens; a nota fica no vault. */
+  unlinkProjectNote(id: string): void {
+    const cur = this.requireItem(id);
+    if (cur.type !== "project" || !cur.note) return;
+    if (this.isNoteProject(id)) this.detachProject(cur);
+    else this.replace({ ...cur, note: null, updated: formatStamp(this.now()) });
+    this.commit();
+    this.releaseProject(cur, null);
+  }
+
   private detachProject(p: Item): void {
     this.projects.delete(p.id);
     if (this.pos.has(p.id)) return; // projeto antigo: a linha já existe
@@ -445,16 +457,18 @@ export class Store {
   /**
    * Passa um projeto do JSONL para a nota (criada se não existir), com o mesmo id. A linha só
    * sai do arquivo depois que a nota foi gravada; falha deixa tudo como estava.
+   * `notePath` vincula uma nota existente: ela não é renomeada, o projeto assume o nome dela.
    */
-  async moveProjectToNote(id: string): Promise<void> {
+  async moveProjectToNote(id: string, notePath?: string): Promise<void> {
     const notes = this.opts.projects;
-    const item = this.requireItem(id);
+    const line = this.requireItem(id);
+    const item: Item = notePath ? { ...line, note: notePath, title: noteTitle(notePath) } : line;
     if (!notes || item.type !== "project" || !this.pos.has(id) || this.projectPending(id)) return;
     if (!id.startsWith("prj-")) {
       // item convertido em projeto por versão antiga: sem o prefixo a nota não seria reconhecida
-      const next = this.changeId(item, { ...item, note: null });
+      const next = this.changeId(line, { ...line, note: null });
       this.update(next.id, { note: item.note });
-      return this.moveProjectToNote(next.id);
+      return this.moveProjectToNote(next.id, notePath);
     }
     this.projectBusy.add(id);
     try {
@@ -467,7 +481,8 @@ export class Store {
       }
       this.projects.set(id, saved);
       this.dropLine(id);
-      if (cur !== item) this.putProject({ ...cur, note: path }, { ...saved, title: item.title });
+      // editado enquanto a nota era gravada
+      if (cur !== line) this.putProject({ ...cur, note: path, title: cur.title === line.title ? saved.title : cur.title }, saved);
       this.commit();
       await this.flush();
     } finally {

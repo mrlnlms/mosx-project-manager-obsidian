@@ -5,7 +5,7 @@ import { formatDate, formatStamp } from "../model/dates";
 import { adoptFrontmatter, noteTitle, projectFromFrontmatter, writeProjectFields, type Frontmatter } from "../model/project";
 import type { Item } from "../model/types";
 import type { ProjectNotes } from "../store/projects";
-import { setManaged } from "../ui/actions";
+import { setArchived } from "../ui/actions";
 import { ConfirmModal } from "../ui/modals";
 import { baseNotePath, sanitizeFileName, uniqueNotePath } from "./paths";
 import { ensureFolder } from "./promote";
@@ -77,6 +77,19 @@ export function linkedItem(plugin: WorkItemsPlugin, file: TFile): Item | null {
   return plugin.store.isNoteProject(item.id) && item.note !== file.path ? null : item;
 }
 
+/** Grava o que ainda está só no editor antes de mexer no arquivo. */
+export async function saveOpenEditors(plugin: WorkItemsPlugin, file: TFile): Promise<void> {
+  for (const leaf of plugin.app.workspace.getLeavesOfType("markdown"))
+    if (leaf.view instanceof MarkdownView && leaf.view.file?.path === file.path) await leaf.view.save();
+}
+
+/** Acrescenta o bloco padrão no fim da nota, se ela não tiver nenhum bloco `items`. */
+export async function ensureItemsBlock(plugin: WorkItemsPlugin, file: TFile): Promise<void> {
+  await plugin.app.vault.process(file, (data) =>
+    /^\s*(>\s*)*```items\b/m.test(data) ? data : `${data.trimEnd()}\n\n${projectItemsSection()}`,
+  );
+}
+
 /**
  * Liga a gestão na nota: completa o frontmatter e, se ela não tiver um bloco `items`,
  * acrescenta um no fim. O texto da nota não muda.
@@ -86,7 +99,7 @@ export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<
   await plugin.ready;
   const linked = linkedItem(plugin, file);
   if (linked?.archived) {
-    setManaged(plugin, linked, true);
+    setArchived(plugin, linked, false);
     return;
   }
   if (linked) {
@@ -94,9 +107,7 @@ export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<
     return;
   }
   try {
-    // grava o que ainda está só no editor antes de mexer no arquivo
-    for (const leaf of app.workspace.getLeavesOfType("markdown"))
-      if (leaf.view instanceof MarkdownView && leaf.view.file?.path === file.path) await leaf.view.save();
+    await saveOpenEditors(plugin, file);
     const id = store.newProjectId(file.basename);
     let written: Frontmatter = {};
     await app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
@@ -105,7 +116,7 @@ export async function manageNote(plugin: WorkItemsPlugin, file: TFile): Promise<
     });
     // o bloco inserido já encontra o projeto, sem esperar o cache de metadados
     syncNote(plugin, file, written);
-    await app.vault.process(file, (data) => (/^\s*(>\s*)*```items\b/m.test(data) ? data : `${data.trimEnd()}\n\n${projectItemsSection()}`));
+    await ensureItemsBlock(plugin, file);
     new Notice(`"${file.basename}" agora é um projeto.`);
   } catch (e) {
     console.error("[work-items]", e);

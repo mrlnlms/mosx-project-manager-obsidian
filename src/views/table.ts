@@ -3,12 +3,13 @@ import type { Column } from "../blocks/config";
 import { isOverdue } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
-import { moveItem, openNote } from "../ui/actions";
-import { renderCategory, renderDepends } from "../ui/fields";
+import { moveItem, openNote, setArchived } from "../ui/actions";
+import { renderCategory, renderDepends, renderNoteLink } from "../ui/fields";
 import {
   STATUS_LABEL,
   TYPE_LABEL,
   attachContextMenu,
+  canCreateHere,
   emptyState,
   fmtRange,
   guard,
@@ -35,6 +36,7 @@ const HEADER: Record<Column, string> = {
   parent: "Pai",
   depends: "Depende de",
   category: "Categoria",
+  archived: "Situação",
 };
 
 interface Row {
@@ -91,7 +93,7 @@ export function renderTable(el: HTMLElement, ctx: ViewContext): void {
   });
 
   if (!rows.length) emptyState(el);
-  newItemInput(el.createDiv({ cls: "wi-new-row" }), ctx, { key: "new" });
+  if (canCreateHere(ctx)) newItemInput(el.createDiv({ cls: "wi-new-row" }), ctx, { key: "new" });
 }
 
 function renderTitle(
@@ -428,7 +430,8 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       td.title = store.index.pathOf(item.id).text;
       return;
     case "note":
-      if (item.note) {
+      if (item.type === "project") renderNoteLink(td, item, ctx.plugin);
+      else if (item.note) {
         const a = td.createEl("a", { cls: "wi-note-link", text: item.note.split("/").pop()?.replace(/\.md$/, "") ?? item.note });
         a.addEventListener("click", (e) => {
           e.preventDefault();
@@ -436,6 +439,19 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
         });
       }
       return;
+    case "archived": {
+      if (item.type !== "project") {
+        td.addClass("wi-muted");
+        if (store.index.projectOf(item.id)) td.setText(store.index.isArchived(item.id) ? "Arquivado" : "Ativo");
+        return;
+      }
+      const sel = td.createEl("select", { cls: "wi-cell-input dropdown" });
+      sel.createEl("option", { value: "active", text: "Ativo" });
+      sel.createEl("option", { value: "archived", text: "Arquivado" });
+      sel.value = item.archived ? "archived" : "active";
+      sel.addEventListener("change", () => setArchived(ctx.plugin, item, sel.value === "archived"));
+      return;
+    }
     case "category":
       if (item.type === "project") renderCategory(td, item, ctx.plugin);
       else {

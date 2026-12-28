@@ -18,8 +18,8 @@ export interface QuerySpec {
   category?: string[];
   /** Só itens fora de qualquer projeto. */
   unassigned?: boolean;
-  /** true = só o arquivado; padrão: só o que é gerenciado. */
-  archived?: boolean;
+  /** true = só o arquivado; "all" = os dois; padrão: só o ativo. */
+  archived?: boolean | "all";
   /** Profundidade relativa máxima; 0 = ilimitada. */
   depth: number;
   sort: SortKey;
@@ -46,7 +46,7 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
     if (typeSet && !typeSet.has(item.type)) return false;
     if (!statusSet.has(item.status)) return false;
     if (tagSet && !item.tags.some((t) => tagSet.has(t))) return false;
-    if (index.isArchived(item.id) !== (spec.archived ?? false)) return false;
+    if (spec.archived !== "all" && index.isArchived(item.id) !== (spec.archived ?? false)) return false;
     if (spec.unassigned && index.projectOf(item.id)) return false;
     if (catSet && !catSet.has((index.projectOf(item.id)?.category ?? "").toLowerCase())) return false;
     return true;

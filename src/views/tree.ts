@@ -4,6 +4,7 @@ import { isOverdue } from "../model/query";
 import { addChild } from "../ui/actions";
 import {
   attachContextMenu,
+  canCreateHere,
   childType,
   emptyState,
   fmtRange,
@@ -73,5 +74,5 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
   });
 
   if (!rows.length) emptyState(el);
-  newItemInput(el.createDiv({ cls: "wi-new-row" }), ctx, { key: "new" });
+  if (canCreateHere(ctx)) newItemInput(el.createDiv({ cls: "wi-new-row" }), ctx, { key: "new" });
 }

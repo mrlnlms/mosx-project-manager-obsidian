@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseBlock } from "../src/blocks/config";
-import { HUB_STATUS, hubConfig, type HubStatus } from "../src/blocks/hub-config";
+import { HUB_ARCHIVED, HUB_TYPE, hubConfig, hubState } from "../src/blocks/hub-config";
 import { query } from "../src/model/query";
 import { adoptFrontmatter, projectFromFrontmatter, writeProjectFields, type Frontmatter } from "../src/model/project";
 import type { Item } from "../src/model/types";
@@ -185,6 +185,7 @@ describe("store com projetos em notas", () => {
     const titles = (extra: object) => query(store.index, { ...q, ...extra }).map((r) => r.item.title);
     expect(titles({})).toEqual(["solta"]);
     expect(titles({ archived: true })).toEqual(["P", "T"]);
+    expect(titles({ archived: "all" }).length).toBe(3);
     store.update(p.id, { archived: false });
     await store.flush();
     expect("archived" in notes.notes.get("Projetos/P.md")!).toBe(false);
@@ -201,13 +202,33 @@ describe("store com projetos em notas", () => {
     expect(store.index.size).toBe(2);
   });
 
-  it("configuração do hub é válida em todos os filtros", () => {
-    for (const status of Object.keys(HUB_STATUS) as HubStatus[])
-      for (const category of [null, "iniciativa"]) {
-        const { tabs } = parseBlock(hubConfig({ status, category }));
-        expect(tabs.map((t) => t.name)).toEqual(["Projetos", "Sem projeto", "Agenda", "Quadro", "Cronograma", "Arquivados"]);
-        expect(tabs[1].config.category).toEqual([]);
-      }
+  it("vincular nota existente: mantém o nome e as propriedades dela; desvincular devolve ao JSONL", async () => {
+    const { store, storage, notes } = await setup();
+    const p = store.create({ type: "project", title: "Virtual", tags: ["novo"] });
+    store.create({ type: "task", title: "T", parent_id: p.id });
+    notes.notes.set("Notas/Minha nota.md", { tags: ["antiga"], description: "já existia", cliente: "ACME" });
+    await store.moveProjectToNote(p.id, "Notas/Minha nota.md");
+    const fm = notes.notes.get("Projetos/Minha nota.md")!; // a memória sempre grava em Projetos/
+    expect(fm).toMatchObject({ item_id: p.id, status: "todo", tags: ["antiga", "novo"], description: "já existia", cliente: "ACME" });
+    expect(store.get(p.id)?.title).toBe("Minha nota");
+    store.unlinkProjectNote(p.id);
+    await store.flush();
+    expect("item_id" in fm).toBe(false);
+    expect(store.get(p.id)).toMatchObject({ note: null, title: "Minha nota" });
+    expect(store.children(p.id).length).toBe(1);
+    expect(fileLines(storage).filter(Boolean).length).toBe(2);
+  });
+
+  it("hub: filtros por visualização, com padrão onde o gravado não vale", () => {
+    const st = hubState({ table: { status: "done", type: "pizza", project: "none" } });
+    expect(st.table).toEqual({ type: "all", status: "done", archived: "active", project: "none", category: null });
+    expect(st.gantt.type).toBe("plan");
+    const { tabs } = parseBlock(hubConfig(st));
+    expect(tabs.map((t) => t.name)).toEqual(["Tabela", "Quadro", "Agenda", "Cronograma"]);
+    expect(tabs[0].config).toMatchObject({ unassigned: true, status: ["done"], new_type: "task" });
+    expect(tabs[2].config).toMatchObject({ unassigned: false, types: ["task", "meeting"] });
+    for (const type of Object.keys(HUB_TYPE)) for (const archived of Object.keys(HUB_ARCHIVED)) for (const project of [null, "none", "prj-x"])
+      expect(() => parseBlock(hubConfig(hubState({ table: { type, archived, project } })))).not.toThrow();
   });
 
   it("projeto antigo do JSONL segue valendo até ser passado para a nota, com o mesmo id", async () => {

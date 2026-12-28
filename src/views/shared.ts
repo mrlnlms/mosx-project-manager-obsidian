@@ -5,8 +5,9 @@ import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
+import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { addChild, confirmDelete, moveItem, openNote, pickDependency, setManaged } from "../ui/actions";
+import { addChild, confirmDelete, moveItem, openNote, pickDependency, setArchived } from "../ui/actions";
 
 export interface ViewContext {
   plugin: WorkItemsPlugin;
@@ -125,6 +126,12 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
   const { plugin } = ctx;
   if (item.note) menu.addItem((m) => m.setTitle("Abrir nota").setIcon("file-text").onClick(() => void openNote(plugin, item)));
   else menu.addItem((m) => m.setTitle("Criar nota").setIcon("file-plus").onClick(() => void createNote(plugin, item)));
+  if (item.type === "project")
+    menu.addItem((m) =>
+      item.note
+        ? m.setTitle("Desvincular nota").setIcon("unlink").onClick(() => void unlinkNote(plugin, item))
+        : m.setTitle("Vincular nota existente…").setIcon("link").onClick(() => pickNote(plugin, item)),
+    );
   menu.addItem((m) =>
     m
       .setTitle("Adicionar filho")
@@ -139,7 +146,7 @@ export function fillItemMenu(menu: Menu, item: Item, ctx: ViewContext): void {
       m
         .setTitle(item.archived ? "Desarquivar" : "Arquivar projeto")
         .setIcon(item.archived ? "archive-restore" : "archive")
-        .onClick(() => setManaged(plugin, item, item.archived)),
+        .onClick(() => setArchived(plugin, item, !item.archived)),
     );
   menu.addItem((m) => m.setTitle(item.type === "project" ? "Excluir projeto e itens…" : "Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDelete(plugin, item)));
 }
@@ -171,6 +178,14 @@ export function attachContextMenu(el: HTMLElement, item: Item, ctx: ViewContext,
   });
 }
 
+/** O item criado aqui apareceria aqui? Sem isto ele nasceria fora do filtro, e pareceria ter sumido. */
+export function canCreateHere(ctx: ViewContext): boolean {
+  const { config, rootId } = ctx;
+  if (rootId !== null) return true;
+  const type = childType(ctx.plugin.store.index, null, config.new_type);
+  return config.archived !== true && (type === "project" || !config.category.length);
+}
+
 /**
  * Campo "+ Novo item": Enter cria. `key` identifica o campo para devolver o foco
  * depois do re-render (ver ItemsBlock).
@@ -200,7 +215,9 @@ export function newItemInput(
         type: childType(ctx.plugin.store.index, ctx.rootId, ctx.config.new_type),
         title,
         parent_id: ctx.rootId,
-        status: opts.status,
+        // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
+        status: opts.status ?? (ctx.config.status && !ctx.config.status.includes("todo") ? ctx.config.status[0] : undefined),
+        category: ctx.config.category[0],
       }),
     );
     if (created) input.value = "";

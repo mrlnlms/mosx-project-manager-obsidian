@@ -4,7 +4,9 @@ import { dependencyConflict } from "../model/calendar";
 import { STATUSES, type Item } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
-import { pickDependency } from "./actions";
+import { openNote, pickDependency } from "./actions";
+import { noteTitle } from "../model/project";
+import { pickNote, unlinkNote } from "../notes/link";
 
 /** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
 export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
@@ -36,6 +38,24 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
     });
   };
   fill();
+}
+
+/** Nota do projeto: abre, desvincula ou, sem nota, vincula. */
+export function renderNoteLink(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
+  const box = parent.createDiv({ cls: "wi-note-cell" });
+  if (!item.note) {
+    const b = box.createEl("button", { cls: "wi-move-btn", text: "Vincular…" });
+    b.addEventListener("click", () => pickNote(plugin, item));
+    return;
+  }
+  const a = box.createEl("a", { cls: "wi-note-link", text: noteTitle(item.note) });
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    void openNote(plugin, item);
+  });
+  const x = box.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Desvincular nota" } });
+  setIcon(x, "unlink");
+  x.addEventListener("click", () => void unlinkNote(plugin, item));
 }
 
 /** Categoria do projeto: texto livre, com as já usadas como sugestão. */

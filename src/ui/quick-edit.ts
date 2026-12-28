@@ -3,8 +3,9 @@ import { App, Modal, setIcon } from "obsidian";
 import type { Item } from "../model/types";
 import { createNote, noteFile } from "../notes/promote";
 import type WorkItemsPlugin from "../main";
-import { addChildButtons, openNote, setManaged } from "./actions";
+import { addChildButtons, openNote, setArchived } from "./actions";
 import { renderItemFields } from "./fields";
+import { pickNote, unlinkNote } from "../notes/link";
 import { STATUS_LABEL, fmtRange, typeIcon } from "../views/shared";
 
 export class QuickEditModal extends Modal {
@@ -28,7 +29,15 @@ export class QuickEditModal extends Modal {
     const has = !!item.note && !!noteFile(this.plugin, item);
     // aberta pelo cabeçalho da própria nota: "Abrir nota" não faria nada
     const here = has && this.plugin.app.workspace.getActiveFile()?.path === item.note;
-    if (!here) {
+    if (item.type === "project" && !has) {
+      const b = actions.createEl("button");
+      setIcon(b.createSpan({ cls: "wi-btn-icon" }), "link");
+      b.createSpan({ text: " Vincular nota…" });
+      b.addEventListener("click", () => {
+        this.close();
+        pickNote(this.plugin, item);
+      });
+    } else if (!here) {
       const b = actions.createEl("button");
       setIcon(b.createSpan({ cls: "wi-btn-icon" }), has ? "file-text" : "file-plus");
       b.createSpan({ text: has ? " Abrir nota" : " Criar nota" });
@@ -42,10 +51,19 @@ export class QuickEditModal extends Modal {
     }
     if (item.type === "project") {
       addChildButtons(actions, this.plugin, item, () => this.close());
+      if (has) {
+        const u = actions.createEl("button");
+        setIcon(u.createSpan({ cls: "wi-btn-icon" }), "unlink");
+        u.createSpan({ text: " Desvincular nota" });
+        u.addEventListener("click", () => {
+          this.close();
+          void unlinkNote(this.plugin, item);
+        });
+      }
       const b = actions.createEl("button", { text: item.archived ? "Desarquivar" : "Arquivar projeto" });
       b.addEventListener("click", () => {
         this.close();
-        setManaged(this.plugin, item, item.archived);
+        setArchived(this.plugin, item, !item.archived);
       });
     }
   }

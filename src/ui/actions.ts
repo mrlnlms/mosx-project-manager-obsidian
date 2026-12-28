@@ -50,14 +50,24 @@ export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, it
   }
 }
 
-/** Liga ou desliga a gestão de um projeto. Desligar não exclui nada: só tira das views. */
-export function setManaged(plugin: WorkItemsPlugin, project: Item, managed: boolean): void {
+/** Arquivar não exclui nada: tira o projeto e os itens dele das views. */
+export function setArchived(plugin: WorkItemsPlugin, project: Item, archived: boolean): void {
   try {
-    plugin.store.update(project.id, { archived: !managed });
-    new Notice(managed ? `"${project.title}" foi desarquivado.` : `"${project.title}" foi arquivado com os itens. Nada foi excluído: está em "Arquivados", no hub.`);
+    plugin.store.update(project.id, { archived });
+    new Notice(archived ? `"${project.title}" foi arquivado com os itens. Para ver, use o filtro Situação do hub.` : `"${project.title}" foi desarquivado.`);
   } catch (e) {
     new Notice(e instanceof Error ? e.message : String(e));
   }
+}
+
+export function newLooseTask(plugin: WorkItemsPlugin): void {
+  new PromptModal(plugin.app, "Nova tarefa sem projeto", "Título", (title) => {
+    try {
+      plugin.store.create({ type: "task", title });
+    } catch (e) {
+      new Notice(e instanceof Error ? e.message : String(e));
+    }
+  }).open();
 }
 
 export function moveItem(plugin: WorkItemsPlugin, item: Item): void {
