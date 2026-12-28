@@ -4,7 +4,7 @@ Roteiro para testar do zero: criar um projeto, pôr atividades e tarefas dentro 
 
 **Você não escreve YAML para criar nada.** Projetos, atividades e tarefas nascem por comandos e botões. O YAML só aparece se você quiser montar uma visão sua numa nota qualquer (última seção).
 
-Hierarquia: **projeto → atividade → tarefa**. Atividade só existe dentro de projeto. Tarefa pode ficar no projeto, numa atividade ou dentro de outra tarefa (subtarefa). Tudo fica gravado em `Vault/_data/items.jsonl`, uma linha por item.
+Hierarquia: **projeto → atividade → tarefa**. Atividade só existe dentro de projeto. Tarefa pode ficar no projeto, numa atividade ou dentro de outra tarefa (subtarefa). Tudo fica gravado em `_data/items.jsonl`, uma linha por item, menos os dados de projeto com nota, que ficam nas propriedades dela.
 
 ---
 
@@ -45,7 +45,7 @@ Esse texto não precisa ser tocado. No modo de leitura ou Live Preview ele vira:
 
 - **Abas** (bloco `items`): Em aberto, Quadro, Cronograma, Calendário, com os filhos deste projeto.
 
-Os campos do próprio projeto (status, datas, tags, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre a edição rápida com os botões **+ Atividade** e **+ Tarefa**.
+Os campos do próprio projeto (status, datas, tags, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre o painel lateral com os botões **+ Atividade** e **+ Tarefa**.
 
 ## 2. Adicionar atividades
 
@@ -53,17 +53,17 @@ Os campos do próprio projeto (status, datas, tags, "Depende de", descrição) n
 2. Digite `Escolher apartamento` → Enter. Repita com `Fazer a mudança`.
 3. As duas aparecem na aba **Em aberto**.
 
-Para dar nota própria a uma atividade (com painel de campos no topo e as mesmas abas): ícone de nota ao lado do título na tabela, ou menu ⋯ da linha → **Criar nota**.
+Para dar nota própria a uma atividade (com painel de campos no topo e as mesmas abas): ícone de nota ao lado do nome na tabela, ou botão direito na linha → **Criar nota**.
 
 ## 3. Adicionar tarefas
 
 | Onde você está | Como criar | A tarefa fica dentro de |
 |---|---|---|
-| Nota do projeto, linha da atividade | menu ⋯ → **Adicionar filho** | da atividade |
-| Nota da atividade | **+ Novo item** no fim da tabela, ou **+ Tarefa** no painel | da atividade |
-| Nota do projeto, fim da tabela | **+ Novo item** | do projeto (sem atividade) |
-| Linha de uma tarefa | menu ⋯ → **Adicionar filho** | da tarefa (subtarefa) |
-| Aba Quadro | **+ Novo** no pé de uma coluna | do item da nota, já com o status da coluna |
+| Nota do projeto, linha da atividade | ícones no canto direito da linha (adicionar no fim ou no início) | da atividade |
+| Nota da atividade | **+ Adicionar** na tabela, ou **+ Tarefa** no painel | da atividade |
+| Nota do projeto, tabela | **+ Adicionar** (em cima: entra no início; embaixo: no fim) | do projeto (sem atividade) |
+| Linha de uma tarefa | ícones no canto direito da linha | da tarefa (subtarefa) |
+| Aba Quadro | **+ Adicionar** no pé de uma coluna | do item da nota, já com o status da coluna |
 
 Sugestão:
 
@@ -71,7 +71,9 @@ Sugestão:
 - Em "Fazer a mudança": `Contratar transportadora`, `Empacotar`, `Trocar endereço no banco`.
 - Em "Empacotar": `Comprar caixas` (subtarefa).
 
-Errou o pai? menu ⋯ → **Mover para…**.
+Digite o nome e dê Enter: grava e abre outra linha. Esc fecha.
+
+Errou o pai? Botão direito na linha → **Mover para…**.
 
 ### Reorganizar na tabela (aba Em aberto)
 
@@ -80,19 +82,20 @@ Errou o pai? menu ⋯ → **Mover para…**.
     - Solte **em cima** de uma linha (ela fica destacada) para pôr o item dentro dela.
     - Solte **entre** linhas (aparece uma linha azul) para mudar a posição. Arrastando para a esquerda ou direita você escolhe o nível: mais à esquerda tira de dentro.
     - Atividade solta dentro de algo que não é projeto vira tarefa, com um aviso.
-- **Teclado:** no título, **Tab** põe o item dentro do irmão de cima e **Shift+Tab** tira um nível.
+- **Vários de uma vez:** marque as caixas no começo das linhas (Shift marca o intervalo). No rodapé dá para mudar o status, mover ou excluir.
+- **Teclado:** no nome, **Tab** põe o item dentro do irmão de cima e **Shift+Tab** tira um nível.
 - **Recolher:** a seta ao lado do título esconde ou mostra os filhos.
 
 Depois de reordenar manualmente, a ordem que vale é a sua, e não mais a data de início. Itens novos entram no fim.
 
 ## 4. Datas, status, abas e dependências
 
-Item sem data não aparece no Cronograma nem no Calendário. Comece pelas datas.
+Dá para marcar as datas na tabela ou direto no Cronograma e no Calendário.
 
 - **Em aberto:** preencha início e fim nas colunas de data; status pelo seletor. Item "Feito" sai desta aba.
 - **Quadro:** arraste cartões entre colunas para mudar o status (tarefas e reuniões).
-- **Cronograma:** arraste o meio da barra para mover; as bordas mudam só início ou só fim; clique abre a edição rápida.
-- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique abre a edição rápida; "+N" lista o que não coube no dia.
+- **Cronograma:** arraste o meio da barra para mover; as bordas mudam só início ou só fim; clique abre o painel lateral. Em item sem data, clique na linha dele para marcar um dia, ou arraste para marcar o período.
+- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique na barra abre o painel lateral; clique num dia cria um item nele. "+N" lista o que não coube, e "N sem data" abre uma lista para arrastar até um dia.
 
 Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depende de `Assinar contrato`:
 
@@ -100,11 +103,15 @@ Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depend
 2. Arraste até a linha de "Empacotar" e solte. Surge uma seta (vermelha se "Empacotar" começa antes do fim de "Assinar contrato").
 3. Para remover: clique na seta, ou o × no campo "Depende de".
 
-Sem o Gantt: menu ⋯ → **Adicionar dependência…**, ou o **+** do campo "Depende de".
+Sem o Gantt: botão direito → **Adicionar dependência…**, ou o **+** do campo "Depende de".
 
 ## 5. Apagar o teste
 
-Abra a nota **Hub** (lista tudo em aberto) → menu ⋯ da linha do projeto → **Excluir**. O aviso diz quantos filhos vão junto. A nota não é apagada.
+Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → botão direito na linha do projeto → **Excluir**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
+
+## 6. Usar em mais de um aparelho
+
+O plugin não sincroniza, mas convive com a sincronização do vault: se o arquivo mudou por fora, as mudanças são juntadas às suas ao gravar. Se os dois lados mudaram o mesmo campo do mesmo item, vale a edição mais recente. Um ⚠ na linha indica pai ausente ou ciclo de pais: mova o item para corrigir.
 
 ---
 
@@ -159,14 +166,17 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 | `scope` | `this` (item da nota), `all`, ou um id | `this` |
 | `include_self` | `true`/`false` (mostra o próprio item do escopo) | `false` |
 | `types` | `[project, activity, meeting, task]` | todos |
-| `status` | `[todo, doing, blocked, done, cancelled]` | todos |
+| `status` | `[todo, doing, blocked, paused, done, cancelled]` | todos menos `cancelled` |
 | `tags` | lista de tags | — |
+| `category` | categorias de projeto (traz tudo dentro dele) | — |
+| `unassigned` | `true`/`false` (só itens fora de projeto) | `false` |
 | `depth` | níveis abaixo do escopo (`0` = todos) | `0` |
 | `sort` | `tree`, `start`, `end`, `title`, `created`, `updated` | `tree` |
-| `columns` | `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`, `depends` | `title, status, start, end, path` |
-| `new_type` | tipo criado por "+ Novo item" | `task` |
+| `columns` | `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`, `depends`, `category` | `title, status, start, end, path` |
+| `new_type` | tipo sugerido por "+ Adicionar" | `task` |
 | `zoom` (Gantt) | `day`, `week`, `month` | `week` |
-| `show_undated` (Gantt) | `true`/`false` | `false` |
-| `date_field` (Calendário) | `start`, `end`, `span` | `end` |
+| `show_undated` (Gantt) | `true`/`false` | `true` |
+| `date_field` (Calendário) | `start`, `end`, `span` | `span` |
+| `width` | `readable`, `full` (largura do painel) | `readable` |
 
 `view` e `views` juntos dão erro. Erro de configuração aparece dentro do bloco, em vez de quebrar a nota.

@@ -1,494 +1,290 @@
-# Work Items — plugin Obsidian (MVP)
+# Work Items — plugin Obsidian
 
-Especificação para implementação. Nome provisório do plugin: **Work Items** (`id: work-items`).
-
-Arquivos que acompanham este documento, para copiar em `samples/` do repositório:
-
-- `items.jsonl` (120 itens)
-
-Tratar esse arquivo como **fixture oficial**: os testes e o vault de desenvolvimento partem dele.
+Descreve **o produto como ele é hoje**. Mudou o comportamento, muda este arquivo no mesmo commit. A especificação original do MVP e os marcos estão no histórico do git (até o commit `ca5f5d8`). Uso no dia a dia: `COMO-USAR.md`. Regras de trabalho: `CLAUDE.md`.
 
 ---
 
-## 0. Como trabalhar
+## 1. Objetivo
 
-1. Leia o documento inteiro antes de escrever código.
-2. Implemente **por marcos** (seção 10), na ordem. Cada marco termina com testes passando e um commit.
-3. Lógica de domínio e de armazenamento **não importa `obsidian`**. Fica em módulos puros, testáveis com vitest, e acessa o disco por uma interface `Storage` (seção 8).
-4. Sem dependências de runtime. Tabela, Kanban, calendário e Gantt são feitos à mão com DOM e CSS (ou SVG). Dependências de desenvolvimento são livres.
-5. Onde este documento diz "verifique", confirme na API real do Obsidian antes de assumir. Não invente métodos.
-6. Fora do escopo (seção 2) é fora do escopo. Não antecipe.
+Gestão de projetos dentro do Obsidian, só com um plugin, offline: um banco de itens leves com views embutidas e editáveis nas notas.
 
----
+- **Um item é um registro leve (uma linha de JSON) e só vira nota quando o usuário pede.** Evita centenas de arquivos quase vazios.
+- Itens geram itens, sem limite de profundidade: uma reunião gera tarefas, uma tarefa gera subtarefas.
+- Criar é digitar um nome. Datas e o resto vêm depois.
+- O caminho (`Projeto / Reunião 1 / Tarefa 2`) é calculado, nunca armazenado.
 
-## 1. Contexto e objetivo
+## 2. Fora do escopo
 
-O autor usava no Notion um sistema de gestão de projetos que parou de usar. O que funcionava:
-
-- Um banco de itens (tarefas e reuniões) e um banco de projetos. Projetos podiam ter "atividades" intermediárias, ou não.
-- A página de cada projeto trazia, dentro do próprio conteúdo, uma **view embutida e editável** (tabela, Kanban, calendário, Gantt) filtrada para aquele projeto. Criar uma tarefa era digitar o nome numa linha. Datas e o resto vinham depois.
-- Itens geravam itens: uma reunião gera tarefas, uma tarefa gera subtarefas ou outra reunião, sem limite de profundidade.
-- Um campo calculado mostrava o caminho do item: `Projeto / Reunião 1 / Task 2 / Task 3`.
-- Qualquer item podia ganhar uma **nota** (página com texto livre).
-
-Objetivo do MVP: reproduzir essa experiência dentro do Obsidian, **só com um plugin**, offline, com os dados num único arquivo `.jsonl` dentro do vault.
-
-Princípio central: **um item é um registro leve por padrão** (uma linha de JSON) **e só vira nota quando o usuário pede.** Isso evita centenas de arquivos quase vazios.
-
----
-
-## 2. Escopo
-
-### Dentro do MVP
-
-- Armazenamento em **um único arquivo JSONL** no vault, carregado inteiro em memória.
-- Blocos de código `items` (view embutida) e `item` (painel de propriedades de uma nota).
-- Views: **tabela** (editável), **Kanban**, **árvore**, **calendário** (mês), **Gantt**.
-- Criar, editar, mover (trocar o pai), excluir (soft delete) itens.
-- Promover um item a nota, abrir a nota, comandos e configurações.
-- Geração do vault de desenvolvimento a partir das amostras.
-
-### Fora do MVP (não implementar, mas não bloquear)
-
-- Integração com Google Calendar (o campo `event_id` existe e fica `null`).
-- Exportação para Google Sheets.
-- Espelhar campos no frontmatter das notas (decisão registrada na seção 12).
-- Arrastar barras do Gantt, ordenação manual de cards, recorrência, anexos, desfazer/refazer, multiusuário.
-- Sincronização de qualquer tipo.
+Google Calendar (o campo `event_id` existe para isso), Google Sheets, recorrência, anexos, multiusuário, histórico geral de desfazer e refazer (há "Desfazer" só na exclusão) e sincronização própria. O plugin convive com a sincronização do vault (§4), mas não sincroniza nada.
 
 ---
 
 ## 3. Modelo de dados
 
-Um item é um objeto JSON com estes campos, **nesta ordem de chaves** ao serializar:
+Chaves **nesta ordem** ao serializar:
 
 | Campo | Tipo | Regra |
 |---|---|---|
-| `id` | string | Único, imutável. Ver geração de ids na seção 4. |
-| `type` | `"project"` \| `"activity"` \| `"meeting"` \| `"task"` | |
-| `parent_id` | string \| null | Ver regras de hierarquia abaixo. |
-| `title` | string | Não vazio. Sem exigência de unicidade. |
-| `status` | `"todo"` \| `"doing"` \| `"blocked"` \| `"done"` \| `"cancelled"` | Um único enum para todos os tipos. Em reunião, `todo` = agendada. |
-| `start` | string \| null | Data `YYYY-MM-DD` (project, activity, task) ou data e hora `YYYY-MM-DDTHH:mm` (meeting). Horário local, sem fuso. |
-| `end` | string \| null | Mesmo formato de `start`. Em tarefa, funciona como prazo. |
-| `tags` | string[] | Pode ser vazio. Sem `#`. |
-| `note` | string \| null | Caminho da nota no vault, ou `null`. |
-| `event_id` | string \| null | Reservado (calendário externo). Sempre `null` no MVP, mas **preservar**. |
-| `created` | string | `YYYY-MM-DDTHH:mm:ss`, horário local. |
-| `updated` | string | Idem. Atualizado em toda edição. |
-| `deleted` | boolean | Soft delete. |
+| `id` | string | Único. Formato na §4. |
+| `type` | `project` \| `activity` \| `meeting` \| `task` | |
+| `parent_id` | string \| null | Ver hierarquia. |
+| `title` | string | Não vazio. |
+| `status` | `todo` \| `doing` \| `blocked` \| `paused` \| `done` \| `cancelled` | Vale para todos os tipos. Em reunião, `todo` = agendada. Não há "abortado": Cancelado cobre. |
+| `start`, `end` | string \| null | `YYYY-MM-DD`; em reunião, `YYYY-MM-DDTHH:mm`. Horário local, sem fuso. |
+| `tags` | string[] | Sem `#`. |
+| `note` | string \| null | Caminho da nota. |
+| `event_id` | string \| null | Reservado; sempre preservado. |
+| `created`, `updated` | string | `YYYY-MM-DDTHH:mm:ss`, local. |
+| `deleted` | boolean | Exclusão lógica. |
+| `depends_on` | string[] | Ids que precisam terminar antes de o item começar. |
+| `order` | number | Posição manual entre os irmãos. |
+| `description` | string | Texto livre curto. O texto longo é a nota. |
+| `category` | string | Só em projeto, texto livre, nunca preenchida sozinha. |
 
-Regras:
+Os quatro últimos só são gravados quando existem. Mudança no esquema é sempre aditiva. Chaves desconhecidas são preservadas, depois das conhecidas, na ordem original.
 
-- **Hierarquia:**
-  - `project`: `parent_id` é sempre `null`.
-  - `activity`: o pai é sempre um `project`.
-  - `task` e `meeting`: o pai pode ser qualquer tipo, ou `null` (item solto, "caixa de entrada").
-  - Profundidade ilimitada. Ciclos são proibidos (validar ao mover).
-- **Datas:**
-  - Reunião exige `start` e `end` com hora. Os demais tipos usam só data.
-  - `start <= end` quando ambos existem.
-  - Item pode ter só `end` (prazo, aparece como marco), só `start`, ou nenhuma data.
-- **Campos desconhecidos:** ao reescrever uma linha, preservar chaves que o plugin não conhece (compatibilidade futura). Ao serializar, as chaves conhecidas vão na ordem da tabela, as desconhecidas depois, na ordem original.
-- **O caminho (`path`) não é armazenado.** É calculado sempre: títulos do projeto até o item, unidos por `" / "`. Exemplo real da amostra:
+### Hierarquia
 
-  `Pesquisa de usabilidade — App de pagamentos / Campo — sessões / Conduzir sessões de usabilidade / Sessão P03 / Revisar gravação P03 / Cortar clipes de dificuldade`
+- Projeto não tem pai. Atividade fica direto dentro de projeto. Tarefa e reunião ficam em qualquer lugar, inclusive soltas.
+- Ciclos são proibidos nas mutações.
+- **Dados com problema** (edição externa, sincronização) não somem: item com pai ausente aparece como raiz; em ciclo de pais, o de menor id aparece como raiz. Os dois recebem ⚠. Mover o item marcado conserta.
 
-  Item sem pai: o caminho é só o título. Pai ausente (órfão): tratar como raiz e mostrar um aviso discreto na linha.
+### Datas
+
+- Reunião exige início e fim com hora; criada sem data, recebe hoje, 09:00–10:00.
+- `start <= end`. Os demais tipos podem ter uma, duas ou nenhuma data.
+- As regras de data e hierarquia são checadas nas mutações, não no carregamento.
+
+### Troca de tipo
+
+- Só são oferecidos os tipos válidos no lugar (`typeChoices`). Item com atividades dentro só pode ser projeto.
+- Virar reunião põe o dia do item (início, senão fim, senão hoje) das 09:00 às 10:00. Deixar de ser reunião mantém só o dia.
+- O id mantém o prefixo antigo, exceto ao virar ou deixar de ser projeto: aí nasce um id novo, e filhos e dependências são reapontados (o prefixo `prj-` marca a nota, §7).
+
+### Ordem
+
+Irmãos com `order` vêm antes, em ordem crescente; depois os sem `order`, por `start` e `created`. `reorder` renumera os irmãos e só reescreve quem mudou de posição. Criar no início grava só o item novo, com `order` menor que o dos irmãos (pode ser negativo), para não mexer no YAML dos projetos com nota.
+
+### Dependências
+
+Fim → início. `canDepend` recusa o próprio item, ancestral ou descendente, repetida e ciclo. Pré-requisito excluído é ignorado na exibição, mas o id continua gravado. O status não muda sozinho.
 
 ---
 
 ## 4. Armazenamento
 
-### Arquivo
-
-- Pasta de dados (configurável, padrão `_data`) na raiz do vault, com **um único arquivo**: `_data/items.jsonl`.
-- **Não há divisão por ano nem por projeto.** Separar por ano era uma limitação do Notion, que não unia bases. Aqui o ano é só uma propriedade derivada das datas, e recortar por período é papel das views.
-- Itens novos entram no fim do arquivo. Editar atualiza a linha no lugar, então a ordem das linhas se mantém e os diffs (no Git, por exemplo) ficam pequenos.
-- A ordem das linhas **não tem significado**: o carregamento não pode assumir que o pai vem antes do filho. A amostra, por acaso, está em ordem de pai antes de filho.
-
-### Formato
-
-- UTF-8, um objeto JSON por linha, sem vírgula entre linhas, sem linha em branco no meio. Ao ler, tolerar linhas em branco e ignorar linha inválida com aviso no console, sem derrubar o carregamento.
-- Escrita: serializar com `JSON.stringify` sem espaços extras, terminar o arquivo com `\n`.
-
-### Leitura
-
-- Ao iniciar, ler `_data/items.jsonl` inteiro. Se não existir, criar vazio (e a pasta, se preciso).
-- Se o mesmo `id` aparecer em mais de uma linha (edição externa, merge de sincronização), vale a linha de maior `updated`.
-- Construir índices: `byId`, `childrenByParent` (ordenado por `start`, depois `created`), e cache de `path`, invalidado a cada mudança.
-- Itens com `deleted: true` ficam fora de todas as views e consultas.
+- `_data/items.jsonl` (pasta configurável): UTF-8, um objeto por linha, `\n` no fim. Lido inteiro em memória. Projetos com nota são a exceção (§7).
+- O arquivo só é criado na primeira gravação. Um arquivo vazio criado ao abrir poderia concorrer com o que a sincronização ainda vai trazer.
+- A ordem das linhas não tem significado. Editar muda a linha no lugar; item novo vai para o fim: **o diff é mínimo**.
+- Linha inválida (JSON quebrado, sem id, tipo ou status desconhecido, título vazio) é ignorada no índice, com aviso no console, e **preservada** no arquivo.
+- Id repetido: vale o maior `updated`.
+- Id novo: `<prj|act|mtg|tsk>-<slug até 28>-<4 base36>`.
 
 ### Escrita
 
-- Toda mutação vai por uma **fila serial** (uma escrita por vez, encadeando promessas).
-- Mutação = atualizar a linha no lugar (mesma posição no arquivo) ou acrescentar ao fim (item novo). Em seguida, reescrever o arquivo inteiro.
-- Debounce de escrita de uns 300 ms para edições em sequência. Garantir flush ao descarregar o plugin.
-- Se possível, escrever num arquivo temporário e renomear (atômico). Se a API de adapter não permitir de forma segura, escrever direto.
+Fila serial, espera de ~300 ms para juntar edições e gravação do pendente ao descarregar. Leituras do arquivo passam pela mesma fila.
 
-### Ids novos
+**Gravar nunca descarta o que está no disco.** A escrita usa `adapter.process` (lê, altera e grava sem brecha). Se o conteúdo não é o último que conhecíamos, porque mudou por fora ou porque a carga falhou, as linhas são mescladas (`store/merge.ts`), comparando o último estado conhecido, a memória e o disco:
 
-`<prefixo>-<slug do título, até 28 caracteres>-<4 caracteres aleatórios em base36>`, com prefixos `prj`, `act`, `mtg`, `tsk`. Slug: sem acento, minúsculo, só `a-z0-9` e hífen. O id não muda se o título mudar. (Os ids da amostra não têm o sufixo aleatório, e isso é aceito: o formato só vale para ids novos.)
+| Situação | Resultado |
+|---|---|
+| Item novo só de um lado | fica |
+| Mesmo item, campos diferentes | ficam as duas mudanças |
+| Mesmo item, mesmo campo | vale o `updated` mais recente (empate: o daqui) |
+| A combinação fere as regras de campo (ex.: início depois do fim) | vale inteiro o lado mais recente |
+| Linha removida por fora | continua removida, a não ser que tenha sido editada aqui |
+| Arquivo vazio ou ausente | regrava o que está em memória |
 
-### Mudanças externas
+Falha ao gravar avisa uma vez e é tentada de novo na próxima checagem ou edição. "Recarregar dados" se recusa a rodar com mudança não gravada.
 
-O arquivo pode ser alterado fora do plugin (sincronização, edição manual, script).
+A mesclagem vale para o arquivo que chega ao vault. Se o serviço de sincronização criar uma cópia de conflito em outro arquivo, o plugin não a lê.
 
-- **Não dependa de `vault.on('modify')` para `.jsonl`.** O índice do vault pode ignorar extensões desconhecidas (há uma opção "Detect all file extensions" nas configurações do Obsidian, mas não se pode contar com ela). Verifique o comportamento real.
-- Em vez disso: guardar o `mtime` do arquivo (via `adapter.stat`), comparar quando a janela ganha foco, e a cada ~5 s enquanto houver alguma view montada e a aba visível. Se mudou e não foi uma escrita nossa, recarregar e notificar as views.
-- Comando "Recarregar dados" força a recarga.
-- Como é um arquivo só, duas máquinas editando ao mesmo tempo podem gerar conflito de sincronização. Por isso o formato é uma linha por registro (merge por linha é viável), e por isso vale a regra do maior `updated` em ids repetidos. Não tentar resolver conflitos além disso no MVP.
+### Mudança externa
+
+`vault.on('modify')` não é confiável para `.jsonl`. O `mtime` é comparado quando a janela ganha foco e a cada ~5 s, com alguma view montada e a aba visível. Com escrita pendente não há recarga: a própria escrita junta as mudanças.
 
 ---
 
-## 5. Regras de domínio (módulo puro `model/`)
+## 5. Consulta (`model/query.ts`)
 
-- `subtree(id, { includeSelf })`: descendentes em ordem de árvore (profundidade primeiro, filhos por `start` e depois `created`).
-- `pathOf(id)`: string e também array de ancestrais.
-- `canMove(id, newParentId)`: aplica as regras de hierarquia da seção 3 e impede ciclos.
-- `deleteSubtree(id)`: marca `deleted: true` no item e em todos os descendentes (uma só escrita). A interface sempre confirma antes. Notas ligadas **não são apagadas** (o usuário é avisado de que elas ficam).
-- Mudança de status não propaga automaticamente para filhos ou pais no MVP.
-- `query(config)`: aplica `scope`, `types`, `status`, `tags`, `depth`, `sort` e devolve a lista de itens (ver seção 6).
+Aplica escopo, tipos, status, tags, categoria, profundidade e ordenação.
+
+- Sem `status`, vale tudo menos `cancelled` (ou tudo, com "Mostrar cancelados").
+- **Projeto parado (`paused` ou `cancelled`) leva os itens junto**, sem mudar o status deles. No quadro e no calendário eles somem; nas outras views aparecem só se o filtro incluir o status do projeto. Filtro só de parados traz o projeto com tudo dentro, em qualquer view. Com o próprio projeto como escopo, vale o status de cada item. Projeto `done` não esconde nada, para o que sobrou aberto ser notado.
+- `category` traz o projeto e tudo dentro dele.
+- **Atrasado:** `end` antes de hoje e status `todo`, `doing` ou `blocked`.
 
 ---
 
 ## 6. Interface
 
-### 6.1 Bloco `items` (view embutida)
+### 6.1 Bloco `items`
 
-Registrar com `registerMarkdownCodeBlockProcessor("items", ...)`. O conteúdo é YAML, lido com `parseYaml` do Obsidian. Deve funcionar em modo de leitura e em Live Preview. Cada bloco renderizado usa um `MarkdownRenderChild` para limpar listeners ao ser descarregado. Cada bloco assina as mudanças do store e re-renderiza (com debounce de ~50 ms). **Não re-renderizar enquanto um campo dentro do bloco estiver com foco**: aplicar a atualização depois do blur.
+YAML num bloco de código. Funciona em leitura e em Live Preview.
 
-````yaml
-view: table            # table | kanban | tree | calendar | gantt   (padrão: table)
-scope: this            # this | all | <id>
-include_self: false    # só vale para scope this ou <id>
-types: [task, meeting] # filtra por tipo (padrão: todos)
-status: [todo, doing]  # filtra por status (padrão: todos, exceto cancelled)
-tags: []               # item precisa ter pelo menos uma
-depth: 0               # profundidade relativa máxima; 0 = ilimitada
-sort: tree             # tree | start | end | title | created | updated
-columns: [title, status, start, end, path]   # só tabela
-new_type: task         # tipo criado pela linha "+ Novo item"
-zoom: week             # só gantt: day | week | month
-show_undated: false    # só gantt
-date_field: end        # só calendário: start | end | span (ver 6.2)
-````
+| Chave | Valores | Padrão |
+|---|---|---|
+| `view` | `table`, `kanban`, `tree`, `calendar`, `gantt` | `table` |
+| `views` | lista de views, ou de mapas com `name`, `view` e chaves próprias (abas) | — |
+| `scope` | `this` (item da nota), `all` ou um id | `this` |
+| `include_self` | mostra o próprio item do escopo | `false` |
+| `types`, `status`, `tags`, `category` | listas | — |
+| `unassigned` | só itens fora de projeto | `false` |
+| `depth` | níveis abaixo do escopo; 0 = todos | `0` |
+| `sort` | `tree`, `start`, `end`, `title`, `created`, `updated` | `tree` |
+| `columns` (tabela) | `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`, `depends`, `category` | `title, status, start, end, path` |
+| `new_type` | tipo sugerido ao adicionar | `task` |
+| `zoom` (Gantt) | `day`, `week`, `month` | `week` |
+| `show_undated` (Gantt) | mostra os sem data | `true` |
+| `date_field` (calendário) | `start`, `end`, `span` | `span` |
+| `width` | `readable` ou `full` (largura do painel; dentro de callout, a do callout) | `readable` |
 
-Significado de `scope`:
+- Em `views`, as chaves de fora valem para todas as abas e as da aba sobrescrevem. `view` e `views` juntos é erro. A aba escolhida é lembrada por nota e conteúdo do bloco, em `data.json`.
+- Erro de configuração, ou `item_id` ausente, vira mensagem dentro do bloco, nunca exceção.
+- **O bloco não se redesenha com um campo focado nem durante um arraste.** A atualização entra ao sair do campo.
 
-- `this`: a subárvore do item cujo id está no frontmatter `item_id` da nota onde o bloco está. Se a nota não tiver `item_id`, mostrar uma mensagem clara dentro do bloco.
-- `all`: a base inteira.
-- `<id>`: a subárvore de um item específico.
+**"+ Adicionar"** (todas as views) abre uma linha ou cartão ainda não gravado, com nome e tipo. Enter grava e deixa outra aberta; sair grava o que tem nome; Esc descarta. Só oferece tipos válidos e visíveis ali. O item nasce no primeiro status e na categoria do filtro.
 
-Erros de configuração (YAML inválido, valor desconhecido) aparecem como mensagem dentro do bloco, nunca como exceção que derruba a página.
+**Painel lateral:** um só, na barra direita, reaproveitado para editar qualquer item a partir de qualquer view. Projeto ganha "+ Atividade" e "+ Tarefa".
 
-Comportamento comum a todas as views:
-
-- Mostrar o caminho do item como texto secundário quando a view não deixa a hierarquia óbvia.
-- Clicar no título de um item que tem nota abre a nota. Item sem nota tem um botão "criar nota".
-- Menu de contexto (ou menu "⋯") por item: abrir/criar nota, adicionar filho, mover para…, excluir.
-- "Mover para…" abre um `SuggestModal` com busca por caminho, listando os pais válidos e usando `canMove`.
-- Linha "+ Novo item": campo de texto no fim, Enter cria. O pai do novo item é o item do escopo quando `scope` é `this` ou `<id>`. Em `scope: all`, o pai é `null`. O tipo vem de `new_type`.
+**Menu do item:** botão direito, ou "⋯" onde houver. "Mover para…" é estrito e só lista pais válidos.
 
 ### 6.2 Views
 
-**Tabela** (a principal):
+**Tabela**
 
-- Colunas disponíveis: `title`, `type`, `status`, `start`, `end`, `tags`, `path`, `note`, `parent`. Padrão: `title, status, start, end, path`.
-- Edição na própria célula: título (texto), status (select), datas (`<input type="date">`, ou `datetime-local` para reunião), tags (texto separado por vírgula).
-- Indentação visual por profundidade relativa quando `sort: tree`.
-- Cabeçalho com clique para ordenar é opcional.
-- Linhas atrasadas (`end` anterior a hoje e status em `todo`, `doing` ou `blocked`) recebem uma marca visual.
+- Clicar no nome edita ali mesmo; Tab e Shift+Tab mudam o recuo, sem sair do escopo. Ao lado do nome: ícone de nota e seta diagonal, que abre o painel.
+- No canto da linha, dois ícones adicionam dentro do item, no fim ou no início. O "+ Adicionar" de baixo segue a ordem natural; o de cima põe no início.
+- Alça à esquerda (com `sort: tree`): soltar no meio de uma linha põe dentro dela; entre linhas, a altura dá a posição e o deslocamento horizontal, o recuo. Atividade levada para fora de projeto vira tarefa, com aviso.
+- Caixas de seleção, Shift para intervalo. Marcar um item não marca os de dentro; o que sai do filtro sai da seleção. Em lote: status, mover, excluir (com "Desfazer") e arrastar.
+- Colunas de largura fixa. Botão no cabeçalho expande ou recolhe tudo.
 
-**Kanban:**
+**Quadro**
 
-- Colunas por status: `todo`, `doing`, `blocked`, `done`. `cancelled` só aparece se estiver em `status`.
-- Card: título, ícone do tipo, caminho curto (os 2 últimos níveis), datas.
-- Arrastar entre colunas muda o status (HTML5 drag and drop). Como o arrastar não é confiável em toque, todo card também tem um menu "Mover para coluna…".
-- Botão "+" em cada coluna cria um item já com aquele status.
-- Ordem dentro da coluna: por `start`, depois `created`. Sem ordenação manual.
+- Colunas `todo`, `doing`, `blocked`, `done`. `paused` aparece se o bloco pedir ou houver item pausado; `cancelled`, se estiver em `status` ou, sem `status` no bloco, com "Mostrar cancelados".
+- Arrastar muda o status; no toque, "Mover para coluna…" no menu.
 
-**Árvore:**
+**Árvore:** lista indentada, com caixa de feito, recolher e adicionar filho. Sempre em ordem de árvore.
 
-- Lista indentada, com expandir/recolher por nó (estado em memória apenas).
-- Cada linha: checkbox (marca `done` e desmarca para `todo`), título, status, datas.
-- Botão "+ filho" em cada linha.
+**Calendário**
 
-**Calendário** (somente leitura de datas, mas clicável):
+- Mês em semanas. O item é uma barra contínua entre o primeiro e o último dia, em até 3 faixas (prioridade: reunião, tarefa, atividade, projeto); o resto vira "+N".
+- Arrastar move, mantendo duração e horário. Com `date_field: span`, as bordas esticam. Com `start`, item só com fim aparece no fim.
+- "N sem data" abre uma lista ao lado, de onde se arrasta para um dia. Clicar num dia abre um item novo com aquela data.
 
-- Visão mensal. Navegação anterior, próximo, hoje. Primeiro dia da semana configurável (padrão segunda).
-- Quais datas cada item ocupa, conforme `date_field`:
-  - `end` (padrão): reunião aparece no dia de `start`, com hora. Tarefa e atividade aparecem no dia de `end` (prazo). Se só tiver `start`, aparece nele.
-  - `start`: tudo no dia de `start`.
-  - `span`: aparece em cada dia entre `start` e `end`.
-- Item sem nenhuma data não aparece. Mostrar a contagem dos que ficaram de fora.
-- Clicar num chip abre um modal rápido com os campos editáveis e o botão de nota. Dia com muitos itens mostra "+N" que abre a lista.
+**Gantt**
 
-**Gantt** (somente leitura no MVP):
+- Sempre em ordem de árvore. Eixo: intervalo dos itens (inclusive os recolhidos) e hoje, mais ou menos 3 dias, preenchendo a largura. Px por dia: 28, 10 e 3,5 (dia, semana, mês).
+- Arrastar a barra move; as bordas mudam só uma data. Reunião move inteira. Só fim: losango. Só início: ponto.
+- Sem período completo: clicar na linha marca o dia, arrastar marca o período. A linha não muda de lugar ao ganhar data, até trocar de aba.
+- A bolinha na ponta da barra, arrastada até outra linha, cria a dependência. Seta vermelha: o dependente começa antes do fim do pré-requisito. Clicar na seta remove.
+- Recolhe e reordena como a tabela.
 
-- Linhas na ordem de árvore, com indentação.
-- Barra de `start` a `end`, dias inteiros incluídos. Reunião ocupa o dia de `start` (largura mínima visível).
-- Item só com `end`: losango no dia. Item só com `start`: ponto no dia. Sem datas: oculto, a não ser que `show_undated: true` (aí aparece numa seção "Sem datas" no fim).
-- Eixo de tempo ajustado ao intervalo dos itens do resultado, com `zoom` (dia, semana, mês) e rolagem horizontal. Linha vertical em "hoje".
-- Cor da barra por status, via classes CSS e variáveis do tema do Obsidian.
-- Clicar numa linha abre o mesmo modal rápido do calendário.
-- Implementar com CSS grid ou SVG. Sem biblioteca.
+Clicar numa barra, sem arrastar, abre o painel lateral.
 
-### 6.3 Bloco `item` (painel de propriedades na nota)
+### 6.3 Bloco `item`
 
-Bloco ` ```item ` sem configuração. Lê `item_id` do frontmatter da própria nota e mostra:
+Painel de campos na nota de atividade, reunião ou tarefa, lido do `item_id` do frontmatter: caminho, campos, pai e botões de adicionar. A nota de projeto não o traz: usa o botão "Editar projeto" no cabeçalho da aba.
 
-- O caminho como breadcrumb (cada ancestral que tem nota é um link para ela).
-- Campos editáveis: título, status, início, fim, tags. O tipo aparece só como leitura.
-- Botão para abrir o pai.
+### 6.4 Hub
 
-Se o `item_id` não existir na base (item excluído ou id errado), mostrar apenas um aviso claro dentro do bloco.
+Aba própria, por ícone na barra lateral ou comando. Quatro visualizações (Tabela, Quadro, Agenda, Cronograma), cada uma com seus filtros de Projeto, Tipo e Status, gravados em `data.json`. "Sem projeto" é um filtro e mostra a coluna `parent`, com "Mover para…". O hub não mostra nem filtra categoria.
 
 ---
 
 ## 7. Notas, comandos e configurações
 
-### Promover a nota
+### Atividade, reunião e tarefa
 
-Ação "Criar nota" num item sem nota:
+Os dados ficam sempre no JSONL. "Criar nota" gera `Reuniões/<data> <título>.md` ou `Tarefas/<título>.md`, com `item_id` e o template do tipo. Renomear ou mover a nota atualiza `note`. Nota sumida é procurada pelo `item_id`; se não for achada, o item volta a "sem nota".
 
-1. Calcular o caminho do arquivo: `Projetos/<título>.md` (project), `Reuniões/<YYYY-MM-DD do start> <título>.md` (meeting), `Tarefas/<título>.md` (task e activity). Pastas configuráveis. Sanitizar caracteres inválidos (`\ / : * ? " < > | # ^ [ ]`). Se o arquivo já existir, acrescentar ` (2)`, ` (3)` e assim por diante.
-2. Criar a nota com o template do tipo (abaixo), com frontmatter `item_id: <id>`.
-3. Gravar o caminho em `note` no registro.
-4. Abrir a nota.
+### Projeto: com ou sem nota
 
-Se o usuário **renomear ou mover** a nota, atualizar `note` no registro (assinar `vault.on('rename')`). Se `note` apontar para um arquivo que não existe mais, resolver pelo `item_id` no frontmatter antes de desistir, e se não achar, mostrar o item como "sem nota" e oferecer criar de novo.
+Os dados de um projeto ficam em **um lugar só**:
 
-Títulos podem conter `—` e acentos, que são válidos em nomes de arquivo. Só os caracteres da lista acima são sanitizados.
+| | Sem nota | Com nota |
+|---|---|---|
+| Onde | linha no JSONL | frontmatter (`status`, `start`, `end`, `category`, `tags`, `description`, `depends_on`, `order`) |
+| Título | `title` | nome do arquivo |
 
-### Templates embutidos
+`ItemIndex` junta as duas origens; as views não sabem a diferença.
 
-Todos começam com o frontmatter e o bloco `item`.
+- **A marca é `item_id` com prefixo `prj-`.** Pasta ou propriedades como `tipo` nunca ativam nada.
+- **Criar:** "Novo projeto" nasce com nota; pelo hub ou por uma tabela, sem.
+- **Gerenciar uma nota existente:** completa só as propriedades que faltam e acrescenta um bloco `items` se não houver. Se existir projeto sem nota com o mesmo nome, pergunta se é para vincular ou criar outro.
+- **Vincular** a uma nota existente: ela não é renomeada, o projeto assume o nome dela; campos preenchidos do projeto valem, os vazios não apagam o que está na nota, e as tags se somam.
+- **Desvincular** tira só o `item_id` e devolve os dados ao JSONL.
+- **Nota apagada, ou sem `item_id`:** o projeto continua sem nota, com os itens e o que foi editado. Se a nota voltar, reassume; vale o lado com `updated` mais recente. Nota apagada com o Obsidian fechado não é percebida: os itens aparecem em "Sem projeto".
+- **Excluir** solta a nota, que fica no vault, e tem "Desfazer". Se a nota foi apagada nesse meio-tempo, o projeto volta sem ela.
+- A linha só sai do JSONL depois que a nota foi gravada. A edição grava só os campos que mudaram; falha desfaz em memória e avisa.
+- Valor inválido no YAML fica como está, com ⚠ na linha. YAML quebrado mantém o último estado lido. `item_id` repetido: vale a nota mais antiga.
+- Projeto antigo com nota mas dados no JSONL continua funcionando. "Passar projetos do JSONL para as notas" migra e guarda uma cópia do arquivo.
 
-**Projeto e atividade:**
+### Templates
 
-````markdown
----
-item_id: <id>
----
-
-```item
-```
-
-## Em aberto
-```items
-view: table
-scope: this
-status: [todo, doing, blocked]
-columns: [title, type, status, start, end, path]
-sort: tree
-```
-
-## Quadro
-```items
-view: kanban
-scope: this
-types: [task]
-```
-
-## Cronograma
-```items
-view: gantt
-scope: this
-```
-
-## Calendário
-```items
-view: calendar
-scope: this
-```
-
-## Notas
-````
-
-**Reunião:**
-
-````markdown
----
-item_id: <id>
----
-
-```item
-```
-
-## Pauta
-
-## Notas
-
-## Decisões
-
-## Tarefas desta reunião
-```items
-view: table
-scope: this
-types: [task]
-columns: [title, status, end]
-```
-````
-
-**Tarefa:** frontmatter, bloco `item`, seção `## Notas`, e uma seção `## Subitens` com bloco `items` (`scope: this`, tabela).
+Em `notes/templates.ts`. Projeto e atividade têm um bloco com quatro abas: Em aberto, Quadro (`types: [task, meeting]`), Cronograma e Calendário.
 
 ### Comandos
 
-- "Novo projeto": pergunta o título, cria o item (type `project`, `start` hoje) **e já cria a nota** com o template de projeto, abrindo-a.
-- "Inserir bloco items" (no editor): insere um bloco com a configuração padrão.
-- "Criar nota para o item…": modal de busca de itens sem nota.
-- "Ir para item…": modal de busca por caminho e título.
-- "Recarregar dados".
+Novo projeto · Abrir hub de projetos · Gerenciar esta nota como projeto · Passar projetos do JSONL para as notas · Criar nota para o item… · Ir para item… · Recarregar dados · Inserir bloco items.
 
 ### Configurações
 
-Pasta de dados (padrão `_data`), pasta de notas por tipo (`Projetos`, `Reuniões`, `Tarefas`), primeiro dia da semana, mostrar `cancelled` por padrão (padrão: não).
+Pasta de dados, pasta de notas por tipo, primeiro dia da semana, mostrar cancelados.
 
 ---
 
-## 8. Arquitetura sugerida
-
-Base: o template oficial de plugin do Obsidian (TypeScript + esbuild). `manifest.json`: `id: work-items`, **`isDesktopOnly: false`**.
+## 8. Arquitetura
 
 ```
 src/
-  main.ts                   ciclo de vida do plugin, registro de blocos e comandos
-  model/    types.ts  validate.ts  tree.ts  query.ts          (puros, sem 'obsidian')
-  store/    storage.ts  jsonl.ts  store.ts  ids.ts            (puros, sem 'obsidian')
-  blocks/   items-block.ts  item-block.ts  config.ts
-  views/    table.ts  kanban.ts  tree.ts  calendar.ts  gantt.ts  shared.ts
-  notes/    promote.ts  templates.ts
-  ui/       modals.ts
-  settings.ts
-  styles.css
-tests/                      vitest, usam samples/ como fixture
-samples/                    items.jsonl
-scripts/seed-dev-vault.mjs
-dev-vault/                  gerado pelo seed (não versionar o conteúdo)
+  main.ts            ciclo de vida, blocos, comandos, checagem de mudança externa
+  model/             tipos, validação, árvore, consulta, datas, calendário, projeto   (puro)
+  store/             storage, jsonl, merge, store, ids, projects                      (puro)
+  notes/             criação e vínculo de notas, projetos no frontmatter, templates
+  blocks/            configuração e montagem dos blocos e do hub
+  views/             tabela, quadro, árvore, calendário, Gantt, hub, painel lateral
+  ui/                ações, campos, modais
+  vault-storage.ts   Storage sobre app.vault.adapter
+tests/               vitest, com samples/items.jsonl
+scripts/             seed do vault de dev e smoke no Obsidian
 ```
 
-- **`Storage`** é uma interface pequena: `list(dir)`, `read(path)`, `write(path, data)`, `stat(path)`, `exists(path)`, `rename(from, to)`. Duas implementações: uma sobre `app.vault.adapter` (produção) e uma sobre `fs` ou memória (testes).
-- `store.ts` expõe: `load()`, `get(id)`, `children(id)`, `create(partial)`, `update(id, patch)`, `move(id, parentId)`, `remove(id)`, `on('change', cb)`. Toda mutação atualiza `updated` e passa pela fila de escrita.
-- **Compatibilidade móvel:** usar apenas APIs do Obsidian e DOM. Nada de `fs`, `path` ou `process` no código de produção.
-- **Estilo:** só variáveis CSS do tema do Obsidian (`--background-modifier-border`, `--text-muted`, `--interactive-accent` e semelhantes), para respeitar temas claros e escuros. Todas as classes com prefixo `wi-`.
+- `Storage` (disco) e `ProjectNotes` (notas de projeto) são as únicas saídas do store, com implementação em memória para os testes.
+- Toda mutação passa pelo `Store`, que atualiza `updated`, refaz o `ItemIndex` (imutável) e avisa as views.
 
 ---
 
-## 9. Dados de exemplo
+## 9. Amostra
 
-O arquivo `items.jsonl` já foi validado (ids únicos, pais existentes, regras de tipo, sem ciclos, datas coerentes). **Hoje**, para efeito dos exemplos, é `2026-12-18`.
+`samples/items.jsonl`, fixture oficial: 120 itens (4 projetos, 8 atividades, 27 reuniões, 81 tarefas); 72 `done`, 20 `doing`, 25 `todo`, 2 `blocked`, 1 `cancelled`; profundidade máxima 5. "Hoje" nos exemplos é `2026-12-18`.
 
-Conteúdo:
-
-| Projeto | Estrutura | Itens (incluindo o projeto) |
-|---|---|---|
-| `prj-pesquisa-de-usabilidade-app` — Pesquisa de usabilidade — App de pagamentos | Com 5 atividades (Planejamento, Recrutamento, Campo — sessões, Análise e síntese, Entrega e readout) | 62 |
-| `prj-artigo-interacao-humano-ia` — Artigo — interação humano-IA | Com 3 atividades (Revisão de literatura, Coleta e análise, Redação), em paralelo | 28 |
-| `prj-portfolio-e-cases` — Portfólio e cases | Simples, só tarefas, sem atividades. Atravessa 2025 e 2026, sem data de fim | 18 |
-| `prj-viagem-de-fim-de-ano` — Viagem de fim de ano | Simples, curto, no futuro próximo | 12 |
-
-Totais: **120 itens** (4 projetos, 8 atividades, 27 reuniões, 81 tarefas). Datas de 2025 a 2027. Por status: 72 `done`, 20 `doing`, 25 `todo`, 2 `blocked`, 1 `cancelled`. Profundidade máxima: 5 (projeto = 0).
-
-Casos de borda presentes de propósito:
-
-- 2 itens **sem nenhuma data** (`tsk-pedir-3-depoimentos`, `tsk-ideias-de-novos-cases`).
-- 4 itens **só com `end`** (prazo), por exemplo `tsk-confirmar-presenca-rodada-1`.
-- 1 item **atrasado**: `tsk-enviar-termo-de-consentiment` (`end` 2026-12-11, status `doing`).
-- 2 itens `blocked`, 1 `cancelled`.
-- Itens de 2025 e de 2026 convivendo no mesmo arquivo e no mesmo projeto ("Portfólio e cases"), para testar views sem recorte por ano.
-- Tarefa que gera reunião que gera tarefa que gera tarefa (o caminho mais fundo, da seção 3).
-- Reuniões em dias seguidos e no mesmo dia (`Sessão P01` e `Sessão P02`, 2026-11-10).
-- 14 itens com `note` preenchido (4 projetos e 10 reuniões). As notas **não existem** na amostra: o seed (abaixo) as cria.
-
-Uso: os testes carregam `samples/` direto. O vault de desenvolvimento é montado pelo seed.
-
-### `scripts/seed-dev-vault.mjs`
-
-1. Cria `dev-vault/` com `.obsidian/` mínimo.
-2. Copia `samples/items.jsonl` para `dev-vault/_data/items.jsonl`.
-3. Para cada item com `note`, cria a nota nesse caminho com o template do tipo (seção 7), `item_id` correto. As notas de projeto já saem com os blocos `items`.
-4. Cria `dev-vault/Hub.md` com um bloco `items` de `scope: all`, `status: [todo, doing, blocked]`, `sort: start`, para testar filtros globais.
-5. Liga o plugin ao vault (cópia ou link de `main.js`, `manifest.json`, `styles.css` para `dev-vault/.obsidian/plugins/work-items/`) e ativa-o em `community-plugins.json`.
-
-Deve ser idempotente (rodar de novo reinicia o vault a partir das amostras).
+Casos de propósito: 2 itens sem data, 4 só com fim, 1 atrasado (`tsk-enviar-termo-de-consentiment`), reuniões no mesmo dia, itens de 2025 e 2026 no mesmo projeto, 14 itens com `note` (as notas são criadas pelo seed).
 
 ---
 
-## 10. Marcos e critérios de aceite
+## 10. Aceite
 
-Implementar nesta ordem. Parar e relatar ao fim de cada marco.
+Números que os testes conferem no projeto de pesquisa: 21 itens em aberto na tabela; no quadro de tarefas, `todo` 6, `doing` 7, `blocked` 2, `done` 21; subárvores 61, 26, 17 e 11.
 
-**M0. Esqueleto**
-Repositório com build (`npm run dev`, `npm run build`), vitest, seed do vault de desenvolvimento. O plugin carrega no Obsidian com um comando de teste.
-Aceite: abrir `dev-vault` no Obsidian mostra o plugin ativo e as 14 notas criadas.
-
-**M1. Modelo e armazenamento (sem interface)**
-`model/` e `store/` com testes sobre `samples/`.
-Aceite, em testes:
-- `load()` devolve 120 itens, com as contagens por tipo e status da seção 9.
-- `subtree("prj-pesquisa-de-usabilidade-app")` tem 61 itens. `subtree("act-campo-sessoes")` tem 26. `subtree("prj-portfolio-e-cases")` tem 17. `subtree("prj-viagem-de-fim-de-ano")` tem 11.
-- O caminho de `tsk-cortar-clipes-de-dificuldade` é exatamente o da seção 3.
-- `canMove` recusa mover um projeto para dentro de um descendente seu, recusa atividade fora de projeto e aceita tarefa com `parent_id: null`.
-- Criar, editar e excluir geram diffs mínimos: só a linha afetada muda no arquivo (comparar o arquivo antes e depois), e item novo vai para o fim.
-- O carregamento funciona com as linhas embaralhadas (filho antes do pai). Ids repetidos em linhas diferentes: vale a de maior `updated`. Campo desconhecido numa linha sobrevive à reescrita. Linha inválida é ignorada sem derrubar o carregamento.
-- Recarregar após alteração externa reflete a mudança.
-
-**M2. Bloco `items` e tabela editável**
-Aceite:
-- Na nota do projeto de pesquisa, `view: table`, `scope: this`, `status: [todo, doing, blocked]` mostra **21** itens.
-- Editar título, status e data numa célula persiste no `.jsonl` e atualiza `updated`.
-- Digitar um nome na linha "+ Novo item" e dar Enter cria uma tarefa filha do projeto, sem data, que aparece sem recarregar a página.
-- Configuração inválida mostra mensagem no bloco. Nota sem `item_id` com `scope: this` mostra mensagem clara.
-- O mesmo item editado em duas views abertas ao mesmo tempo atualiza as duas.
-
-**M3. Kanban e árvore**
-Aceite:
-- No Kanban do projeto de pesquisa com `types: [task]`: `todo` 6, `doing` 7, `blocked` 2, `done` 21 (e `cancelled` oculto, 1 tarefa).
-- Arrastar um card muda o status e persiste. O menu "Mover para coluna…" faz o mesmo.
-- Na árvore, o checkbox alterna `done` e `todo`, e "+ filho" cria um item com o `parent_id` certo em qualquer profundidade.
-- "Mover para…" troca o pai respeitando `canMove`.
-
-**M4. Notas**
-Aceite:
-- "Criar nota" num item sem nota cria o arquivo no caminho esperado, com `item_id`, grava `note` e abre a nota.
-- O bloco `item` mostra o breadcrumb e permite editar os campos, e a edição aparece nas views de outras notas.
-- Renomear ou mover uma nota no Obsidian atualiza `note` no registro.
-- "Novo projeto" cria item e nota juntos.
-- Excluir um item com nota avisa que a nota permanece.
-
-**M5. Calendário e Gantt**
-Aceite:
-- Calendário de dezembro de 2026 no projeto de pesquisa (`date_field: end`): as reuniões aparecem nos dias de `start` (Sessão P07 em 01/12, P08 em 03/12, P09 em 10/12, P10 em 17/12, P11 em 21/12; checkpoints em 04/12 e 18/12).
-- Itens sem data ficam fora do calendário e do Gantt, e a contagem dos omitidos aparece.
-- Gantt do projeto de pesquisa: as atividades se sobrepõem (Campo, Análise e síntese) e os filhos aparecem indentados. Itens só com `end` viram losango. A linha de "hoje" cai em 2026-12-18.
-- Clicar num chip ou barra abre o modal de edição.
-
-**M6. Acabamento**
-Aceite:
-- Detecção de mudança externa (focus e polling) funciona: alterar um `.jsonl` por fora atualiza as views abertas.
-- Funciona no Obsidian mobile (ou, se não der para testar, não há nenhum uso de API exclusiva de desktop no código).
-- Temas claro e escuro legíveis.
-- Configurações e comandos da seção 7 completos.
-- Nenhuma exceção não tratada no console ao abrir `Hub.md` (`scope: all`) com os 120 itens, e a renderização inicial de qualquer view leva menos de 200 ms.
+- `npm test`: domínio, gravação, mesclagem, falhas de disco e sequências aleatórias com projetos com e sem nota (nada se perde, e reabrir dá o mesmo estado).
+- `npm run smoke`: views, edição, arrastes, gravação e notas no Obsidian real. Redesenhar qualquer view com a amostra leva menos de 200 ms.
 
 ---
 
-## 11. Armadilhas conhecidas
+## 11. Armadilhas
 
-- Re-renderizar uma view enquanto o usuário digita numa célula rouba o foco: respeitar a regra de não re-renderizar com campo focado.
-- O Live Preview pode montar e desmontar blocos várias vezes ao editar a nota. Todo listener precisa ser removido no `onunload` do `MarkdownRenderChild`.
-- Reescrever o arquivo inteiro a cada edição é aceitável nesse volume (milhares de itens), mas as escritas precisam ser serializadas e com debounce para não colidir.
-- Datas: tratar `YYYY-MM-DD` como data local. Não passar por `new Date("YYYY-MM-DD")` sem cuidado, porque isso interpreta como UTC e pode deslocar o dia. Montar a data com ano, mês e dia explicitamente.
-- Ordenar strings ISO de data e hora lexicograficamente é correto, e vale para o `updated`/`created`.
-- Nomes de arquivo com `—`, acentos e espaços são válidos. Sanitizar só o conjunto da seção 7.
+- Sair de um campo e tirá-lo do DOM no `blur` impede o `focusout` de chegar ao bloco. Usar `focusout`.
+- O Live Preview monta e desmonta blocos várias vezes: todo listener sai no `onunload`.
+- `new Date("YYYY-MM-DD")` interpreta como UTC.
+- Mesclar muda a posição das linhas: o índice de posições precisa ser refeito junto.
 
 ---
 
-## 12. Decisões registradas e para depois
+## 12. Para depois
 
-- **Fonte da verdade:** os campos de cada item vivem **só** no JSONL. A nota guarda o `item_id` e o texto livre, e nenhum campo de status, data ou pai.
-- **Espelho no frontmatter (fase 2):** para o Obsidian enxergar os itens promovidos (busca, grafo, Bases), uma fase futura pode copiar os campos para o frontmatter da nota, **só no sentido JSONL para nota**. O JSONL continua mandando. Não implementar no MVP, mas não tomar nenhuma decisão que o impeça.
-- **Calendário (fase 2):** o Google Calendar manda em título, início, fim e participantes de reuniões. O JSONL manda em todo o resto (pai, status, nota, tarefas filhas). Eventos novos entram como reunião sem pai (caixa de entrada). O campo `event_id` já existe por isso.
-- **Planilha (fase 2):** projeção de leitura. Um script lê o `items.jsonl`, calcula `path` e ano, e escreve uma tabela achatada numa Google Sheet, apenas num sentido.
-- Os três pontos acima dependem de o esquema da seção 3 se manter estável. Mudanças no esquema devem ser aditivas.
+- **Google Calendar:** ele mandaria em título, horário e participantes das reuniões; o JSONL, em todo o resto. Evento novo entraria como reunião sem pai.
+- **Planilha:** projeção só de leitura do JSONL, com caminho e ano calculados.
+- **Espelho no frontmatter** de atividades, reuniões e tarefas com nota, só no sentido JSONL → nota.
+
+Nenhuma decisão pode impedir esses pontos.
