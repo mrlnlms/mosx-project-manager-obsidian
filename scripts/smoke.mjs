@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { runInApp } from "./obsidian.mjs";
 
 const DIR = "_smoke";
-const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"];
+const VIEWS = ["table", "kanban", "tree", "calendar", "gantt", "dashboard"];
 const PROJECT = "prj-pesquisa-de-usabilidade-app";
 
 // ---------- dados ----------
@@ -38,11 +38,15 @@ const baseViews = `views:
     name: Gantt
     zoom: month
     order: [note.title]
+  - type: work-items-dashboard
+    name: Início
+    order: [note.title]
   - type: table
     name: Nativa
     order: [file.name]
 `;
 writeFileSync(`Vault/${DIR}/itens.base`, baseViews);
+writeFileSync(`Vault/${DIR}/notas.base`, "views:\n  - type: table\n    name: Notas\n");
 writeFileSync(`Vault/${DIR}/base-em-nota.md`, `---\nitem_id: act-recrutamento\n---\n\n\`\`\`base\nfilters: 'path.contains("Recrutamento") && item_id != this.item_id'\n${baseViews}\`\`\`\n`);
 writeFileSync(`Vault/${DIR}/Projeto smoke.md`, "Texto que não pode mudar.\n");
 
@@ -433,6 +437,37 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("gravação", async () => (await disk(id))[key] === addDays(old[key], dir));
     });
 
+    await check("início: cartões batem com os itens; clique abre o painel; adicionar cria hoje", async () => {
+      await show("dashboard");
+      const today = new Date();
+      const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      const inside = store.index.subtree(PROJECT).filter((i) => i.type !== "project");
+      const count = (key) => Number(root.querySelector(`[data-card="${key}"] .wi-dash-count`).textContent);
+      const doing = inside.filter((i) => i.status === "doing").length;
+      const late = inside.filter((i) => ["todo", "doing", "blocked"].includes(i.status) && i.end && i.end.slice(0, 10) < day).length;
+      assert(count("doing") === doing && count("overdue") === late, `fazendo ${count("doing")}/${doing}, atrasados ${count("overdue")}/${late}`);
+      const before = count("today");
+      root.querySelector('[data-card="today"] .wi-add-btn').click();
+      const input = await until("campo novo", () => root.querySelector('[data-card="today"] .wi-draft-title'));
+      input.value = "Criado no início";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const made = await until("item gravado", () => store.index.all().find((i) => i.title === "Criado no início"));
+      assert(made.start === day && made.parent_id === PROJECT, "nasceu fora do lugar");
+      input.blur();
+      const row = await until("linha no cartão", () => count("today") === before + 1 && root.querySelector(`[data-card="today"] [data-id="${made.id}"]`));
+      const had = app.workspace.getLeavesOfType("work-items-item").length;
+      row.click();
+      const title = await until("item no painel", () => {
+        const t = app.workspace.getLeavesOfType("work-items-item")[0]?.view.containerEl.querySelector(".wi-item-title");
+        return t?.value === "Criado no início" && t;
+      });
+      title.value = "Renomeado no painel";
+      title.dispatchEvent(new Event("change", { bubbles: true }));
+      await until("nome no disco", async () => (await disk(made.id))?.title === "Renomeado no painel");
+      await until("nome no cartão", () => q(made.id)?.textContent.includes("Renomeado no painel"));
+      if (!had) app.workspace.getLeavesOfType("work-items-item")[0].detach();
+    });
     await check("nota: vincular, renomear, apagar o vínculo; o texto não muda", async () => {
       const note = await until("nota do projeto", () => app.vault.getFileByPath(`${DIR}/Projeto smoke.md`), 8000);
       const p = store.create({ type: "project", title: "Qualquer", status: "doing" });
@@ -772,11 +807,49 @@ async function inApp(DIR, VIEWS, PROJECT) {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       assert(!c.viewContainerEl.querySelector(".wi-add-btn"), "botão de adicionar repetido");
     });
+    await check("base Início: New abre o item no cartão Hoje", async () => {
+      await board("Início", ".wi-dash-card");
+      c.newItemMenu.open();
+      const input = await until("campo em Hoje", () => c.viewContainerEl.querySelector('[data-card="today"] .wi-draft-title'));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      assert(!c.viewContainerEl.querySelector(".wi-add-btn"), "botão de adicionar repetido");
+    });
+    /** Abre "Adicionar visualização", lê os layouts oferecidos e desiste. */
+    const layouts = async (ctl) => {
+      ctl.viewMenu.promptForAddView();
+      const { menu } = ctl.viewMenu.toolbarItem;
+      const form = await until("formulário", () => (menu.pageStack.at(-1)?.renderForm ? menu.pageStack.at(-1) : null));
+      form.formEl.querySelector(".combobox-button").click();
+      const names = await until("lista de layouts", () => {
+        // a lista da base anterior pode ainda estar se fechando: vale a última aberta
+        const box = [...document.querySelectorAll(".suggestion-item")].filter((e) => e.offsetParent).at(-1)?.parentElement;
+        return box && [...box.querySelectorAll(".suggestion-item")].map((e) => e.textContent);
+      });
+      const { type, order } = form.view;
+      menu.setOpen(false);
+      return { names, type, order };
+    };
+    await check("base: o seletor só oferece as nossas visualizações, e a nova é de itens", async () => {
+      const { names, type, order } = await layouts(c);
+      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+      assert(type === "work-items-table" && order[0] === "note.title", `nasceu como ${type}`);
+    });
     await check("base: a tabela original volta a mostrar arquivos", async () => {
       c.selectView("Nativa");
       await until("arquivos", () => c.view.type === "table" && c.results.size && [...c.results.keys()].every((f) => app.vault.getFileByPath(f.path)));
       assert(!leaf.view.containerEl.querySelector(".wi-bases-foot"), "sobrou o rodapé");
       assert(!Object.hasOwn(c, "runQuery") && !Object.hasOwn(c.newItemMenu, "open"), "o controlador ficou alterado");
+    });
+    await check("base de notas na mesma aba: sem as nossas visualizações nem os nossos botões", async () => {
+      const file = await until("base de notas", () => app.vault.getFileByPath(`${DIR}/notas.base`), 8000);
+      await leaf.openFile(file);
+      const other = leaf.view.controller;
+      await until("notas", () => other.view?.type === "table" && other.results.size);
+      const { names, type } = await layouts(other);
+      assert(names.includes("Table") && !names.some((n) => ["Tabela", "Início", "Quadro", "Gantt"].includes(n)), names.join());
+      assert(type === "table", `nasceu como ${type}`);
+      const left = [...leaf.view.containerEl.querySelectorAll('[class*="wi-"]')].map((e) => e.className);
+      assert(!left.length && !Object.hasOwn(other.newItemMenu, "open"), `sobrou algo nosso: ${left.slice(0, 3).join(" | ")}`);
     });
     await check("base em nota: só o que é do item; adicionar cria nele", async () => {
       store.update(act, { title: "Recrutamento" }); // o filtro da nota usa o nome
@@ -818,6 +891,25 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await leaf.openFile(file, { state: { mode: "preview" } });
       await until("quadro de volta", () => shown(".wi-kanban") && picker(shown(".bases-header")).textContent === "Quadro");
       plugin.tabs = kept;
+    });
+    await check("painel: o caminho leva ao pai ali mesmo; projeto não tem caminho", async () => {
+      const child = store.children(act)[0];
+      await leaf.setViewState({ type: "work-items-item", active: true, state: { item: child.id } });
+      const el = leaf.view.containerEl;
+      const shows = (id) => el.querySelector(".wi-item-title")?.value === store.get(id).title;
+      await until("filho", () => shows(child.id));
+      // o clique usa o primeiro painel aberto; se já havia outro, ele volta ao que mostrava
+      const panel = app.workspace.getLeavesOfType("work-items-item")[0];
+      const kept = panel === leaf ? null : panel.getViewState();
+      const top = panel.view.containerEl;
+      [...el.querySelectorAll(".wi-panel-path a")].at(-1).click();
+      // o Obsidian ignora uma troca pedida no mesmo instante em que faz outra
+      await until("pai no painel", () => !panel.working && top.querySelector(".wi-item-title")?.value === store.get(act).title);
+      top.querySelector(".wi-panel-path a").click();
+      const project = store.index.projectOf(act);
+      await until("projeto no painel", () => top.querySelector(".wi-item-title")?.value === project.title);
+      assert(!top.querySelector(".wi-crumbs") && top.querySelector(".wi-panel-head .wi-menu-btn"), "sobrou caminho ou faltou o menu");
+      if (kept) await panel.setViewState(kept);
     });
     await check("descrição: editor Markdown grava ao sair, sem redesenhar enquanto se digita", async () => {
       await leaf.setViewState({ type: "work-items-item", active: true, state: { item: act } });

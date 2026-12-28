@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { runInApp } from "./obsidian.mjs";
 
 const DIR = "_stress";
-const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"];
+const VIEWS = ["table", "kanban", "tree", "calendar", "gantt", "dashboard"];
 const sizes = process.argv.slice(2).map(Number).filter(Boolean);
 if (!sizes.length) sizes.push(500, 2000, 5000);
 const MAX_DEPTH = 12;

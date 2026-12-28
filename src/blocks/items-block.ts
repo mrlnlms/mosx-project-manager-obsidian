@@ -9,6 +9,7 @@ import { renderKanban } from "../views/kanban";
 import { renderTree } from "../views/tree";
 import { renderCalendar } from "../views/calendar";
 import { renderGantt } from "../views/gantt";
+import { renderDashboard } from "../views/dashboard";
 import { VIEWS, parseBlock, type BlockConfig, type ViewKind } from "./config";
 
 const RENDER_DEBOUNCE_MS = 50;
@@ -20,10 +21,13 @@ const RENDERERS: Record<ViewKind, Renderer> = {
   tree: renderTree,
   calendar: renderCalendar,
   gantt: renderGantt,
+  dashboard: renderDashboard,
 };
 
 /** Views que sempre listam em ordem de árvore, qualquer que seja o sort. */
 const TREE_ORDER: ViewKind[] = ["tree", "gantt"];
+/** Views que não mostram o que está dentro de projeto parado. */
+const HIDE_STOPPED: ViewKind[] = ["kanban", "calendar", "dashboard"];
 
 /** Chave da aba lembrada: nota + conteúdo do bloco (hash). */
 function tabKey(sourcePath: string, source: string): string {
@@ -265,7 +269,7 @@ export class ItemsBlock extends LiveBlock {
         status: config.status,
         category: config.category,
         unassigned: config.unassigned,
-        hideStopped: config.view === "kanban" || config.view === "calendar",
+        hideStopped: HIDE_STOPPED.includes(config.view),
         depth: config.depth,
         sort: TREE_ORDER.includes(config.view) ? "tree" : config.sort,
       },

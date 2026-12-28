@@ -249,11 +249,11 @@ describe("store com projetos em notas", () => {
     expect(st.table).toEqual({ type: "all", status: "done", project: "none" });
     expect(st.gantt.type).toBe("plan");
     const { tabs } = parseBlock(hubConfig(st));
-    expect(tabs.map((t) => t.name)).toEqual(["Tabela", "Quadro", "Agenda", "Cronograma"]);
-    expect(tabs[0].config).toMatchObject({ unassigned: true, status: ["done"], new_type: "task" });
-    const typeFor = (table: object) => parseBlock(hubConfig(hubState({ table }))).tabs[0].config.new_type;
+    expect(tabs.map((t) => t.name)).toEqual(["Início", "Tabela", "Quadro", "Agenda", "Cronograma"]);
+    expect(tabs[1].config).toMatchObject({ unassigned: true, status: ["done"], new_type: "task" });
+    const typeFor = (table: object) => parseBlock(hubConfig(hubState({ table }))).tabs[1].config.new_type;
     expect([typeFor({}), typeFor({ type: "project" }), typeFor({ type: "meeting" }), typeFor({ type: "project", project: "prj-x" })]).toEqual(["task", "project", "meeting", "task"]);
-    expect(tabs[2].config).toMatchObject({ unassigned: false, types: ["task", "meeting"] });
+    expect(tabs[3].config).toMatchObject({ unassigned: false, types: ["task", "meeting"] });
     for (const type of Object.keys(HUB_TYPE)) for (const project of [null, "none", "prj-x"])
       expect(() => parseBlock(hubConfig(hubState({ table: { type, project } })))).not.toThrow();
   });

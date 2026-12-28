@@ -2,11 +2,11 @@
 import { BasesView, Notice, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { BOARDS, boardView } from "./boards";
-import { canRememberView, nativeTableClass, nativeTableRegistration, openControllers, type NativeController, type NativeTableClass } from "./internals";
+import { canRememberView, hideFromOtherBases, nativeTableClass, nativeTableRegistration, offerOnlyOurViews, openControllers, type NativeController, type NativeTableClass } from "./internals";
 import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
 import { TABLE_VIEW, itemsTableClass } from "./table";
-import { newBase, projectBase } from "./templates";
+import { NEW_VIEW_ORDER, newBase, projectBase } from "./templates";
 
 export function registerBases(plugin: WorkItemsPlugin): void {
   const { app } = plugin;
@@ -18,25 +18,29 @@ export function registerBases(plugin: WorkItemsPlugin): void {
   const states: BaseStates = new WeakMap();
   const own = new Set([TABLE_VIEW, ...BOARDS.map((b) => b.type)]);
 
-  const remembered = new Map<QueryController, () => void>();
-  const remember = (controller: QueryController) => {
+  const prepared = new Map<QueryController, () => void>();
+  /** O que vale para a base inteira, e não só para a visualização aberta. */
+  const prepare = (controller: QueryController) => {
     // bases fechadas não avisam: saem quando outra abre
-    for (const [c, stop] of remembered)
+    for (const [c, stop] of prepared)
       if (c !== controller && !(c as NativeController).viewHeaderEl.isConnected) {
         stop();
-        remembered.delete(c);
+        prepared.delete(c);
       }
     const c = controller as NativeController;
-    if (!remembered.has(c) && canRememberView(c)) remembered.set(c, rememberView(plugin, c));
+    if (prepared.has(c)) return;
+    const stops = [offerOnlyOurViews(app, c, own, TABLE_VIEW, NEW_VIEW_ORDER)];
+    if (canRememberView(c)) stops.push(rememberView(plugin, c));
+    prepared.set(c, () => stops.forEach((stop) => stop()));
   };
-  plugin.register(() => remembered.forEach((stop) => stop()));
+  plugin.register(() => prepared.forEach((stop) => stop()));
 
   const factoryOf =
     (type: string, create: (...args: Parameters<BasesViewFactory>) => BasesView): BasesViewFactory =>
     (controller, el) => {
       try {
         const view = create(controller, el);
-        remember(controller);
+        prepare(controller);
         return view;
       } catch (e) {
         console.error("[work-items]", e);
@@ -49,7 +53,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
     Table ??= itemsTableClass(nativeTableClass(native.factory, controller), plugin, states);
     return new Table(controller, el);
   });
-  if (!plugin.registerBasesView(TABLE_VIEW, { name: "Itens (Work Items)", icon: "folder-kanban", factory: table, options: native?.options })) return;
+  if (!plugin.registerBasesView(TABLE_VIEW, { name: "Tabela", icon: "folder-kanban", factory: table, options: native?.options })) return;
   for (const board of BOARDS)
     plugin.registerBasesView(board.type, {
       name: board.name,
@@ -57,6 +61,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
       factory: factoryOf(board.type, (controller, el) => boardView(plugin, states, board, controller, el)),
       options: () => board.options,
     });
+  hideFromOtherBases(app, own);
 
   // bases já abertas: ao ligar, trocam o aviso de "tipo desconhecido" pela visualização; ao desligar, soltam a view
   const refresh = () => {

@@ -21,14 +21,13 @@ export class ItemBlock extends LiveBlock {
     }
     el.addClass("wi-item-panel");
 
-    // breadcrumb
+    // breadcrumb; o próprio item é o título logo abaixo
     const crumbs = el.createDiv({ cls: "wi-crumbs" });
     const path = store.index.pathOf(item.id);
-    for (const a of path.ancestors) {
+    path.ancestors.forEach((a, i) => {
+      if (i) crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
       this.crumb(crumbs, a);
-      crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
-    }
-    crumbs.createSpan({ cls: "wi-crumb wi-crumb-self", text: item.title });
+    });
     if (path.cycle) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ ciclo de pais" });
     if (path.orphan) crumbs.createSpan({ cls: "wi-orphan", text: " ⚠ pai ausente" });
 

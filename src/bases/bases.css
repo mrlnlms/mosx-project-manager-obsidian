@@ -174,8 +174,8 @@
   color: var(--text-muted);
 }
 
-/* quadro e calendário: o respiro das visualizações nativas de cartões */
-.bases-view:is([data-view-type="work-items-kanban"], [data-view-type="work-items-calendar"]) {
+/* início, quadro e calendário: o respiro das visualizações nativas de cartões */
+.bases-view:is([data-view-type="work-items-dashboard"], [data-view-type="work-items-kanban"], [data-view-type="work-items-calendar"]) {
   --bases-view-padding: var(--size-4-3);
   --bases-embed-padding: var(--size-4-2) 1px;
   --bases-embed-border-width: 0;

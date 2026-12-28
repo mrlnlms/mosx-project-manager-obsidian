@@ -1,6 +1,6 @@
 # Work Items — plugin Obsidian
 
-Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniões e tarefas em `_data/items.jsonl`, com views editáveis (tabela, quadro, árvore, calendário, Gantt) nos blocos `items` e `item` e num hub. Guia de uso e chaves dos blocos: `COMO-USAR.md`.
+Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniões e tarefas em `_data/items.jsonl`, com views editáveis (início, tabela, quadro, árvore, calendário, Gantt) nos blocos `items` e `item` e num hub. Guia de uso e chaves dos blocos: `COMO-USAR.md`.
 
 **Não há dados reais neste projeto.** Vault, amostras e notas existem só para testar o plugin. Não tratar o conteúdo deles como pessoal ou sensível, nem levantar isso como preocupação (privacidade, backup dos dados, repositório público). Pode rodar o seed e alterar os dados do vault à vontade.
 
@@ -72,7 +72,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingInTable` e `missingInController` acusam e a view mostra um aviso.
 - Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
 - Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.
-- `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Quadro, calendário e Gantt (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois.
+- `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Início, quadro, calendário e Gantt (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois.
+- Base de itens é a que tem alguma visualização nossa. Só ela oferece as nossas, e só as nossas (`offerOnlyOurViews`); nas de notas elas não aparecem (`hideFromOtherBases`). O Bases reaproveita controlador e contêiner ao trocar de base na mesma aba: desfazer tudo ao sair.
 - Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 

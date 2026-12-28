@@ -1,4 +1,9 @@
 // Bases prontas. Puro.
+import type { BasesPropertyId } from "obsidian";
+
+/** Colunas de uma tabela criada pelo seletor. */
+export const NEW_VIEW_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
+
 const PROPERTIES = `properties:
   note.title:
     displayName: Nome
@@ -17,12 +22,7 @@ const PROPERTIES = `properties:
 `;
 
 const COLUMNS = `    order:
-      - note.title
-      - note.type
-      - note.status
-      - note.start
-      - note.end
-    columnSize:
+${NEW_VIEW_ORDER.map((p) => `      - ${p}\n`).join("")}    columnSize:
       note.title: 420
 `;
 
@@ -42,14 +42,14 @@ const table = (name: string, extra = "") => `  - type: work-items-table\n    nam
 const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n      - note.title\n`;
 
 /** As mesmas abas das notas de projeto. */
-const VIEWS = `views:\n${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${board("gantt", "Cronograma")}${board("calendar", "Calendário")}${table("Todos")}`;
+const VIEWS = `${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${board("gantt", "Cronograma")}${board("calendar", "Calendário")}${table("Todos")}`;
 
 export function newBase(): string {
-  return PROPERTIES + VIEWS;
+  return `${PROPERTIES}views:\n${board("dashboard", "Início")}${VIEWS}`;
 }
 
 /** Bloco para a nota de um projeto: só o que está dentro dele. */
 export function projectBase(): string {
   const filter = `filters:\n  and:\n    - project_id == this.item_id\n    - item_id != this.item_id\n`;
-  return `\`\`\`base\n${filter}${PROPERTIES}${VIEWS}\`\`\`\n`;
+  return `\`\`\`base\n${filter}${PROPERTIES}views:\n${VIEWS}\`\`\`\n`;
 }

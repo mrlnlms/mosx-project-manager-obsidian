@@ -1,4 +1,4 @@
-// Quadro, calendário e Gantt como visualizações do Bases: os mesmos desenhos dos blocos `items`, com filtro, ordem e busca do Bases.
+// Início, quadro, calendário e Gantt como visualizações do Bases: os mesmos desenhos dos blocos `items`, com filtro, ordem e busca do Bases.
 import { BasesView, type BasesAllOptions, type IconName, type QueryController } from "obsidian";
 import { parseConfig, type BlockConfig } from "../blocks/config";
 import { LiveBlock } from "../blocks/items-block";
@@ -7,6 +7,7 @@ import { formatDate } from "../model/dates";
 import type { Row } from "../model/query";
 import { STATUSES, STOPPED, type Item, type Status } from "../model/types";
 import { renderCalendar } from "../views/calendar";
+import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
 import { renderKanban } from "../views/kanban";
 import type { ViewContext } from "../views/shared";
@@ -15,7 +16,7 @@ import { newButton, type ItemEntry, type NativeController } from "./internals";
 import { ItemSource, type BaseStates } from "./source";
 import { TABLE_VIEW } from "./table";
 
-type BoardKind = "kanban" | "calendar" | "gantt";
+type BoardKind = "dashboard" | "kanban" | "calendar" | "gantt";
 
 interface Board {
   kind: BoardKind;
@@ -29,11 +30,12 @@ interface Board {
 }
 
 export const BOARDS: Board[] = [
-  { kind: "kanban", type: "work-items-kanban", name: "Quadro (Work Items)", icon: "columns-3", render: renderKanban, options: [] },
+  { kind: "dashboard", type: "work-items-dashboard", name: "Início", icon: "layout-dashboard", render: renderDashboard, options: [] },
+  { kind: "kanban", type: "work-items-kanban", name: "Quadro", icon: "columns-3", render: renderKanban, options: [] },
   {
     kind: "calendar",
     type: "work-items-calendar",
-    name: "Calendário (Work Items)",
+    name: "Calendário",
     icon: "calendar",
     render: renderCalendar,
     options: [
@@ -49,7 +51,7 @@ export const BOARDS: Board[] = [
   {
     kind: "gantt",
     type: "work-items-gantt",
-    name: "Gantt (Work Items)",
+    name: "Gantt",
     icon: "chart-gantt",
     render: renderGantt,
     options: [

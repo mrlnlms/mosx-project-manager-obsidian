@@ -5,9 +5,9 @@ import type WorkItemsPlugin from "../main";
 import type { Item } from "../model/types";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { ITEM_VIEW, addChildButtons, openNote } from "../ui/actions";
+import { ITEM_VIEW, addChildButtons, editItem, openNote } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
-import { TYPE_LABEL, emptyState, menuButton, orphanMark } from "./shared";
+import { emptyState, menuButton, orphanMark } from "./shared";
 
 class ItemPanelBlock extends LiveBlock {
   itemId: string | null = null;
@@ -23,12 +23,22 @@ class ItemPanelBlock extends LiveBlock {
       emptyState(el, this.itemId ? "Este item não existe mais." : "Clique na seta ao lado do nome de um item para editar aqui.");
       return;
     }
-    const head = el.createDiv({ cls: "wi-panel-head" });
-    const path = store.index.pathOf(item.id).ancestors.map((a) => a.title).join(" / ");
-    head.createSpan({ cls: "wi-panel-path", text: path || TYPE_LABEL[item.type] });
-    orphanMark(head, store.index, item);
-    menuButton(head, item, { plugin: this.plugin, config: { new_type: "task" } });
-    renderItemFields(el, item, this.plugin, this.drawing);
+    const { ancestors } = store.index.pathOf(item.id);
+    if (ancestors.length) {
+      const crumbs = el.createDiv({ cls: "wi-crumbs wi-panel-path" });
+      ancestors.forEach((a, i) => {
+        if (i) crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
+        const link = crumbs.createEl("a", { cls: "wi-crumb", text: a.title, href: "#" });
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          void editItem(this.plugin, a);
+        });
+      });
+    }
+    renderItemFields(el, item, this.plugin, this.drawing, (row) => {
+      orphanMark(row, store.index, item);
+      menuButton(row, item, { plugin: this.plugin, config: { new_type: "task" } });
+    });
 
     const actions = el.createDiv({ cls: "wi-item-actions" });
     const has = !!item.note && !!noteFile(this.plugin, item);

@@ -2,8 +2,9 @@
 import type { ItemType, Status } from "../model/types";
 import type { Column, ViewKind } from "./config";
 
-export type HubTab = "table" | "kanban" | "calendar" | "gantt";
+export type HubTab = "dashboard" | "table" | "kanban" | "calendar" | "gantt";
 export const HUB_TABS: { key: HubTab; name: string }[] = [
+  { key: "dashboard", name: "Início" },
   { key: "table", name: "Tabela" },
   { key: "kanban", name: "Quadro" },
   { key: "calendar", name: "Agenda" },
@@ -51,6 +52,7 @@ export interface HubFilters {
 export type HubState = Record<HubTab, HubFilters>;
 
 const DEFAULTS: HubState = {
+  dashboard: { type: "all", status: "open", project: null },
   table: { type: "all", status: "open", project: null },
   kanban: { type: "work", status: "all", project: null },
   calendar: { type: "work", status: "open", project: null },
@@ -73,7 +75,7 @@ export function hubState(raw: unknown): HubState {
       project: text(s.project),
     };
   };
-  return { table: one("table"), kanban: one("kanban"), calendar: one("calendar"), gantt: one("gantt") };
+  return { dashboard: one("dashboard"), table: one("table"), kanban: one("kanban"), calendar: one("calendar"), gantt: one("gantt") };
 }
 
 export function isDefault(tab: HubTab, f: HubFilters): boolean {

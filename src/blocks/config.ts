@@ -2,7 +2,7 @@
 import { SORT_KEYS, type SortKey } from "../model/query";
 import { ITEM_TYPES, STATUSES, type ItemType, type Status } from "../model/types";
 
-export const VIEWS = ["table", "kanban", "tree", "calendar", "gantt"] as const;
+export const VIEWS = ["table", "kanban", "tree", "calendar", "gantt", "dashboard"] as const;
 export type ViewKind = (typeof VIEWS)[number];
 export const COLUMNS = ["title", "type", "status", "start", "end", "path", "note", "parent", "depends", "category"] as const;
 export type Column = (typeof COLUMNS)[number];
@@ -123,6 +123,7 @@ export const VIEW_LABEL: Record<ViewKind, string> = {
   tree: "Árvore",
   calendar: "Calendário",
   gantt: "Gantt",
+  dashboard: "Início",
 };
 
 export interface Tab {

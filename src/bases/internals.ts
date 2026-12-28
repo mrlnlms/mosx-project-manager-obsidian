@@ -46,7 +46,8 @@ export interface NativeController extends QueryController {
   viewContainerEl: HTMLElement;
   viewHeaderEl: HTMLElement;
   viewName: string;
-  query: { views: { name: string; type: string; get(key: string): unknown }[] } | null;
+  viewMenu: { toolbarItem: { menu: { show(page: unknown): void } } };
+  query: { views: ViewConfig[] } | null;
   events: { on(name: "view-changed", run: () => void): unknown; off(name: "view-changed", run: () => void): void };
   selectView(name: string): void;
   getQueryViewNames(): string[];
@@ -59,6 +60,19 @@ export interface NativeController extends QueryController {
   getCurrentFile(): TFile | null;
   clearError(): void;
   update(): void;
+}
+
+interface ViewConfig {
+  name: string;
+  type: string;
+  order?: BasesPropertyId[] | null;
+  get(key: string): unknown;
+}
+
+/** Página "Configurar visualização" do seletor. */
+interface ViewForm {
+  view: ViewConfig;
+  renderForm(view: ViewConfig, isNew?: boolean): void;
 }
 
 interface CellIndex {
@@ -104,11 +118,65 @@ export type NativeTableClass = new (controller: QueryController, el: HTMLElement
 
 interface BasesPlugin {
   getRegistration(type: string): BasesViewRegistration | undefined;
+  /** O próprio registro, não uma cópia. */
+  getRegistrations(): Record<string, BasesViewRegistration>;
+}
+
+function basesPlugin(app: App): Partial<BasesPlugin> | null {
+  const plugins = (app as App & { internalPlugins?: { getPluginById(id: string): { instance?: Partial<BasesPlugin> } | null } }).internalPlugins;
+  return plugins?.getPluginById("bases")?.instance ?? null;
 }
 
 export function nativeTableRegistration(app: App): BasesViewRegistration | null {
-  const plugins = (app as App & { internalPlugins?: { getPluginById(id: string): { instance?: Partial<BasesPlugin> } | null } }).internalPlugins;
-  return plugins?.getPluginById("bases")?.instance?.getRegistration?.("table") ?? null;
+  return basesPlugin(app)?.getRegistration?.("table") ?? null;
+}
+
+/**
+ * Tira os nossos tipos da lista "Layout" das bases de notas. Eles seguem registrados: o Bases só
+ * lista o que é enumerável, e uma base que já usa um deles continua abrindo.
+ */
+export function hideFromOtherBases(app: App, types: Iterable<string>): void {
+  const all = basesPlugin(app)?.getRegistrations?.();
+  if (all) for (const type of types) if (type in all) Object.defineProperty(all, type, { enumerable: false });
+}
+
+/**
+ * Numa base de itens, o seletor só oferece as nossas visualizações, e a nova nasce como tabela de itens
+ * (o Bases a criaria como tabela de notas). Devolve como desfazer.
+ */
+export function offerOnlyOurViews(app: App, c: NativeController, types: ReadonlySet<string>, table: string, order: BasesPropertyId[]): () => void {
+  const bases = basesPlugin(app);
+  const menu = c.viewMenu?.toolbarItem?.menu;
+  if (!bases?.getRegistrations || typeof menu?.show !== "function") return () => {};
+  const list = () => Object.fromEntries([...types].flatMap((t) => [[t, bases.getRegistration?.(t)]]).filter(([, r]) => r)) as Record<string, BasesViewRegistration>;
+  const show = menu.show.bind(menu);
+  menu.show = (page) => {
+    const form = page as ViewForm;
+    // a mesma aba pode ter aberto uma base de notas depois: ali, o seletor é o do Bases
+    const ours = c.query?.views.some((v) => types.has(v.type));
+    if (ours && typeof form.renderForm === "function" && form.view) {
+      const render = form.renderForm.bind(form);
+      form.renderForm = (view, isNew) => {
+        // o formulário lê a lista do plugin, sem dizer para qual base: vale só durante este desenho
+        const before = Object.getOwnPropertyDescriptor(bases, "getRegistrations");
+        bases.getRegistrations = list;
+        try {
+          render(view, isNew);
+        } finally {
+          if (before) Object.defineProperty(bases, "getRegistrations", before);
+          else delete bases.getRegistrations;
+        }
+      };
+      const isNew = !c.query?.views.includes(form.view);
+      if (isNew) {
+        form.view.type = table;
+        form.view.order = [...order];
+      }
+      form.renderForm(form.view, isNew);
+    }
+    show(page);
+  };
+  return () => void Reflect.deleteProperty(menu, "show");
 }
 
 const TABLE_METHODS = [

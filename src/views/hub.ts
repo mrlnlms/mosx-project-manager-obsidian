@@ -81,9 +81,10 @@ class HubBlock extends ItemsBlock {
         apply({ project: v || null });
       },
     );
-    select("Tipo", entries(HUB_TYPE), f.type, (v) => apply({ type: v as HubFilters["type"] }));
+    // no Início, tipo e status já são os cartões
+    if (tab !== "dashboard") select("Tipo", entries(HUB_TYPE), f.type, (v) => apply({ type: v as HubFilters["type"] }));
     // no quadro, o status já são as colunas
-    if (tab !== "kanban") select("Status", entries(HUB_STATUS), f.status, (v) => apply({ status: v as HubFilters["status"] }));
+    if (tab !== "kanban" && tab !== "dashboard") select("Status", entries(HUB_STATUS), f.status, (v) => apply({ status: v as HubFilters["status"] }));
 
     if (!isDefault(tab, f)) {
       const clear = bar.createEl("button", { cls: "wi-hub-clear", text: "Limpar filtros" });

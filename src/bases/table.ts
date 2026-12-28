@@ -77,6 +77,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
 
     override onunload(): void {
       super.onunload();
+      this.scrollEl.removeClass("wi-has-selection"); // o contêiner fica para a próxima view
       this.foot.remove();
       this.overlay?.remove();
       this.source.release();

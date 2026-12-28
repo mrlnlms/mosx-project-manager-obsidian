@@ -113,9 +113,18 @@ Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depend
 
 Sem o Gantt: **⋯** na linha → **Adicionar dependência…**, ou o **+** do campo "Depende de".
 
+### Início
+
+Primeira aba do hub, primeira visualização de uma base de itens nova e `view: dashboard` nos blocos. São cartões com o que está em aberto:
+
+- **Projetos:** quantas tarefas e reuniões já foram feitas, quantas estão atrasadas e o prazo. Dentro de um projeto, o cartão mostra as atividades dele.
+- **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem data:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período.
+
+Clique numa linha para editar no painel lateral; o botão direito traz as ações. Cada cartão mostra até 6 linhas, e **Mais N** abre a lista inteira. **+ Adicionar** cria o item com a data de hoje.
+
 ## 5. Apagar o teste
 
-Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
+Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → aba **Tabela** → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
 
 ## 6. Usar em mais de um aparelho
 
@@ -125,17 +134,17 @@ O plugin não sincroniza, mas convive com a sincronização do vault: se o arqui
 
 ## Itens no Bases (experimental)
 
-A tabela original do Bases, com os seus itens no lugar das notas, e mais quadro, calendário e Gantt. Não substitui nada: os blocos `items` e o hub continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
+A tabela original do Bases, com os seus itens no lugar das notas, e mais início, quadro, calendário e Gantt. Não substitui nada: os blocos `items` e o hub continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
 
 - **Criar:** `Cmd+P` → **Work Items: Nova base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
-- **Em uma base que já existe:** no seletor de visualizações, adicione uma do tipo **Itens**, **Quadro**, **Calendário** ou **Gantt (Work Items)**.
+- **Separada das outras bases:** uma base de itens só oferece as visualizações de itens (Tabela, Início, Quadro, Calendário e Gantt), e as bases de notas não mostram nada do plugin. Por isso a base de itens nasce pelos comandos acima.
 - **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
-- **Quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. A ordem do Bases vale no quadro e no Gantt; o agrupamento, só na tabela. No Gantt, a coluna do nome acompanha a largura da coluna da primeira tabela da base. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
+- **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. A ordem do Bases vale no quadro e no Gantt; o agrupamento, só na tabela. No Gantt, a coluna do nome acompanha a largura da coluna da primeira tabela da base. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
 - **Ordenar, agrupar, filtrar, buscar e escolher colunas:** pela barra do próprio Bases. Nos filtros, use os nomes que aparecem na tela: `status == "Fazendo"`, `type == "Tarefa"`. Também há `project`, `parent`, `path`, `depends`, `description`, `category`, `item_id` e `project_id`.
 - **Editar:** título e datas na célula; status e tipo abrem um menu. `Cmd+Z` com a tabela em foco desfaz o que foi editado nas células (não desfaz mover, criar nem excluir).
 - **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, painel e, no fim, nota, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.
 - **New**, em cima e logo abaixo da tabela, cria um item, não uma nota. No Gantt também.
-- **Descrição:** no painel do item (seta ao lado do nome), num editor Markdown como o das notas. Grava ao sair do campo.
+- **Título e descrição:** no painel do item (seta ao lado do nome). O título fica no topo, e Enter grava. Acima dele, o caminho até o item: clique num nome para abrir aquele item ali mesmo. A descrição é um editor Markdown como o das notas. Grava ao sair do campo.
 
 ---
 
@@ -185,7 +194,7 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 
 | Chave | Valores | Padrão |
 |---|---|---|
-| `view` | `table`, `kanban`, `tree`, `calendar`, `gantt` | `table` |
+| `view` | `table`, `kanban`, `tree`, `calendar`, `gantt`, `dashboard` | `table` |
 | `views` | lista de views ou de `{name, view, ...chaves}` (abas) | — |
 | `scope` | `this` (item da nota), `all`, ou um id | `this` |
 | `include_self` | `true`/`false` (mostra o próprio item do escopo) | `false` |
