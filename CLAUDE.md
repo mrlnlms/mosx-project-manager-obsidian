@@ -1,6 +1,6 @@
 # Work Items — plugin Obsidian
 
-Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniões e tarefas em `_data/items.jsonl`, com views editáveis (início, tabela, quadro, árvore, calendário, Gantt) nos blocos `items` e `item` e num hub. Guia de uso e chaves dos blocos: `COMO-USAR.md`.
+Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniões e tarefas em `items.jsonl`, na pasta do plugin (`.obsidian/plugins/work-items/`), com views editáveis (início, tabela, quadro, árvore, calendário, Gantt) nos blocos `items` e `item` e num hub. Guia de uso e chaves dos blocos: `COMO-USAR.md`.
 
 **Não há dados reais neste projeto.** Vault, amostras e notas existem só para testar o plugin. Não tratar o conteúdo deles como pessoal ou sensível, nem levantar isso como preocupação (privacidade, backup dos dados, repositório público). Pode rodar o seed e alterar os dados do vault à vontade.
 
@@ -9,9 +9,9 @@ Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniõe
 - `npm run dev`: build em watch, direto em `Vault/.obsidian/plugins/work-items/`; o `hot-reload` recarrega o plugin.
 - `npm run build`: checagem de tipos e build de produção.
 - `npm test`: vitest, com `samples/items.jsonl` (120 itens) como fixture.
-- `npm run smoke`: views no Obsidian real, em ~6 s. Precisa do app aberto em `Vault/` e do build feito. Usa `Vault/_smoke/`.
-- `npm run stress [-- 500 2000 5000]`: tempo de cada view com bases grandes e 12 subníveis. Usa `Vault/_stress/`.
-- `npm run seed`: recria os dados do vault (fora do git). Sobrescreve o que gera e não apaga o resto.
+- `npm run smoke`: views no Obsidian real, em ~6 s. Precisa do app aberto em `Vault/` e do build feito. Usa `Vault/_smoke/`, que apaga no fim.
+- `npm run stress [-- 500 2000 5000]`: tempo de cada view com bases grandes e 12 subníveis. Usa `Vault/_stress/`, que apaga no fim.
+- `npm run seed`: põe no vault (fora do git) os dados de demonstração de `scripts/demo.mjs`, com datas em torno de hoje. Sobrescreve o que gera, inclusive o `items.jsonl` em uso, e não apaga o resto.
 
 ## Verificação
 
@@ -35,6 +35,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 
 ## Dados
 
+- O `items.jsonl` fica na pasta do plugin e o usuário não o vê: sem opção de pasta nem menção ao arquivo na interface. Limites conhecidos: desinstalar o plugin apaga os dados, e o Obsidian Sync não os leva.
 - **Gravar nunca descarta o que está no disco:** só por `Storage.process`, que mescla o que mudou por fora (`store/merge.ts`).
 - Diff mínimo: editar muda a linha no lugar, item novo vai para o fim. A ordem das linhas não tem significado.
 - Esquema só cresce. Chaves desconhecidas, `event_id` (reservado para o Google Calendar) e linhas inválidas são preservados.
@@ -58,6 +59,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 
 ## Blocos
 
+- Célula própria da tabela só se refaz quando o conteúdo muda: o Bases redesenha tudo ao apertar o botão do mouse, e o elemento trocado perde o clique. O clique sintético não pega isso; o smoke usa `sendInputEvent`.
 - Todo listener e timer sai no `onunload` do `MarkdownRenderChild`: o Live Preview monta e desmonta blocos várias vezes.
 - Não redesenhar com campo focado nem durante arraste (`.wi-drag-active`); a atualização pendente entra no `focusout`. Tirar o campo do DOM no `blur` impede o `focusout` de chegar ao bloco.
 - O conteúdo de linhas e cartões só é criado perto da tela (`views/lazy.ts`). A linha existe sempre, mas pode estar vazia: não procurar nada dentro dela fora do preenchimento.
@@ -73,9 +75,11 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingInTable` e `missingInController` acusam e a view mostra um aviso.
 - Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
 - Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.
-- `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Início, quadro, calendário e Gantt (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois.
+- `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Início, quadro e calendário (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois. O Gantt é a própria tabela (`itemsTableClass` com `timeline`) mais o painel de datas (`timeline.ts`), que usa barras, setas e eixo de `views/gantt.ts`; `renderGantt` inteiro só vale nos blocos e no hub sem o Bases. As alturas do painel vêm da tabela desenhada, nunca de conta própria.
 - Base de itens é a que tem alguma visualização nossa. Só ela oferece as nossas, e só as nossas (`offerOnlyOurViews`); nas de notas elas não aparecem (`hideFromOtherBases`). O Bases reaproveita controlador e contêiner ao trocar de base na mesma aba: desfazer tudo ao sair.
 - Filtro, ordem e colunas leem as propriedades e os valores das notas do vault; `offerItemProperties` troca pelos dos itens enquanto a visualização é nossa. Campo novo entra em `FIELD_TYPES` (`fields.ts`) e em `PROPERTIES` (`templates.ts`).
+- Recorte do hub (`scope.ts`, botões em `hub-scope.ts`): projeto em `hubBase.project`, para todas as visualizações; tipos na chave `types` de cada uma. O hub o entrega por `controller.hubScope`, e o `source.ts` o soma ao filtro. Fora do hub não existe.
+- Grupos no quadro (faixas) vêm de `data.groupedData`, com o título e os recolhidos nativos (`groupHeading`). Botão da barra sem efeito numa visualização fica inativo, não some (`inert` em `BOARDS`).
 - Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 

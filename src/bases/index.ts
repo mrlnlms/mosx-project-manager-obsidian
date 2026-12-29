@@ -1,13 +1,13 @@
 // Integração experimental com o Bases, isolada do resto: os blocos `items` e o hub antigo não dependem dela.
-import { BasesView, Component, Notice, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
+import { BasesView, Component, Notice, type BasesViewConfig, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
-import { BOARDS, boardView } from "./boards";
+import { BOARDS, boardView, type Board } from "./boards";
 import { basesEnabled, canRememberView, hideFromOtherBases, nativeTableClass, nativeTableRegistration, onBasesToggle, offerOnlyOurViews, openControllers, type NativeController, type NativeTableClass } from "./internals";
 import { remountHubs } from "./hub";
 import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
 import { TABLE_VIEW, itemsTableClass } from "./table";
-import { NEW_VIEW_ORDER, newBase, projectBase } from "./templates";
+import { GANTT_TYPE, newBase, newViewOrder, projectBase } from "./templates";
 
 /** Liga a integração e acompanha o Bases: ao ser desligado, ele esquece as nossas visualizações. */
 export function registerBases(plugin: WorkItemsPlugin): void {
@@ -33,8 +33,6 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
   // Obsidian anterior ao 1.10, ou Bases desligado
   if (typeof plugin.registerBasesView !== "function") return;
   const native = nativeTableRegistration(app);
-  let Table: NativeTableClass | null = null;
-
   const states: BaseStates = new WeakMap();
   const own = new Set([TABLE_VIEW, ...BOARDS.map((b) => b.type)]);
 
@@ -49,7 +47,7 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
       }
     const c = controller as NativeController;
     if (prepared.has(c)) return;
-    const stops = [offerOnlyOurViews(app, c, own, TABLE_VIEW, NEW_VIEW_ORDER)];
+    const stops = [offerOnlyOurViews(app, c, own, TABLE_VIEW, newViewOrder)];
     if (canRememberView(c)) stops.push(rememberView(plugin, c));
     prepared.set(c, () => stops.forEach((stop) => stop()));
   };
@@ -68,18 +66,22 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
         return unavailable(type, controller, el, e instanceof Error ? e.message : String(e));
       }
     };
-  const table = factoryOf(TABLE_VIEW, (controller, el) => {
-    if (!native) throw new Error("a tabela nativa do Bases não foi encontrada.");
-    Table ??= itemsTableClass(nativeTableClass(native.factory, controller), plugin, states);
-    return new Table(controller, el);
-  });
-  if (!plugin.registerBasesView(TABLE_VIEW, { name: "Tabela", icon: "folder-kanban", factory: table, options: native?.options })) return;
+  const tableOf = (type: string, timeline: boolean) => {
+    let Table: NativeTableClass | null = null;
+    return factoryOf(type, (controller, el) => {
+      if (!native) throw new Error("a tabela nativa do Bases não foi encontrada.");
+      Table ??= itemsTableClass(nativeTableClass(native.factory, controller), plugin, states, type, timeline);
+      return new Table(controller, el);
+    });
+  };
+  if (!plugin.registerBasesView(TABLE_VIEW, { name: "Tabela", icon: "folder-kanban", factory: tableOf(TABLE_VIEW, false), options: native?.options })) return;
+  const optionsOf = (board: Board) => (config: BasesViewConfig) => (board.type === GANTT_TYPE ? [...board.options, ...(native?.options?.(config) ?? [])] : board.options);
   for (const board of BOARDS)
     plugin.registerBasesView(board.type, {
       name: board.name,
       icon: board.icon,
-      factory: factoryOf(board.type, (controller, el) => boardView(plugin, states, board, controller, el)),
-      options: () => board.options,
+      factory: board.type === GANTT_TYPE ? tableOf(board.type, true) : factoryOf(board.type, (controller, el) => boardView(plugin, states, board, controller, el)),
+      options: optionsOf(board),
     });
   hideFromOtherBases(app, own);
 

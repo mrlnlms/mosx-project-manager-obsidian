@@ -3,7 +3,6 @@ import { setHubViews } from "./bases/hub";
 import type WorkItemsPlugin from "./main";
 
 export interface WorkItemsSettings {
-  dataFolder: string;
   projectFolder: string;
   meetingFolder: string;
   taskFolder: string;
@@ -15,7 +14,6 @@ export interface WorkItemsSettings {
 }
 
 export const DEFAULT_SETTINGS: WorkItemsSettings = {
-  dataFolder: "_data",
   projectFolder: "Projetos",
   meetingFolder: "Reuniões",
   taskFolder: "Tarefas",
@@ -41,17 +39,6 @@ export class WorkItemsSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const s = this.plugin.settings;
     containerEl.empty();
-
-    new Setting(containerEl)
-      .setName("Pasta de dados")
-      .setDesc("Onde fica o items.jsonl. Ao mudar, os dados são recarregados da nova pasta (o arquivo é criado vazio se não existir).")
-      .addText((t) =>
-        t.setPlaceholder("_data").setValue(s.dataFolder).onChange(async (v) => {
-          s.dataFolder = folder(v, DEFAULT_SETTINGS.dataFolder);
-          await this.plugin.saveSettings();
-        }),
-      )
-      .addButton((b) => b.setButtonText("Aplicar").onClick(() => this.plugin.switchDataFolder()));
 
     const folders: [keyof WorkItemsSettings, string, string][] = [
       ["projectFolder", "Pasta das notas de projeto", DEFAULT_SETTINGS.projectFolder],

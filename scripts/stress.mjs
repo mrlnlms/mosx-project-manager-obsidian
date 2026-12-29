@@ -1,6 +1,6 @@
-// Mede as views no Obsidian real com bases grandes e muito aninhadas (dados em Vault/_stress/).
+// Mede as views no Obsidian real com bases grandes e muito aninhadas (dados em Vault/_stress/, apagada no fim).
 // Uso: npm run build && npm run stress [-- 500 2000 5000]
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { runInApp } from "./obsidian.mjs";
 
 const DIR = "_stress";
@@ -50,6 +50,8 @@ function generate(n) {
 mkdirSync(`Vault/${DIR}`, { recursive: true });
 for (const v of VIEWS) writeFileSync(`Vault/${DIR}/${v}.md`, `\`\`\`items\nview: ${v}\nscope: all\n${v === "table" ? "columns: [title, type, status, start, end]\n" : ""}\`\`\`\n`);
 
+writeFileSync(`Vault/${DIR}/base.base`, "views:\n" + ["table", "gantt"].map((t) => `  - type: work-items-${t}\n    name: ${t}\n    order: [note.title, note.status, note.start]\n`).join(""));
+
 async function inApp(DIR, VIEWS) {
   const app = window.app;
   const plugin = app.plugins.plugins["work-items"];
@@ -61,15 +63,22 @@ async function inApp(DIR, VIEWS) {
     }
     throw new Error(`não aconteceu: ${what}`);
   };
-  const folder = plugin.settings.dataFolder;
+  /** Aponta o plugin para outra pasta de dados. */
+  const useData = async (folder) => {
+    await plugin.store.flush();
+    plugin.dataFolder = folder;
+    plugin.openStore();
+    await plugin.ready;
+    plugin.emitChange();
+  };
+  const folder = plugin.dataFolder;
   const back = app.workspace.activeLeaf;
   const out = [];
   let leaf = null;
   try {
     plugin.saveData = async () => {};
-    plugin.settings.dataFolder = DIR;
     const t0 = performance.now();
-    await plugin.switchDataFolder();
+    await useData(DIR);
     out.push({ what: "abrir a base", ms: performance.now() - t0 });
     leaf = app.workspace.getLeaf("tab");
     app.workspace.setActiveLeaf(leaf, { focus: true });
@@ -106,14 +115,38 @@ async function inApp(DIR, VIEWS) {
         out.push({ what: "table: tudo recolhido", ...measure() });
       }
     }
+    // no Bases: refazer tudo e, depois, um passo de rolagem
+    await leaf.openFile(await until("base", () => app.vault.getFileByPath(`${DIR}/base.base`)));
+    for (const v of ["table", "gantt"]) {
+      const c = leaf.view.controller;
+      c.selectView(v);
+      const view = await until(`base ${v}`, () => c.view?.type === `work-items-${v}` && c.view.rows.length && c.view);
+      const best = (run) => {
+        let ms = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const a = performance.now();
+          run(i);
+          void view.scrollEl.offsetHeight;
+          ms = Math.min(ms, performance.now() - a);
+        }
+        return ms;
+      };
+      out.push({ what: `base ${v}`, ms: best(() => c.notifyView()), nodes: leaf.view.containerEl.querySelectorAll("*").length });
+      out.push({
+        what: `base ${v}: rolar`,
+        ms: best((i) => {
+          view.scrollEl.scrollTop = 1000 * (i + 1);
+          view.updateVirtualDisplay();
+        }),
+      });
+    }
   } catch (e) {
     out.push({ what: `ERRO ${e?.message ?? e}`, ms: 0 });
   } finally {
     leaf?.detach();
     if (back) app.workspace.setActiveLeaf(back);
     await plugin.store.flush();
-    plugin.settings.dataFolder = folder;
-    await plugin.switchDataFolder();
+    await useData(folder);
     delete plugin.saveData;
   }
   return out;
@@ -128,3 +161,4 @@ for (const n of sizes) {
   for (const r of await runInApp(inApp, [DIR, VIEWS], 60))
     console.log(`${r.what.padEnd(26)}${n0(r.ms).padStart(9)}${n0(r.js).padStart(8)}${n0(r.layout).padStart(8)}${n0(r.nodes).padStart(11)}`);
 }
+rmSync(`Vault/${DIR}`, { recursive: true, force: true });

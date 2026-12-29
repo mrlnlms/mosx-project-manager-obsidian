@@ -11,6 +11,24 @@ import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
 import { addChild, confirmDelete, editItem, moveItem, openNote, pickDependency } from "../ui/actions";
 
+/** Um grupo do Bases: faixa do quadro ou bloco de linhas do Gantt. */
+export interface RowGroup {
+  key: string;
+  heading: HTMLElement;
+  collapsed: boolean;
+  rows: Row[];
+  /** O que um item precisa para nascer neste grupo; ausente quando não dá para saber. */
+  create?: { parent?: string; type?: ItemType };
+}
+
+/** O que o cartão do quadro mostra além do nome. */
+export interface CardFields {
+  path: boolean;
+  start: boolean;
+  end: boolean;
+  others: (item: Item) => { label: string; text: string }[];
+}
+
 export interface ViewContext {
   plugin: WorkItemsPlugin;
   config: BlockConfig;
@@ -24,6 +42,12 @@ export interface ViewContext {
   onScreen?: MenuContext["onScreen"];
   /** As linhas já vêm na ordem escolhida (Bases): o quadro não as põe na ordem manual. */
   keepOrder?: boolean;
+  /** Agrupamento do Bases, no quadro e no Gantt; `rows` continua com tudo. */
+  groups?: RowGroup[];
+  /** Recolhe ou abre todos os grupos. */
+  foldGroups?: (collapse: boolean) => void;
+  /** Propriedades escolhidas na base para o cartão; sem isto, caminho e datas. */
+  card?: CardFields;
   /** Gantt numa base: a coluna do nome fica igual à da tabela dela. */
   nameColumn?: { label: string; width: number; rowHeight: number; addButton: (parent: HTMLElement, run: () => void) => void };
   /** Estado da view que sobrevive a re-renders do mesmo bloco (só em memória). */
@@ -62,6 +86,8 @@ export interface ViewState {
   filtered: { collapsed: Set<string>; fresh: Set<string> };
   /** Janela de filtro aberta. */
   popover: { column: Column; close: () => void } | null;
+  /** Recorte do hub no último desenho. */
+  scope?: string;
 }
 
 export function newViewState(collapsed: Iterable<string> = []): ViewState {
@@ -83,6 +109,8 @@ export interface Draft {
   title: string;
   /** Coluna do quadro em que foi aberto. */
   status?: Status;
+  /** Faixa do quadro em que foi aberto. */
+  lane?: string;
   /** Item em que vai entrar; sem isto, a raiz do bloco. */
   parent?: string;
   place?: "first" | "last";

@@ -1,9 +1,10 @@
 // Tudo o que usamos do Bases e que NÃO é API pública fica aqui. Conferido no Obsidian 1.16.2.
 // Se um update mudar algo, `missingInTable` e `missingInController` acusam e a view mostra um aviso em vez de quebrar.
-import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile, type View, type WorkspaceLeaf } from "obsidian";
+import { BasesEntry, type App, type BasesEntryGroup, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile, type View, type WorkspaceLeaf } from "obsidian";
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
 import { addButton } from "../views/draft";
+import type { HubScope } from "./scope";
 import { FIXED, isHubHome } from "./templates";
 
 /** O que a nossa tabela sabe de cada linha, além do que o Bases guarda. */
@@ -37,7 +38,14 @@ export interface QueryContext {
 }
 
 export interface NativeController extends QueryController {
+  /** Nosso, posto pelo hub: o que mostrar além do filtro. */
+  hubScope?: () => HubScope;
+  /** Nosso, posto pelo hub: recebe se há itens no recorte e o filtro escondeu todos. */
+  hubBlocked?: (blocked: boolean) => void;
   app: App;
+  sortMenu?: BarMenu;
+  groupMenu?: BarMenu;
+  propertyMenu?: BarMenu;
   filterMenu?: { filterEditor?: { app: App; sections: { root: unknown }[] } };
   results: Map<TFile, BasesEntry>;
   errors: Set<string>;
@@ -69,6 +77,13 @@ export interface NativeController extends QueryController {
   update(): void;
 }
 
+/** Um botão da barra e o seu popover. */
+interface BarMenu {
+  toolbarItem?: { containerEl: HTMLElement; setEnabled?(on: boolean): void };
+}
+
+export type BarButton = "sortMenu" | "groupMenu" | "propertyMenu";
+
 /** O conteúdo de um `.base`, já lido; `toString` devolve o YAML. */
 interface BaseQuery {
   toString(): string;
@@ -89,6 +104,8 @@ interface ViewConfig {
   type: string;
   order?: BasesPropertyId[] | null;
   get(key: string): unknown;
+  /** null apaga. Grava a base. */
+  set(key: string, value: unknown): void;
 }
 
 interface ViewList {
@@ -147,7 +164,7 @@ export interface NativeTable extends BasesView {
   containerEl: HTMLElement;
   theadEl: HTMLElement;
   header: { el: HTMLElement; cells: { el: HTMLElement; prop: BasesPropertyId }[] };
-  columnInfo: Record<string, { getWidth(min: number, max: number): number } | undefined>;
+  columnInfo: Record<string, { customWidth: number; contentWidth: number; getWidth(min: number, max: number): number } | undefined>;
   minColWidth: number;
   maxColWidth: number;
   groups: { tbodyEl: HTMLElement; tableEl: HTMLElement }[];
@@ -158,6 +175,7 @@ export interface NativeTable extends BasesView {
   redoStack: Transaction[];
   onDataUpdated(): void;
   updateVirtualDisplay(): void;
+  onGroupCollapsedChange(group: BasesEntryGroup): void;
   getRowBaseHeight(): number;
   getRowHeightMult(): number;
   getEphemeralState(): unknown;
@@ -208,7 +226,7 @@ export function hideFromOtherBases(app: App, types: Iterable<string>): void {
  * Numa base de itens, o seletor só oferece as nossas visualizações, e a nova nasce como tabela de itens
  * (o Bases a criaria como tabela de notas). Devolve como desfazer.
  */
-export function offerOnlyOurViews(app: App, c: NativeController, types: ReadonlySet<string>, table: string, order: BasesPropertyId[]): () => void {
+export function offerOnlyOurViews(app: App, c: NativeController, types: ReadonlySet<string>, table: string, orderFor: (type: string) => BasesPropertyId[]): () => void {
   const bases = basesPlugin(app);
   const menu = c.viewMenu?.toolbarItem?.menu;
   if (!bases?.getRegistrations || typeof menu?.show !== "function") return () => {};
@@ -221,7 +239,14 @@ export function offerOnlyOurViews(app: App, c: NativeController, types: Readonly
     const ours = c.query?.views.some((v) => types.has(v.type));
     if (ours && typeof form.renderForm === "function" && form.view) {
       const render = form.renderForm.bind(form);
+      const added = !c.query?.views.includes(form.view);
+      let order: BasesPropertyId[] | null = null;
       form.renderForm = (view, isNew) => {
+        // chamado de novo a cada troca de layout, aí sem `isNew`: cada um começa com as suas propriedades
+        if (added && (!order || view.order?.join() === order.join())) {
+          order = orderFor(view.type);
+          view.order = [...order];
+        }
         // o formulário lê a lista do plugin, sem dizer para qual base: vale só durante este desenho
         const before = Object.getOwnPropertyDescriptor(bases, "getRegistrations");
         bases.getRegistrations = list;
@@ -232,12 +257,8 @@ export function offerOnlyOurViews(app: App, c: NativeController, types: Readonly
           else delete bases.getRegistrations;
         }
       };
-      const isNew = !c.query?.views.includes(form.view);
-      if (isNew) {
-        form.view.type = table;
-        form.view.order = [...order];
-      }
-      form.renderForm(form.view, isNew);
+      if (added) form.view.type = table;
+      form.renderForm(form.view, added);
     }
     show(page);
   };
@@ -438,6 +459,63 @@ export function missingInController(controller: NativeController): string[] {
   if (typeof controller.newItemMenu?.open !== "function") out.push("controller.newItemMenu");
   if (typeof BasesEntry !== "function") out.push("BasesEntry");
   return out;
+}
+
+/** Deixa inativos os botões que não mudam nada na visualização aberta. Valem também no menu único da barra estreita. */
+export function disableButtons(c: NativeController, buttons: readonly BarButton[], why: string): () => void {
+  const items = buttons.flatMap((b) => c[b]?.toolbarItem ?? []);
+  for (const item of items) {
+    item.setEnabled?.(false);
+    item.containerEl.addClass("wi-bases-inert");
+    item.containerEl.title = why;
+  }
+  return () => {
+    for (const item of items) {
+      item.setEnabled?.(true);
+      item.containerEl.removeClass("wi-bases-inert");
+      item.containerEl.removeAttribute("title");
+    }
+  };
+}
+
+interface NativeGroups {
+  config: { groupBy?: { property?: string } | null };
+  createGroupHeadingEl?(group: BasesEntryGroup): HTMLElement | null;
+  isGroupCollapsed?(group: BasesEntryGroup): boolean;
+  /** O que está recolhido em cada visualização; o Bases guarda. */
+  queryController: { getGroupFolds?(): Set<string>; saveGroupFolds?(): void };
+}
+
+/** Propriedade do agrupamento, sem o prefixo; null = sem grupos. */
+export function groupProperty(view: BasesView): string | null {
+  return (view as unknown as NativeGroups).config.groupBy?.property?.replace(/^note\./, "") ?? null;
+}
+
+export function groupCollapsed(view: BasesView, group: BasesEntryGroup): boolean {
+  return (view as unknown as NativeGroups).isGroupCollapsed?.(group) ?? false;
+}
+
+/** Recolhe ou abre todos os grupos; quem chama redesenha. */
+export function foldGroups(view: BasesView, collapse: boolean): void {
+  const c = (view as unknown as NativeGroups).queryController;
+  const { getGroupId } = view.constructor as unknown as { getGroupId?(group: BasesEntryGroup): string | null };
+  const folds = c.getGroupFolds?.();
+  if (!folds || !getGroupId) return;
+  for (const g of view.data.groupedData) {
+    const id = getGroupId(g);
+    if (!id) continue;
+    if (collapse) folds.add(id);
+    else folds.delete(id);
+  }
+  c.saveGroupFolds?.();
+}
+
+/** O título de um grupo igual ao da tabela; clicar recolhe, e o Bases lembra. */
+export function groupHeading(view: BasesView, group: BasesEntryGroup): HTMLElement {
+  const heading = (view as unknown as NativeGroups).createGroupHeadingEl?.(group) ?? createDiv({ cls: "bases-group-heading", text: String(group.key) });
+  // nome comprido aparece cortado
+  heading.title = heading.querySelector(".bases-group-value")?.textContent ?? "";
+  return heading;
 }
 
 /** Cópia do botão New da barra: ícone, texto e idioma são os do Bases. */

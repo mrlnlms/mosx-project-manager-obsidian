@@ -1,20 +1,22 @@
 // Início, quadro, calendário e Gantt como visualizações do Bases: os mesmos desenhos dos blocos `items`, com filtro, ordem e busca do Bases.
-import { BasesView, type BasesAllOptions, type IconName, type QueryController } from "obsidian";
+import { BasesView, type BasesAllOptions, type BasesPropertyId, type IconName, type QueryController } from "obsidian";
 import { parseConfig, type BlockConfig } from "../blocks/config";
 import { LiveBlock } from "../blocks/items-block";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
 import type { Row } from "../model/query";
+import type { ItemIndex } from "../model/tree";
 import { STATUSES, STOPPED, type Item, type Status } from "../model/types";
 import { renderCalendar } from "../views/calendar";
 import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
 import { renderKanban } from "../views/kanban";
-import type { ViewContext } from "../views/shared";
+import { fmtDate, type CardFields, type RowGroup, type ViewContext } from "../views/shared";
 import { arrangeTree } from "./arrange";
-import { newButton, type ItemEntry, type NativeController } from "./internals";
-import { ItemSource, type BaseStates } from "./source";
-import { TABLE_VIEW } from "./table";
+import { disableButtons, foldGroups, groupCollapsed, groupHeading, groupProperty, type BarButton, type ItemEntry, type NativeController } from "./internals";
+import { allFields } from "./fields";
+import { ItemSource, LABELS, type BaseStates } from "./source";
+import { GANTT_TYPE } from "./templates";
 
 type BoardKind = "dashboard" | "kanban" | "calendar" | "gantt";
 
@@ -27,10 +29,12 @@ export interface Board {
   render: (el: HTMLElement, ctx: ViewContext) => void;
   /** Em "Configurar visualização"; as chaves são as mesmas dos blocos `items`. */
   options: BasesAllOptions[];
+  /** Botões da barra que não mudam nada aqui, e por quê. */
+  inert?: { buttons: BarButton[]; why: string };
 }
 
 export const BOARDS: Board[] = [
-  { kind: "dashboard", type: "work-items-dashboard", name: "Início", icon: "layout-dashboard", render: renderDashboard, options: [] },
+  { kind: "dashboard", type: "work-items-dashboard", name: "Início", icon: "layout-dashboard", render: renderDashboard, options: [], inert: { buttons: ["sortMenu", "groupMenu", "propertyMenu"], why: "O Início já é organizado em cartões" } },
   { kind: "kanban", type: "work-items-kanban", name: "Quadro", icon: "columns-3", render: renderKanban, options: [] },
   {
     kind: "calendar",
@@ -38,6 +42,7 @@ export const BOARDS: Board[] = [
     name: "Calendário",
     icon: "calendar",
     render: renderCalendar,
+    inert: { buttons: ["sortMenu", "groupMenu", "propertyMenu"], why: "O calendário já é organizado pelas datas" },
     options: [
       {
         type: "dropdown",
@@ -50,7 +55,7 @@ export const BOARDS: Board[] = [
   },
   {
     kind: "gantt",
-    type: "work-items-gantt",
+    type: GANTT_TYPE,
     name: "Gantt",
     icon: "chart-gantt",
     render: renderGantt,
@@ -75,7 +80,7 @@ export function tableColumnSize(sizes: unknown): number {
   return typeof size === "number" ? size : 300;
 }
 
-/** Trocar entre a tabela e o Gantt não deve tirar os nomes do lugar: `size` é a largura na tabela desta base. */
+/** No hub sem o Bases: `size` é a largura do nome na tabela. */
 export function nameColumn(parent: HTMLElement, label: string, size: number, addButton: (box: HTMLElement, run: () => void) => void): NonNullable<ViewContext["nameColumn"]> {
   return {
     label,
@@ -86,12 +91,14 @@ export function nameColumn(parent: HTMLElement, label: string, size: number, add
   };
 }
 
-interface BoardContext extends Pick<ViewContext, "plugin" | "rootId" | "sourcePath" | "state" | "nameColumn"> {
+interface BoardContext extends Pick<ViewContext, "plugin" | "rootId" | "sourcePath" | "state" | "nameColumn" | "card" | "foldGroups"> {
   board: Board;
   /** Os itens que passam no filtro, na ordem da base. */
   found: Item[];
   /** Há uma ordem escolhida, que vale no lugar da manual. */
   sorted: boolean;
+  /** Grupos do Bases, no quadro; `ids` na ordem dele. */
+  groups?: (Omit<RowGroup, "rows"> & { ids: string[] })[];
   option: (key: string) => unknown;
   toolbar: HTMLElement;
 }
@@ -100,8 +107,10 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
   const { plugin, board, found, rootId, sorted, toolbar } = ctx;
   const { index } = plugin.store;
   let rows: Row[];
-  if (board.kind === "gantt") rows = arrangeTree(index, found.map((i) => i.id), { sorted, context: false });
-  else {
+  let groups: RowGroup[] | undefined;
+  if (board.kind === "gantt") {
+    rows = arrangeTree(index, found.map((i) => i.id), { sorted, context: false });
+  } else {
     // projeto parado leva os itens junto, a não ser que só eles tenham sido pedidos
     const own = rootId && index.projectOf(rootId)?.id;
     const active = found.filter((i) => {
@@ -109,6 +118,8 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
       return !project || project.id === i.id || project.id === own || !STOPPED.includes(project.status);
     });
     rows = (active.length ? active : found).map((item) => ({ item, depth: 0 }));
+    const byId = new Map(rows.map((r) => [r.item.id, r]));
+    groups = ctx.groups?.map(({ ids, ...g }) => ({ ...g, rows: ids.flatMap((id) => byId.get(id) ?? []) })).filter((g) => g.rows.length);
   }
 
   const options = Object.fromEntries(board.options.flatMap((o) => ("key" in o ? [[o.key, ctx.option(o.key) ?? undefined]] : [])));
@@ -125,11 +136,44 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
     today: formatDate(new Date()),
     toolbar: board.kind === "kanban" ? null : toolbar,
     keepOrder: sorted,
+    groups,
+    foldGroups: ctx.foldGroups,
+    card: ctx.card,
     nameColumn: board.kind === "gantt" ? ctx.nameColumn : undefined,
     state: ctx.state,
     // colunas, ordem e larguras são da tabela
     layout: { get: () => ({ sort: null, filters: {}, widths: {} }), set: () => {} },
   });
+}
+
+/** As propriedades escolhidas numa base, para o cartão do quadro. */
+export function cardFields(plugin: WorkItemsPlugin, order: string[], label: (prop: string) => string, formula: (item: Item, prop: string) => string): CardFields {
+  const keys = order.map((prop) => ({ prop, key: prop.replace(/^note\./, "") }));
+  const has = (key: string) => keys.some((k) => k.key === key);
+  // o nome está sempre no cartão, e estes têm lugar próprio
+  const others = keys.filter(({ key }) => !["title", "file.name", "path", "start", "end"].includes(key));
+  return {
+    path: has("path"),
+    start: has("start"),
+    end: has("end"),
+    others: (item) => {
+      const fields = allFields(item, plugin.store.index, LABELS);
+      return others.flatMap(({ prop, key }) => {
+        const v = fields[key];
+        const text = prop.startsWith("formula.") ? formula(item, prop) : Array.isArray(v) ? v.join(", ") : key === "created" || key === "updated" ? fmtDate(String(v ?? "")) : String(v ?? "");
+        return text ? [{ label: label(prop), text }] : [];
+      });
+    },
+  };
+}
+
+/** O que um item precisa para cair no grupo destes: dá para saber por projeto e por tipo. */
+function groupCreate(index: ItemIndex, property: string, items: Item[]): RowGroup["create"] {
+  if (property === "type") return { type: items[0]?.type };
+  if (property !== "project" && property !== "project_id") return undefined;
+  const projects = new Set(items.map((i) => index.projectOf(i.id)?.id));
+  // dois projetos com o mesmo nome caem no mesmo grupo
+  return projects.size === 1 ? { parent: [...projects][0] } : undefined;
 }
 
 export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Board, controller: QueryController, parent: HTMLElement): BasesView {
@@ -154,6 +198,12 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       this.register(plugin.subscribe(() => this.source.reload()));
       this.addChild(this.block);
       void plugin.ready.then(() => this.source.reload());
+      if (board.inert) this.register(disableButtons(controller as NativeController, board.inert.buttons, board.inert.why));
+    }
+
+    /** Chamado pelo Bases ao recolher ou abrir um grupo. */
+    onGroupCollapsedChange(): void {
+      this.block.schedule();
     }
 
     override onunload(): void {
@@ -164,9 +214,6 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       this.block.schedule();
     }
 
-    /** Ordem em que as linhas do Gantt foram postas; mudou a ordenação ou a busca, recomeça. */
-    private orderKey = "";
-
     private draw(el: HTMLElement, toolbar: HTMLElement): void {
       const { data, source } = this;
       if (!data) return;
@@ -175,27 +222,43 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       const sort = this.config.getSort();
       const { state } = source;
 
-      const orderKey = JSON.stringify([c.viewName, sort, c.getSearchQuery()]);
-      if (orderKey !== this.orderKey) state.ganttOrder.clear();
-      this.orderKey = orderKey;
-
       // agrupado por uma lista, um item vem em mais de um grupo; e entre a mudança e a releitura ele pode já não existir
       const ids = new Set(data.groupedData.flatMap((g) => g.entries as ItemEntry[]).map((e) => e.wi.item.id));
       const found = [...ids].map((id) => index.get(id)).filter((i): i is Item => !!i && !i.deleted);
       const rootId = source.rootOf(found);
+      const property = groupProperty(this);
+      const groups =
+        property === null
+          ? undefined
+          : data.groupedData.filter((g) => g.entries.length).map((g) => {
+              const items = (g.entries as ItemEntry[]).map((e) => index.get(e.wi.item.id)).filter((i): i is Item => !!i && !i.deleted);
+              return { key: g.hasKey() ? String(g.key) : "", ids: items.map((i) => i.id), create: groupCreate(index, property, items), heading: groupHeading(this, g), collapsed: groupCollapsed(this, g) };
+            });
+      const entries = new Map(data.data.map((e) => [(e as ItemEntry).wi.item.id, e]));
       drawBoard(el, {
         plugin,
         board,
         found,
         rootId,
         sorted: sort.length > 0,
+        groups,
+        foldGroups: (collapse) => {
+          foldGroups(this, collapse);
+          this.block.schedule();
+        },
+        card: cardFields(
+          plugin,
+          this.config.getOrder(),
+          (prop) => this.config.getDisplayName(prop as BasesPropertyId),
+          (item, prop) => {
+            const v = entries.get(item.id)?.getValue(prop as BasesPropertyId);
+            return v?.isTruthy() ? v.toString() : "";
+          },
+        ),
         option: (key) => this.config.get(key),
         sourcePath: c.getCurrentFile()?.path ?? "",
         toolbar,
         state,
-        nameColumn: nameColumn(parent, this.config.getDisplayName("note.title"), tableColumnSize(c.query?.views.find((v) => v.type === TABLE_VIEW)?.get("columnSize")), (box, run) =>
-          newButton(c, box, run),
-        ),
       });
     }
   }

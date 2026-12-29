@@ -1,6 +1,7 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { registerBases } from "./bases";
 import { HUB_VIEW, HubView, hubMemory, openHub, setHubViews, type HubMemory } from "./bases/hub";
+import { hubBase } from "./bases/templates";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
@@ -33,6 +34,10 @@ function remember<T>(map: Record<string, T>, key: string, value: T): void {
 export default class WorkItemsPlugin extends Plugin {
   override settings: WorkItemsSettings = { ...DEFAULT_SETTINGS };
   store!: Store;
+  /** Pasta do items.jsonl: a do próprio plugin, fora da vista do usuário. Só o smoke e o stress apontam para outra. */
+  dataFolder = "";
+  /** Pasta do vault onde os dados ficavam antes. */
+  private oldDataFolder = "_data";
   /** Resolve quando o store terminou de carregar. */
   ready: Promise<void> = Promise.resolve();
   /** Blocos montados (o polling de mudança externa só roda com algum montado). */
@@ -55,6 +60,9 @@ export default class WorkItemsPlugin extends Plugin {
 
   override async onload(): Promise<void> {
     await this.loadSettings();
+    this.dataFolder = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+    // se falhar, o plugin não abre: seguir com um arquivo vazio esconderia os dados antigos
+    await this.importOldData();
     this.openStore();
     this.addSettingTab(new WorkItemsSettingTab(this.app, this));
 
@@ -107,7 +115,7 @@ export default class WorkItemsPlugin extends Plugin {
     });
     this.addCommand({
       id: "migrate-projects",
-      name: "Passar projetos do JSONL para as notas",
+      name: "Passar para as notas os dados dos projetos que têm nota",
       callback: () => void migrateProjects(this),
     });
     this.addCommand({
@@ -234,7 +242,7 @@ export default class WorkItemsPlugin extends Plugin {
   private openStore(): void {
     this.unwireStore?.();
     this.store = new Store(new VaultStorage(this.app.vault.adapter), {
-      path: normalizePath(`${this.settings.dataFolder}/items.jsonl`),
+      path: normalizePath(`${this.dataFolder}/items.jsonl`),
       projects: new VaultProjectNotes(this),
       onProjectError: (e, item) => {
         console.error("[work-items]", e);
@@ -254,13 +262,14 @@ export default class WorkItemsPlugin extends Plugin {
     ]).then(() => scanNotes(this));
   }
 
-  /** Troca a pasta de dados: grava o pendente, abre o store novo e redesenha os blocos. */
-  async switchDataFolder(): Promise<void> {
-    await this.store.flush();
-    this.openStore();
-    await this.ready;
-    this.emitChange();
-    new Notice(`Work Items: usando ${this.store.path} (${this.store.index.size} itens).`);
+  /** Traz para a pasta do plugin os dados que ficavam numa pasta do vault. O arquivo antigo não é apagado. */
+  private async importOldData(): Promise<void> {
+    const { adapter } = this.app.vault;
+    const from = normalizePath(`${this.oldDataFolder}/items.jsonl`);
+    const to = normalizePath(`${this.dataFolder}/items.jsonl`);
+    if ((await adapter.exists(to)) || !(await adapter.exists(from))) return;
+    await adapter.copy(from, to);
+    new Notice(`Work Items: os dados agora ficam dentro do plugin. O arquivo ${from} não é mais usado e pode ser apagado.`, 10000);
   }
 
   subscribe(cb: () => void): () => void {
@@ -292,9 +301,11 @@ export default class WorkItemsPlugin extends Plugin {
     this.emitChange();
   }
 
-  saveHub(memory: HubMemory): void {
-    if (this.hub?.config === memory.config && this.hub.view === memory.view) return;
-    this.hub = memory;
+  saveHub(patch: Partial<HubMemory>): void {
+    const { config = hubBase(), view = "", project = null } = this.hub ?? {};
+    const next = { config, view, project, ...patch };
+    if (this.hub && next.config === config && next.view === view && next.project === project) return;
+    this.hub = next;
     this.persistSoon();
   }
 
@@ -312,10 +323,11 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number>; hub?: unknown; hubBase?: unknown; tables?: Record<string, unknown> };
-    const { tabs, hub, hubBase, tables, ...settings } = data;
+    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { dataFolder?: unknown; tabs?: Record<string, number>; hub?: unknown; hubBase?: unknown; tables?: Record<string, unknown> };
+    const { dataFolder, tabs, hub, hubBase: savedHub, tables, ...settings } = data;
+    if (typeof dataFolder === "string" && dataFolder) this.oldDataFolder = dataFolder;
     this.hubFilters = hub ?? null;
-    this.hub = hubMemory(hubBase);
+    this.hub = hubMemory(savedHub);
     this.tabs = tabs && typeof tabs === "object" ? tabs : {};
     this.tables = tables && typeof tables === "object" ? tables : {};
     this.settings = { ...DEFAULT_SETTINGS, ...settings };

@@ -1,7 +1,7 @@
 // Smoke das views no Obsidian real (o app precisa estar aberto com o vault Vault/).
-// Usa dados próprios em Vault/_smoke/: a pasta de dados e as configurações do usuário não são alteradas.
+// Usa dados próprios em Vault/_smoke/, pasta criada aqui e apagada no fim: os dados e as configurações do usuário não são alterados.
 // Uso: npm run build && npm run smoke
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { runInApp } from "./obsidian.mjs";
 
 const DIR = "_smoke";
@@ -78,7 +78,19 @@ async function inApp(DIR, VIEWS, PROJECT) {
     const l = (await app.vault.adapter.read(path)).split("\n").find((x) => x.includes(`"id":"${id}"`));
     return l ? JSON.parse(l) : null;
   };
-  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables, hub: plugin.hub, hubViews: plugin.settings.hubViews };
+  /** Aponta o plugin para outra pasta de dados. */
+  const useData = async (folder) => {
+    await plugin.store.flush();
+    plugin.dataFolder = folder;
+    plugin.openStore();
+    await plugin.ready;
+    plugin.emitChange();
+  };
+  const real = { folder: plugin.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables, hub: plugin.hub, hubViews: plugin.settings.hubViews };
+  // os grupos recolhidos do hub ficam no aparelho, não na configuração, e o hub do teste usa os mesmos
+  const FOLDS = "bases-group-fold-work-items/hub.base";
+  const folds = app.loadLocalStorage(FOLDS);
+  app.saveLocalStorage(FOLDS, null);
   const back = app.workspace.activeLeaf;
   let leaf = null;
   let root = null;
@@ -125,9 +137,8 @@ async function inApp(DIR, VIEWS, PROJECT) {
     Element.prototype.setPointerCapture = function (id) {
       if (id !== 77) real.capture.call(this, id); // ponteiro sintético não pode ser capturado
     };
-    plugin.settings.dataFolder = DIR;
     plugin.settings.hubViews = "menu";
-    await plugin.switchDataFolder();
+    await useData(DIR);
     const store = plugin.store;
     leaf = app.workspace.getLeaf("tab");
     app.workspace.setActiveLeaf(leaf, { focus: true });
@@ -663,14 +674,98 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(entries().length === n && !c.view.selectedItems().length, "não voltou ao que era");
       assert(c.view.config.getSort().length === sort, "o clique ordenou a coluna");
     });
-    await check("base: botões da linha à vista, sem repetir", async () => {
+    await check("base: botões da linha na coluna do nome, sem repetir nem cobrir outra coluna", async () => {
       const row = (await rowOf(act)).el;
       for (const l of ["Abrir no painel", "Adicionar dentro, no fim", "Adicionar dentro, no início", "Ações"]) {
         const b = row.querySelector(`[aria-label="${l}"]`);
         assert(b?.getBoundingClientRect().width > 0, `sem o botão ${l}`);
       }
       assert(row.querySelectorAll(".wi-bases-actions").length === 1, "botões repetidos");
+      const cell = row.querySelector('[data-property="note.title"]').getBoundingClientRect();
+      const box = row.querySelector(".wi-bases-actions").getBoundingClientRect();
+      assert(box.left >= cell.left && box.right <= cell.right + 1, "os botões saíram da coluna do nome");
       assert(row.querySelector(".wi-bases-actions").firstElementChild.matches(".wi-note-btn") && row.querySelectorAll(".wi-note-btn").length === 1, "a nota não vem antes de adicionar");
+    });
+    await check("base: status em chip; ícone do tipo na coluna Tipo e, sem ela, ao lado do nome", async () => {
+      const chip = async () => (await cellOf(act, "note.status")).querySelector(".wi-status-chip");
+      const old = store.get(act).status;
+      for (const [status, label] of [["blocked", "Bloqueado"], ["done", "Feito"]]) {
+        store.update(act, { status });
+        await until(`chip ${label}`, async () => (await chip())?.textContent === label && (await chip()).matches(`.wi-chip-${status}`));
+      }
+      store.update(act, { status: old });
+      const where = async () => [...(await rowOf(act)).el.querySelectorAll(".wi-type-icon")].map((x) => x.closest(".bases-td").dataset.property).join();
+      assert((await where()) === "note.type", `ícone em: ${await where()}`);
+      const view = c.query.views.find((v) => v.name === c.viewName);
+      const { order } = view;
+      view.order = order.filter((p) => p !== "note.type");
+      c.query.save();
+      await until("ícone ao lado do nome", async () => (await where()) === "note.title");
+      view.order = order;
+      c.query.save();
+      await until("ícone de volta à coluna", async () => (await where()) === "note.type");
+      const cut = [...c.viewContainerEl.querySelectorAll(".wi-status-chip, .wi-type-label")].filter((x) => x.getBoundingClientRect().right > x.closest(".bases-td").getBoundingClientRect().right);
+      assert(!cut.length, `${cut.length} cortados pela coluna`);
+    });
+    await check("base: clique real no chip, no tipo e em Depende de, mesmo saindo de um título em edição", async () => {
+      const view = c.query.views.find((v) => v.name === c.viewName);
+      const { order } = view;
+      view.order = ["note.title", "note.type", "note.status", "note.depends"];
+      c.query.save();
+      const row = (await rowOf(act)).el;
+      await until("Depende de", () => row.isConnected && row.querySelector(".wi-dep-add"));
+      // o clique sintético não serve: ele chega mesmo que o elemento seja trocado entre apertar e soltar
+      const page = window.electron.remote.getCurrentWebContents();
+      const zoom = page.getZoomFactor();
+      let hits = 0;
+      const count = (e) => {
+        if (!c.viewContainerEl.contains(e.target)) return;
+        hits++;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      };
+      window.addEventListener("click", count, true);
+      const old = store.get(act).title;
+      try {
+        for (const editing of [false, true])
+          for (const sel of [".wi-status-chip", ".wi-type-label .wi-type-icon", ".wi-dep-add"]) {
+            const { el } = await rowOf(act);
+            if (editing) {
+              const title = el.querySelector("[contenteditable]");
+              title.focus();
+              title.textContent = `${old} ${sel.length}`;
+              title.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            const [x, y] = center(el.querySelector(sel));
+            const at = { x: Math.round(x * zoom), y: Math.round(y * zoom), button: "left", clickCount: 1 };
+            hits = 0;
+            page.sendInputEvent({ type: "mouseMove", ...at });
+            page.sendInputEvent({ type: "mouseDown", ...at });
+            await sleep(90);
+            page.sendInputEvent({ type: "mouseUp", ...at });
+            await until(`clique em ${sel}${editing ? ", saindo da edição" : ""}`, () => hits === 1, 1000);
+          }
+      } finally {
+        window.removeEventListener("click", count, true);
+        store.update(act, { title: old });
+        view.order = order;
+        c.query.save();
+        await until("colunas de volta", () => !c.viewContainerEl.querySelector(".wi-dep-add"));
+      }
+    });
+    await check("base: tarefa vira reunião e volta, em qualquer lugar da árvore", async () => {
+      const tasks = entries().map((e) => e.wi.item).filter((i) => i.type === "task" && !i.id.startsWith("tsk-ciclo")).slice(0, 40);
+      const before = tasks.map((i) => ({ ...i }));
+      const all = (label) => tasks.every((i) => entries().find((e) => e.wi.item.id === i.id)?.frontmatter.type === label);
+      for (const { id, title } of tasks) {
+        assert(store.index.typeChoices(id).includes("meeting"), `"${title}" não oferece Reunião`);
+        await c.view.updateProperty(entries().find((e) => e.wi.item.id === id).file, "type", "Reunião");
+        assert(store.get(id).type === "meeting", `"${title}" não virou reunião`);
+      }
+      await until("rótulos novos", () => all("Reunião"));
+      for (const old of before) store.update(old.id, { type: "task", start: old.start, end: old.end });
+      await until("rótulos de volta", () => all("Tarefa"));
+      return `${tasks.length} tarefas`;
     });
     await check("base: status em lote é um desfazer só", async () => {
       await sleep(100); // soltar um arraste engole o clique seguinte
@@ -728,79 +823,185 @@ async function inApp(DIR, VIEWS, PROJECT) {
       input.blur();
       await until("cartão do item", () => c.viewContainerEl.querySelector(`.wi-card[data-id="${made.id}"]`));
     });
-    await check("base Gantt: árvore, opção de escala e recolhidos que voltam com a visualização", async () => {
-      await board("Gantt", ".wi-gantt-body .wi-gantt-row");
-      const count = () => c.viewContainerEl.querySelectorAll(".wi-gantt-body .wi-gantt-row").length;
-      const n = count();
-      assert(n === c.results.size, `${n} linhas de ${c.results.size}`);
-      const width = () => parseFloat(c.viewContainerEl.querySelector(".wi-gantt").style.getPropertyValue("--wi-gantt-width"));
+    /** Diferença de altura entre cada barra e a linha dela na tabela ao lado, em px. */
+    const misaligned = (root) =>
+      Math.max(...[...root.querySelectorAll(".wi-gantt-body > .wi-gantt-row")].map((r) => {
+        const top = r.getBoundingClientRect().top;
+        return Math.min(...[...root.querySelectorAll(`.bases-tbody [data-id="${r.dataset.id}"]`)].map((x) => Math.abs(x.getBoundingClientRect().top - top)));
+      }));
+    await check("base Gantt: a tabela inteira ao lado das datas, com as linhas alinhadas; escala e recolhidos voltam", async () => {
+      const gantt = () => c.viewContainerEl.querySelector(".wi-split-dates .wi-gantt");
+      await board("Gantt", ".wi-split-dates .wi-gantt-bar");
+      assert(entries().length === c.results.size, `${entries().length} linhas de ${c.results.size}`);
+      assert(misaligned(c.viewContainerEl) < 1, `${misaligned(c.viewContainerEl)} px de diferença`);
+      const width = () => parseFloat(gantt().style.getPropertyValue("--wi-gantt-width"));
       const month = width();
       c.view.config.set("zoom", "week");
       await until("escala nova", () => width() > month * 1.5);
-      c.viewContainerEl.querySelector(".wi-gantt-axis .wi-toggle-all").click();
-      const folded = count();
+      const n = entries().length;
+      c.viewContainerEl.querySelector(".wi-toggle-all").click();
+      const folded = entries().length;
       assert(folded < n, "não recolheu");
       await board("Calendário", ".wi-cal");
-      await board("Gantt", ".wi-gantt-body .wi-gantt-row");
-      assert(count() === folded, `voltou com ${count()} linhas, eram ${folded}`);
+      await board("Gantt", ".wi-split-dates .wi-gantt-row");
+      await until("recolhidos de volta", () => entries().length === folded);
+      c.viewContainerEl.querySelector('.wi-toggle-all[aria-label="Expandir tudo"]').click();
+      await until("tudo aberto", () => entries().length === n);
     });
-    await check("base Gantt: primeira coluna no mesmo lugar da tabela", async () => {
-      const textBox = (el) => {
-        const r = document.createRange();
-        r.selectNodeContents(el);
-        return r.getBoundingClientRect();
+    await check("base Gantt: rolar, editar na célula, arrastar a barra e a borda, ligar itens e marcar datas", async () => {
+      const root = c.viewContainerEl;
+      const table = root.querySelector(".wi-split-table");
+      const gantt = root.querySelector(".wi-split-dates .wi-gantt");
+      const headTop = () => gantt.querySelector(".wi-gantt-axis").getBoundingClientRect().top;
+      const before = headTop();
+      table.scrollTop = 600;
+      await until("as datas acompanham a tabela", () => gantt.scrollTop === 600);
+      gantt.scrollTop = 99999;
+      await until("a tabela acompanha as datas", () => table.scrollTop === gantt.scrollTop && table.scrollTop > 600);
+      await sleep(100);
+      assert(table.scrollHeight - table.clientHeight - table.scrollTop < 1, "a tabela não chegou ao fim");
+      assert(Math.abs(headTop() - before) < 1 && misaligned(root) < 1, "saiu do lugar ao rolar");
+      gantt.scrollTop = 0;
+      await sleep(150);
+
+      const item = () => store.get(id);
+      const id = entries().slice(0, 12).map((e) => e.wi.item).find((i) => i.type === "task" && i.start && i.end && i.end.length === 10).id;
+      const bar = () => root.querySelector(`.wi-gantt-body [data-id="${id}"] .wi-gantt-bar`);
+      const old = { ...item() };
+      gantt.scrollLeft = Math.max(0, parseFloat(bar().style.left) - 60);
+      await sleep(50);
+      const at = bar().getBoundingClientRect();
+      const fire = (el, type, x) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true, clientX: x, clientY: at.y + 5 }));
+      bar().setPointerCapture = () => {};
+      const left = gantt.scrollLeft;
+      fire(bar(), "pointerdown", at.x + at.width / 2);
+      fire(document, "pointermove", at.x + at.width / 2 + 20);
+      store.update(entries().find((e) => e.wi.item.id !== id && e.wi.item.type === "task").wi.item.id, {});
+      fire(document, "pointermove", at.x + at.width / 2 + 40);
+      fire(document, "pointerup", at.x + at.width / 2 + 40);
+      await until("datas novas", () => item().start > old.start && item().end > old.end);
+      await until("célula com a data nova", () => entries().find((e) => e.wi.item.id === id)?.wi.item.end === item().end);
+      await until("barra no lugar novo", () => bar() && Math.abs(bar().getBoundingClientRect().x - at.x) > 5);
+      assert(Math.abs(gantt.scrollLeft - left) < 2 || gantt.scrollLeft === 0, "as datas pularam");
+      store.update(id, { start: old.start, end: old.end });
+
+      const row = (await rowOf(id)).el;
+      const title = row.querySelector("[contenteditable]");
+      title.focus();
+      title.textContent = "Nome mudado no Gantt";
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+      title.blur();
+      await until("nome gravado", () => item().title === "Nome mudado no Gantt");
+      store.update(id, { title: old.title });
+
+      const [pre, post] = entries().map((e) => e.wi.item).filter((x) => root.querySelector(`.wi-gantt-body [data-id="${x.id}"]`) && x.type === "task" && x.start && x.end && !store.index.children(x.id).length);
+      const line = (x, sel = "") => root.querySelector(`.wi-gantt-body [data-id="${x.id}"] ${sel}`);
+      /** Rola as datas até o elemento e espera o painel assentar. */
+      const bring = async (x, sel) => {
+        const pane = gantt.getBoundingClientRect();
+        gantt.scrollLeft += line(x, sel).getBoundingClientRect().left - pane.left - pane.width / 3;
+        await sleep(60);
+        return line(x, sel);
       };
-      const measure = (row, title, head, headName, cell) => {
-        const q = (sel) => row.querySelector(sel).getBoundingClientRect();
-        const r = row.getBoundingClientRect();
-        const c = row.querySelector(cell).getBoundingClientRect();
-        const base = c.left;
-        const h = head.getBoundingClientRect();
-        const out = {
-          coluna: base, largura: c.width, altura: r.height, cabecalho: h.height, distancia: r.top - h.bottom,
-          alca: q(".wi-drag-handle svg").left - base, seta: q(".wi-tree-toggle").left - base, icone: q(".wi-type-icon").left - base,
-          nome: textBox(row.querySelector(title)).left - base, meio: textBox(row.querySelector(title)).top - r.top,
-          painel: q('[aria-label="Abrir no painel"]').left - base,
-          tituloDaColuna: textBox(head.querySelector(headName)).left - base, recolherTudo: head.querySelector(".wi-toggle-all").getBoundingClientRect().left - base,
-        };
-        return out;
-      };
-      await board("Todos", ".wi-bases-title");
-      await sleep(150);
-      c.view.collapsed().clear();
-      c.view.redraw();
-      c.view.scrollEl.scrollTop = 0;
-      await sleep(150);
-      // uma linha com recuo, perto do topo
-      const pickId = entries().slice(0, 8).find((e) => e.wi.depth === 1).wi.item.id;
-      const first = entries()[0].wi.item.id;
-      const table = [first, pickId].map((id) => measure(at(id).el, ".metadata-input-longtext", c.view.theadEl, ".bases-table-header-name", ".bases-td"));
-      await board("Gantt", ".wi-gantt-body .wi-gantt-row");
-      const all = c.viewContainerEl.querySelector('.wi-toggle-all[aria-label="Expandir tudo"]');
-      all?.click();
-      await sleep(150);
-      c.viewContainerEl.querySelector(".wi-gantt").scrollTop = 0;
-      const gantt = [first, pickId].map((id) => measure(c.viewContainerEl.querySelector(`.wi-gantt-row[data-id="${id}"]`), ".wi-gantt-title", c.viewContainerEl.querySelector(".wi-gantt-axis"), ".bases-table-header-name", ".wi-gantt-label"));
-      const off = table.flatMap((t, i) => Object.keys(t).filter((k) => Math.abs(t[k] - gantt[i][k]) > 1).map((k) => `linha ${i} ${k}: ${t[k].toFixed(1)} na tabela, ${gantt[i][k].toFixed(1)} no Gantt`));
-      assert(!off.length, off.join("; "));
-      let g = c.viewContainerEl.querySelector(".wi-gantt");
-      const rowEnd = g.querySelector(".wi-gantt-body").firstElementChild.nextElementSibling.getBoundingClientRect().right;
-      assert(g.scrollWidth > g.clientWidth || g.getBoundingClientRect().right - rowEnd <= 1, "as linhas param antes da borda");
-      const [pre, post] = store.index.all().filter((x) => c.viewContainerEl.querySelector(`.wi-gantt-row[data-id="${x.id}"]`) && x.type === "task" && x.start && x.end && !store.index.children(x.id).length);
-      store.addDependency(post.id, pre.id);
-      const path = await until("seta", () => c.viewContainerEl.querySelector(`.wi-dep-link[data-to="${post.id}"] .wi-dep-path`));
+      const dot = await bring(pre, ".wi-gantt-link");
+      await drag(dot, center(dot)[0], center(line(post, ".wi-gantt-track"))[1]);
+      await until("dependência criada no arraste", () => store.get(post.id).depends_on?.includes(pre.id));
+      const path = await until("seta", () => root.querySelector(`.wi-dep-link[data-to="${post.id}"] .wi-dep-path`));
       const tip = path.getAttribute("marker-end").slice(5, -1);
       assert(path.ownerSVGElement.querySelector(`marker[id="${tip}"]`) && document.querySelectorAll(`marker[id="${tip}"]`).length === 1, "ponta de seta de outro Gantt");
       store.removeDependency(post.id, pre.id);
-      await until("seta removida", () => !c.viewContainerEl.querySelector(`.wi-dep-link[data-to="${post.id}"]`));
-      g = c.viewContainerEl.querySelector(".wi-gantt");
-      const headTop = () => g.querySelector(".wi-gantt-axis").getBoundingClientRect().top;
-      const before = headTop();
-      g.scrollTop = 600;
-      await sleep(150);
-      assert(g.scrollTop > 0 && Math.abs(headTop() - before) < 1, "o cabeçalho não ficou ao rolar");
-      const mid = [...g.querySelectorAll(".wi-gantt-body .wi-gantt-row")].find((r) => r.getBoundingClientRect().top > before + 200);
-      assert(mid.querySelector(".wi-gantt-title"), "linha vazia depois de rolar");
+      await until("seta removida", () => !root.querySelector(`.wi-dep-link[data-to="${post.id}"]`));
+
+      const dates = { start: store.get(post.id).start, end: store.get(post.id).end };
+      const edge = await bring(post, ".wi-handle-end");
+      await drag(edge, center(edge)[0] + 40, center(edge)[1]);
+      await until("só o fim mudou", () => store.get(post.id).start === dates.start && store.get(post.id).end > dates.end);
+
+      store.update(post.id, { start: null, end: null });
+      await until("linha sem barra", () => line(post, ".wi-gantt-drawable") && !line(post, ".wi-gantt-bar"));
+      const pane = gantt.getBoundingClientRect();
+      const y = center(line(post, ".wi-gantt-track"))[1];
+      const track = line(post, ".wi-gantt-track");
+      ptr(track, "pointerdown", pane.left + 60, y);
+      ptr(document, "pointermove", pane.left + 120, y);
+      ptr(document, "pointerup", pane.left + 120, y);
+      await until("datas marcadas", () => store.get(post.id).start && store.get(post.id).end > store.get(post.id).start);
+      await until("barra nova", () => line(post, ".wi-gantt-bar"));
+      store.update(post.id, dates);
+    });
+    await check("base Gantt: Properties cria colunas; a divisória muda e volta; sem data some e o novo continua à vista", async () => {
+      const root = c.viewContainerEl;
+      const table = () => root.querySelector(".wi-split-table");
+      const gantt = () => root.querySelector(".wi-split-dates .wi-gantt");
+      const total = () => root.querySelector(".wi-split").clientWidth;
+      const narrow = table().offsetWidth;
+      const view = c.query.views.find((v) => v.name === "Gantt");
+      const order = view.order;
+      view.order = ["note.title", "note.status", "note.start"];
+      c.query.save();
+      await until("colunas novas", () => root.querySelector('.wi-split-table .bases-tbody [data-property="note.start"]') && table().offsetWidth > narrow);
+      // o nome do arquivo seria o mesmo nome outra vez
+      assert(!c.getProperties().some((p) => p.startsWith("file.")), "Properties oferece propriedades de arquivo");
+      const heads = () => c.view.header.cells.map((x) => x.prop).join();
+      for (const both of [["file.name", "note.title", "note.status"], ["file.name", "note.status"]]) {
+        view.order = both;
+        c.query.save();
+        await until("um nome só", () => view.order.join() === "note.title,note.status" && heads() === "note.title,note.status");
+      }
+      view.order = ["note.title", "note.status", "note.type", "note.start", "note.end", "note.project", "note.category", "note.depends"];
+      c.query.save();
+      await until("muitas colunas", () => table().scrollWidth > table().clientWidth + 50);
+      assert(gantt().clientWidth >= total() / 3 - 2, `sobraram ${gantt().clientWidth} px de ${total()} para as datas`);
+      assert(misaligned(root) < 1, "desalinhou com muitas colunas");
+      const indents = new Map();
+      for (const e of entries().filter((x) => x.wi.depth < 3)) {
+        const icon = root.querySelector(`.bases-tbody [data-id="${e.wi.item.id}"] .wi-bases-lead > :nth-child(4)`)?.getBoundingClientRect().left;
+        if (icon) indents.set(e.wi.depth, [...(indents.get(e.wi.depth) ?? []), icon]);
+      }
+      assert([...indents.values()].every((xs) => Math.max(...xs) - Math.min(...xs) < 1), "recuo diferente no mesmo nível");
+
+      // com pouco espaço para o nome, os botões só ocupam lugar com o cursor na linha
+      const buttons = () => root.querySelector(".wi-bases-actions .wi-add-inside").offsetWidth;
+      const info = c.view.columnInfo["note.title"];
+      const wide = info.customWidth;
+      for (const [width, shown] of [[500, true], [250, false]]) {
+        info.customWidth = width;
+        c.view.updateVirtualDisplay();
+        assert(buttons() > 0 === shown || root.querySelector(".bases-tr:hover"), `nome com ${width} px: botões ${shown ? "sumiram" : "à vista"}`);
+      }
+      info.customWidth = wide;
+      c.view.updateVirtualDisplay();
+
+      const bar = root.querySelector(".wi-split-bar");
+      bar.setPointerCapture = () => {};
+      const x = bar.getBoundingClientRect().x;
+      const fire = (type, to) => bar.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true, clientX: to, clientY: 300 }));
+      const auto = table().offsetWidth;
+      fire("pointerdown", x);
+      fire("pointermove", x - 100);
+      await sleep(60);
+      fire("pointerup", x - 100);
+      await until("divisória no lugar novo", () => Math.abs(table().offsetWidth - (auto - 100)) <= 1 && view.get("split") === auto - 100);
+      bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      await until("divisória automática", () => table().offsetWidth === auto && !view.get("split"));
+      view.order = order;
+      c.query.save();
+      await until("só o nome", () => table().offsetWidth === narrow);
+
+      const none = entries().filter((e) => !e.wi.item.start && !e.wi.item.end).length;
+      assert(none, "a amostra não tem itens sem data");
+      c.view.config.set("show_undated", false);
+      await until("sem data ocultos", () => entries().every((e) => e.wi.item.start || e.wi.item.end) && leaf.view.containerEl.querySelector(".wi-bases-foot .wi-gantt-note").textContent.startsWith(`${none} `));
+      c.newItemMenu.open();
+      const input = await until("linha nova", () => root.querySelector(".wi-draft-title"));
+      input.value = "Criado no Gantt";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await until("continua à vista", () => entries().some((e) => e.wi.item.title === "Criado no Gantt"));
+      root.querySelector(".wi-draft-title")?.blur();
+      store.remove(store.index.all().find((i) => i.title === "Criado no Gantt").id);
+      c.view.config.set("show_undated", true);
+      await until("sem data de volta", () => entries().some((e) => !e.wi.item.start && !e.wi.item.end));
     });
     await check("base: em aba própria o New vem logo após a última linha", async () => {
       await board("Todos", ".bases-tbody .bases-tr");
@@ -895,11 +1096,6 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const inside = store.index.subtree(act).length;
       const view = [...plugin.mounted].find((m) => m.scrollEl === el);
       assert(view.queryController.results.size === inside, `${view.queryController.results.size} de ${inside}`);
-      el.scrollLeft = 9999;
-      await sleep(150);
-      const line = view.rows.find((r) => r.entry.wi.item.id !== act);
-      const gap = line.el.querySelector(".wi-bases-actions").getBoundingClientRect().left - line.cells.at(-1).el.getBoundingClientRect().right;
-      assert(el.scrollWidth <= el.clientWidth || gap >= -1, `os botões cobrem ${-gap} px da última coluna`);
       el.parentElement.querySelector(".wi-bases-foot .wi-bases-new").click();
       const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
       input.value = "Criado na nota";
@@ -1028,7 +1224,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
           assert(form.formEl.querySelector("input").value === name, `${name}: sem o nome`);
           assert(!form.formEl.querySelector(".combobox-button") && !form.moreButton, `${name}: dá para trocar o layout ou excluir`);
         }
-        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 3, "sumiram as opções do Cronograma");
+        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 4, "sumiram as opções do Cronograma");
         await add("Minha A");
         await add("Minha B");
         open();
@@ -1133,16 +1329,16 @@ async function inApp(DIR, VIEWS, PROJECT) {
         app.workspace.setActiveLeaf(leaf, { focus: true });
       }
     });
-    await check("hub: no Início, a barra só tem a contagem e o New; a busca não vem junto", async () => {
+    await check("hub: no Início, a barra só tem o projeto, a contagem e o New; a busca não vem junto", async () => {
       const h = leaf.view.tab.controller;
-      const bar = () => [...h.viewHeaderEl.querySelectorAll(".bases-toolbar-item")].filter((e) => e.offsetParent).map((e) => e.className.match(/bases-toolbar-(views-menu|result-count|new-item-menu)/)?.[1] ?? e.className).join();
+      const bar = () => [...h.viewHeaderEl.querySelectorAll(".bases-toolbar-item")].filter((e) => e.offsetParent).map((e) => e.className.match(/bases-toolbar-(views-menu|result-count|new-item-menu)|wi-hub-(project)/)?.slice(1).find(Boolean) ?? e.className).join();
       h.selectView("Tabela");
       assert(bar().includes("sort"), "a Tabela perdeu a barra");
       h.searchMenu.open();
       h.updateSearchQuery("nada tem este nome");
       h.selectView("Início");
       await until("cartões", () => h.viewContainerEl.querySelector(".wi-dash-card"));
-      assert(bar() === "views-menu,result-count,new-item-menu", bar());
+      assert(bar() === "views-menu,project,result-count,new-item-menu", bar());
       app.workspace.setActiveLeaf(leaf, { focus: true });
       app.commands.executeCommandById("editor:open-search");
       await sleep(50);
@@ -1151,6 +1347,257 @@ async function inApp(DIR, VIEWS, PROJECT) {
       (await newItem()).close();
       h.selectView("Tabela");
       assert(bar().includes("sort"), "a Tabela ficou sem a barra");
+    });
+    await check("hub: Projeto vale em todas as visualizações e Itens só na aberta, junto com o filtro; o item novo nasce no projeto", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const h = leaf.view.tab.controller;
+      const all = store.index.all();
+      const inside = all.filter((i) => store.index.projectOf(i.id)?.id === PROJECT);
+      const pop = () => document.querySelector(".wi-hub-pop");
+      const button = (which) => el.querySelector(`.wi-hub-${which} .text-icon-button`);
+      const project = async (title) => {
+        button("project").click();
+        const search = pop().querySelector("input");
+        if (title !== "Todos os projetos" && title !== "Sem projeto") {
+          search.value = title.slice(0, 8).toUpperCase();
+          search.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        [...pop().querySelectorAll("button")].find((b) => b.textContent === title).click();
+        assert(!pop(), "a lista não fechou");
+      };
+      const type = (t) => pop().querySelector(`[data-type="${t}"]`).click();
+      const shows = (n, what) => until(`${what}: ${n} itens`, () => h.results.size === n).catch((e) => { throw new Error(`${e.message}, há ${h.results.size}`); });
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        h.selectView("Tabela");
+        await shows(all.length, "sem recorte");
+        await project(store.get(PROJECT).title);
+        for (const v of h.getQueryViewNames()) {
+          h.selectView(v);
+          await shows(inside.length, v);
+          assert(button("project").textContent === store.get(PROJECT).title && button("project").offsetParent, `${v}: botão`);
+          assert(!!button("types").offsetParent === (v !== "Início"), `${v}: botão Itens`);
+        }
+        h.selectView("Tabela");
+        const blocked = () => el.querySelector(".wi-hub-blocked").isShown();
+        assert(!blocked(), "aviso sem motivo");
+        plugin.hub = { ...plugin.hub, config: `filters:\n  and:\n    - project == "Nenhum"\n${plugin.hub.config}` };
+        const plain = plugin.hub.config.replace(/^filters:[^]*?(?=properties:)/, "");
+        leaf.view.reload();
+        await until("aviso de filtro", () => h.results.size === 0 && blocked());
+        plugin.hub = { ...plugin.hub, config: plain };
+        leaf.view.reload();
+        await until("aviso some", () => h.results.size === inside.length && !blocked());
+        h.selectView("Início");
+        await until("cartão de atividades", () => el.querySelector(".wi-dash-wide")?.textContent.startsWith("Atividades"));
+        h.selectView("Tabela");
+        button("types").click();
+        type("project");
+        type("activity");
+        const work = inside.filter((i) => i.type === "task" || i.type === "meeting");
+        await shows(work.length, "sem projeto nem atividade");
+        assert(pop() && button("types").textContent === "Itens: 2 de 4", button("types").textContent);
+        await until("sem os pais apagados", () => h.view.rows.length && h.view.rows.every((r) => ["task", "meeting"].includes(r.entry.wi.item.type)));
+        type("meeting");
+        assert(pop().querySelector('[data-type="task"]').disabled, "dá para desmarcar tudo");
+        await shows(work.filter((i) => i.type === "task").length, "só tarefas");
+        // mesma visualização nativa, outra configuração
+        h.selectView("Quadro");
+        await shows(inside.length, "o Quadro não muda");
+        h.selectView("Tabela");
+        await shows(work.filter((i) => i.type === "task").length, "a Tabela lembra");
+        button("types").click(); // o de antes continuou aberto: fecha
+        const raw = (s) => h.query.views.find((v) => v.name === "Tabela").get(s);
+        assert(raw("types").join() === "task" && plugin.hub.config.includes("types:") && plugin.hub.project === PROJECT, "não guardou");
+        h.newItemMenu.open();
+        const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
+        input.value = "Criada no recorte";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        const made = await until("item novo", () => store.index.all().find((i) => i.title === "Criada no recorte"));
+        assert(made.parent_id === PROJECT, `nasceu em ${made.parent_id}`);
+        el.querySelector(".wi-draft-title")?.blur();
+        store.remove(made.id);
+        await project("Sem projeto");
+        h.selectView("Quadro");
+        await shows(all.filter((i) => !store.index.projectOf(i.id)).length, "sem projeto");
+        await project("Todos os projetos");
+        await shows(all.length, "tudo de volta");
+        // sem o Bases, os dois botões continuam valendo
+        const bases = app.internalPlugins.getPluginById("bases");
+        try {
+          bases.disable();
+          await until("quadro sem o Bases", () => leaf.view.offline && el.querySelector(".wi-kanban [data-id]"));
+          await project(store.get(PROJECT).title);
+          button("types").click();
+          for (const t of ["project", "activity", "meeting"]) type(t);
+          const ids = () => [...new Set([...el.querySelectorAll(".wi-kanban [data-id]")].map((e) => e.dataset.id))];
+          await until("só tarefas do projeto", () => ids().length && ids().every((id) => store.get(id)?.type === "task" && store.index.projectOf(id)?.id === PROJECT));
+          button("types").click();
+        } finally {
+          await bases.enable();
+        }
+        const back = await until("Bases de volta", () => leaf.view.tab?.controller.view && leaf.view.tab.controller);
+        await until("lembrou o recorte", () => back.viewName === "Quadro" && back.results.size === inside.filter((i) => i.type === "task").length);
+      } finally {
+        pop()?.remove();
+        plugin.hub = kept;
+        leaf.view.mount();
+        leaf.view.tab?.controller.selectView("Tabela");
+        plugin.emitChange();
+        await sleep(100);
+      }
+    });
+    await check("hub: Group divide o Quadro em faixas e o Cronograma em blocos; Properties muda o cartão; botão sem efeito fica inativo", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const h = leaf.view.tab.controller;
+      const view = (name) => h.query.views.find((v) => v.name === name);
+      const change = (name, patch) => {
+        Object.assign(view(name), patch);
+        h.query.save();
+      };
+      const show = async (name, sel) => {
+        h.selectView(name);
+        return until(`${name} desenhado`, () => h.viewName === name && el.querySelector(sel));
+      };
+      const byProject = { groupBy: { property: "note.project", direction: "ASC" } };
+      const title = store.get(PROJECT).title;
+      const lane = () => el.querySelector(`.wi-kanban[data-lane="${title}"]`);
+      const inert = (which) => el.querySelector(`.bases-toolbar-${which}-menu .text-icon-button`).matches(".is-disabled");
+      const drag = (type, node, dataTransfer) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        await show("Quadro", ".wi-card");
+        assert(!el.querySelector(".wi-kanban-lanes") && !inert("sort") && !inert("group") && !inert("properties"), "o Quadro já nasceu diferente");
+        change("Quadro", byProject);
+        await until("faixa do projeto", lane);
+        const all = () => [...el.querySelectorAll(".wi-kanban[data-lane] .wi-card")].map((e) => e.dataset.id);
+        const inside = [...lane().querySelectorAll(".wi-card")].map((e) => e.dataset.id);
+        assert(inside.length && inside.every((id) => store.index.projectOf(id)?.id === PROJECT), "cartão na faixa errada");
+        assert(new Set(all()).size === all().length && all().length > inside.length, "cartão repetido ou faltando");
+        const heads = [...el.querySelectorAll(".wi-kanban-heads .wi-kanban-count")].reduce((n, e) => n + Number(e.textContent), 0);
+        assert(heads === all().length, `cabeçalho conta ${heads} de ${all().length}`);
+
+        const id = inside.find((x) => store.get(x).type === "task" && store.get(x).status === "todo");
+        const card = () => el.querySelector(`.wi-card[data-id="${id}"]`);
+        card().scrollIntoView({ block: "center" });
+        await until("cartão preenchido", () => card().querySelector(".wi-card-title"));
+        const data = new DataTransfer();
+        drag("dragstart", card(), data);
+        const other = [...el.querySelectorAll(".wi-kanban[data-lane]")].find((l) => l !== lane());
+        assert(drag("dragover", other.querySelector('[data-status="doing"]'), data), "aceitou soltar em outra faixa");
+        const col = lane().querySelector('[data-status="doing"]');
+        assert(!drag("dragover", col, data), "recusou a própria faixa");
+        drag("drop", col, data);
+        await until("status novo na mesma faixa", () => store.get(id).status === "doing" && card()?.closest('[data-status="doing"]') && lane().contains(card()));
+        store.update(id, { status: "todo" });
+
+        lane().querySelector('[data-status="blocked"] .wi-add-btn').click();
+        const input = await until("cartão novo na faixa", () => lane().querySelector('[data-status="blocked"] .wi-draft-title'));
+        input.value = "Criada na faixa";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        const made = await until("item novo", () => store.index.all().find((i) => i.title === "Criada na faixa"));
+        assert(made.parent_id === PROJECT && made.status === "blocked", `nasceu em ${made.parent_id}, ${made.status}`);
+        el.querySelector(".wi-draft-title")?.blur();
+        store.remove(made.id);
+
+        const heading = () => [...el.querySelectorAll(".bases-group-heading")].find((e) => e.querySelector(".bases-group-value").textContent === title);
+        heading().click();
+        await until("faixa recolhida", () => heading() && !lane());
+        heading().click();
+        await until("faixa aberta", lane);
+
+        change("Quadro", { groupBy: undefined, order: ["note.title", "note.project"] });
+        await until("quadro sem faixas", () => !el.querySelector(".wi-kanban-lanes") && card());
+        card().scrollIntoView({ block: "center" });
+        await until("cartão com o projeto", () => card()?.querySelector(".wi-card-field"));
+        assert(card().querySelector(".wi-card-field").textContent === `Projeto: ${title}`, card().textContent);
+        assert(!card().querySelector(".wi-card-path") && !card().querySelector(".wi-card-dates").textContent, "sobrou caminho ou data");
+
+        await show("Cronograma", ".wi-gantt-body [data-id]");
+        assert(!inert("properties") && !inert("sort") && !inert("group"), "Cronograma: botões");
+        const rows = () => h.view.data.groupedData.reduce((n, g) => n + (h.view.isGroupCollapsed(g) ? 0 : g.entries.length), 0);
+        const n = rows();
+        change("Cronograma", byProject);
+        await until("blocos do Cronograma", () => el.querySelector(".wi-split-table .bases-group-heading") && el.querySelectorAll(".wi-time-band").length > 1);
+        assert(rows() === n && misaligned(el) < 1, `${rows()} linhas de ${n}, ${misaligned(el)} px de diferença`);
+        heading().click();
+        await until("bloco recolhido", () => rows() === n - store.index.all().filter((i) => store.index.projectOf(i.id)?.id === PROJECT).length);
+        assert(misaligned(el) < 1, "desalinhou ao recolher um bloco");
+        heading().click();
+        await until("bloco aberto", () => rows() === n);
+
+        // abrir e fechar tudo, nas três
+        const foldAll = () => el.querySelector(".bases-view .wi-toggle-groups");
+        foldAll().click();
+        await until("Cronograma todo recolhido", () => rows() === 0 && !el.querySelector(".wi-gantt-body [data-id]"));
+        [...el.querySelectorAll(".wi-split-table .bases-group-heading")].at(-1).click();
+        await until("só o último aberto", () => rows() > 0);
+        assert(foldAll().getAttribute("aria-label") === "Expandir todos os grupos", "o botão não acompanhou");
+        foldAll().click();
+        await until("Cronograma todo aberto", () => rows() === n);
+
+        change("Quadro", byProject);
+        await show("Quadro", ".wi-kanban[data-lane]");
+        const lanes = () => el.querySelectorAll(".wi-kanban[data-lane]").length;
+        const open = lanes();
+        foldAll().click();
+        await until("Quadro todo recolhido", () => lanes() === 0 && el.querySelectorAll(".wi-kanban-lane-head").length === open);
+        foldAll().click();
+        await until("Quadro todo aberto", () => lanes() === open);
+
+        change("Tabela", byProject);
+        await show("Tabela", ".bases-tr");
+        await until("Tabela agrupada", foldAll);
+        const tableHeads = () => [...el.querySelectorAll(".bases-table .bases-group-heading")];
+        const folded = () => tableHeads().filter((e) => e.querySelector(".collapse-icon").matches(".is-collapsed")).length;
+        await until("títulos na Tabela", () => tableHeads().length > 1 && folded() === 0);
+        assert(getComputedStyle(foldAll().parentElement).opacity === "1", "o botão da Tabela não aparece");
+        foldAll().click();
+        await until("Tabela toda recolhida", () => tableHeads().length > 1 && folded() === tableHeads().length);
+        tableHeads()[0].click();
+        await until("o botão da Tabela acompanha", () => folded() === tableHeads().length - 1 && foldAll().getAttribute("aria-label") === "Expandir todos os grupos");
+        foldAll().click();
+        await until("Tabela toda aberta", () => folded() === 0 && foldAll().getAttribute("aria-label") === "Recolher todos os grupos");
+        change("Tabela", { groupBy: undefined });
+        await until("sem grupos, sem o botão", () => !foldAll());
+
+        await show("Calendário", ".wi-cal");
+        assert(["sort", "group", "properties"].every(inert) && !inert("filter"), "Calendário: botões");
+        const group = el.querySelector(".bases-toolbar-group-menu");
+        assert(group.title && group.isShown(), "sem explicação, ou sumiu");
+        group.querySelector(".text-icon-button").click();
+        assert(!h.groupMenu.toolbarItem.menu.isOpen, "o botão inativo abriu");
+        h.selectView("Tabela");
+        await until("Tabela com tudo", () => !["sort", "group", "properties"].some(inert) && !group.title);
+
+        // no seletor, cada layout começa com as suas propriedades; o que foi escolhido à mão fica
+        const { menu } = h.viewMenu.toolbarItem;
+        menu.setOpen(true);
+        h.viewMenu.promptForAddView();
+        const form = menu.pageStack.at(-1);
+        const order = (type) => {
+          form.view.type = type;
+          form.renderForm(form.view);
+          return form.view.order.join().replaceAll("note.", "");
+        };
+        const orders = ["work-items-table", "work-items-kanban", "work-items-table"].map(order).join(" ");
+        const own = (form.view.order = ["note.title"]) && order("work-items-kanban");
+        form.view.type = "work-items-table";
+        menu.setOpen(false);
+        assert(orders === "title,type,status,start,end title,path,start,end title,type,status,start,end" && own === "title", `${orders} | ${own}`);
+      } finally {
+        plugin.hub = kept;
+        leaf.view.reload();
+        h.selectView("Tabela");
+        plugin.emitChange();
+        await sleep(100);
+      }
     });
     await check("hub: sem o Bases, só a tabela e os botões dão lugar ao aviso; ligar por ele traz tudo de volta", async () => {
       const bases = app.internalPlugins.getPluginById("bases");
@@ -1366,9 +1813,9 @@ async function inApp(DIR, VIEWS, PROJECT) {
     plugin.tables = real.tables;
     plugin.hub = real.hub;
     plugin.settings.hubViews = real.hubViews;
+    app.saveLocalStorage(FOLDS, folds);
     for (const l of app.workspace.getLeavesOfType("work-items-hub-base")) l.view.mount?.();
-    plugin.settings.dataFolder = real.folder;
-    await plugin.switchDataFolder();
+    await useData(real.folder);
     delete plugin.saveData;
     Element.prototype.setPointerCapture = real.capture;
   }
@@ -1376,5 +1823,6 @@ async function inApp(DIR, VIEWS, PROJECT) {
 }
 
 const results = await runInApp(inApp, [DIR, VIEWS, PROJECT]);
+rmSync(`Vault/${DIR}`, { recursive: true, force: true });
 for (const r of results) console.log(`${r.ok ? "✓" : "✗"} ${r.name}${r.info ? ` — ${r.info}` : ""}`);
 process.exit(results.every((r) => r.ok) ? 0 : 1);

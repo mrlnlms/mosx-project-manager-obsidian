@@ -27,6 +27,10 @@
 .wi-bases-lead {
   display: contents;
 }
+/* num nome cortado, o recuo encolheria junto */
+.wi-bases-lead > * {
+  flex: none;
+}
 .wi-bases-title .wi-drag-handle.wi-off {
   opacity: 0.35;
   cursor: not-allowed;
@@ -36,19 +40,27 @@
   justify-content: center;
   width: var(--size-4-5);
 }
+.wi-bases-lead .wi-drag-handle:has(.wi-toggle-groups) {
+  align-items: center;
+  opacity: 1;
+  cursor: var(--cursor);
+}
 .wi-bases-icons {
   display: flex;
   flex: none;
 }
-/* no fim da linha, à vista mesmo com a tabela rolada para o lado */
+/* no fim da coluna do nome, alinhados entre as linhas */
 .wi-bases-actions {
-  position: sticky;
-  inset-inline-end: 0;
-  z-index: 1;
   display: flex;
+  flex: none;
   align-items: center;
   margin-inline-start: auto;
-  padding-inline: var(--size-2-1);
+}
+/* nome estreito: em repouso fica só o que informa, a nota que existe */
+@media (hover: hover) {
+  .wi-narrow-name .bases-tr:not(:hover, :focus-within) .wi-bases-actions .wi-icon-btn:not(.wi-note-open) {
+    display: none;
+  }
 }
 /* discretos até o cursor (ou o foco) chegar na linha; no toque ficam sempre à vista */
 @media (hover: hover) {
@@ -100,6 +112,38 @@
 }
 .wi-bases-text.mod-choice {
   cursor: var(--cursor);
+}
+/* status: a pílula nativa das listas, nas cores das barras do Cronograma */
+.wi-status-chip {
+  --wi-color: var(--text-muted);
+  display: inline-block;
+  padding: var(--pill-padding-y) var(--pill-padding-x);
+  border-radius: var(--pill-radius);
+  background: color-mix(in srgb, var(--wi-color) 16%, transparent);
+  color: color-mix(in srgb, var(--wi-color) 80%, var(--text-normal));
+  font-size: var(--font-ui-smaller);
+  line-height: 1;
+}
+.wi-chip-doing { --wi-color: var(--color-blue); }
+.wi-chip-blocked { --wi-color: var(--color-red); }
+.wi-chip-paused { --wi-color: var(--color-orange); }
+.wi-chip-done { --wi-color: var(--color-green); }
+.wi-status-chip.wi-chip-cancelled {
+  color: var(--text-faint);
+}
+/* tipo: cores que nenhum status usa */
+.bases-tr .wi-type-project { --wi-color: var(--color-purple); }
+.bases-tr .wi-type-activity { --wi-color: var(--color-cyan); }
+.bases-tr .wi-type-meeting { --wi-color: var(--color-pink); }
+.bases-tr .wi-type-task { --wi-color: var(--text-muted); } /* quase tudo é tarefa: com cor, ela tiraria o destaque das outras */
+:is(.wi-bases-lead, .wi-type-label) .wi-type-icon {
+  color: var(--wi-color);
+}
+.wi-type-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-3);
+  vertical-align: top;
 }
 .wi-bases-off > * {
   visibility: hidden;
@@ -304,6 +348,117 @@
   flex: none;
 }
 
+/* Cronograma: a tabela e, ao lado, as datas das mesmas linhas. Cada lado rola para o lado; para baixo, os dois juntos */
+.bases-view:has(> .wi-split) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view:has(> .wi-split) {
+  flex: 0 1 auto;
+}
+.wi-split {
+  display: flex;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.wi-split-table {
+  flex: none;
+  overflow: auto;
+}
+.wi-split-table::-webkit-scrollbar:vertical {
+  display: none;
+}
+.wi-split-bar {
+  position: relative;
+  z-index: var(--layer-cover);
+  flex: none;
+  width: 2px;
+  background: var(--bases-table-border-color);
+  cursor: col-resize;
+  touch-action: none;
+}
+.wi-split-bar::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: -4px;
+}
+.wi-split-bar::after {
+  /* a tabela faz uma sombra leve sobre as datas, como um painel por cima do outro */
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 100%;
+  width: 10px;
+  background: linear-gradient(to right, var(--background-modifier-box-shadow), transparent);
+  pointer-events: none;
+}
+.wi-split-bar:hover::before {
+  background: var(--divider-color-hover);
+}
+.wi-split-bar.is-active::before {
+  background: var(--color-accent);
+}
+.wi-split-dates {
+  isolation: isolate; /* o cabeçalho das datas fica sob a sombra */
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.bases-view .wi-split-dates .wi-gantt {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.wi-split-dates .wi-gantt-axis {
+  background: var(--bases-table-header-background);
+}
+.wi-split-dates .wi-gantt-body {
+  width: var(--wi-gantt-width);
+  background: var(--bases-table-group-background);
+}
+.wi-time-band {
+  position: absolute;
+  width: 100%;
+  background: var(--background-primary);
+}
+.bases-view .wi-split-dates .wi-gantt-body > .wi-gantt-row {
+  position: absolute;
+}
+.bases-view .wi-split-dates :is(.wi-gantt-bar, .wi-gantt-draw) {
+  top: calc(var(--wi-time-row) / 2 - 8px);
+}
+.bases-view .wi-split-dates :is(.wi-gantt-milestone, .wi-gantt-point, .wi-gantt-link) {
+  top: calc(var(--wi-time-row) / 2 - 5px);
+}
+.wi-split-dates .wi-gantt-row.wi-selected .wi-gantt-track {
+  background: var(--bases-table-cell-background-selected);
+}
+.wi-split .bases-tbody .bases-tr.wi-hover,
+.wi-split-dates .wi-gantt-row.wi-hover .wi-gantt-track {
+  background-color: var(--bases-table-row-background-hover);
+}
+
+/* quadro em faixas, numa aba própria: quem rola é ele, para o nome das colunas ficar */
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-kanban:has(.wi-kanban-lanes),
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-kanban > div:has(> .wi-kanban-lanes) {
+  height: 100%;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-kanban-lanes {
+  height: 100%;
+  overflow: auto;
+}
+
+/* botões que não mudam nada na visualização aberta */
+.bases-toolbar .wi-bases-inert .text-icon-button {
+  --icon-color: var(--text-faint);
+  color: var(--text-faint);
+  background: none;
+  opacity: 0.6;
+}
+
 /* seletor do hub: as visualizações criadas pelo usuário ficam abaixo da linha */
 .bases-toolbar-menu .suggestion-group[data-group="wi-fixed"] + .suggestion-group[data-group="views"] {
   margin-inline: calc(-1 * var(--bases-menu-inset));
@@ -382,6 +537,51 @@
 }
 
 /* Início do hub: na barra, só a contagem e o New */
-.wi-hub-home .bases-toolbar .bases-toolbar-item:not(.bases-toolbar-views-menu, .bases-toolbar-result-count, .bases-toolbar-new-item-menu) {
+.wi-hub-home .bases-toolbar .bases-toolbar-item:not(.bases-toolbar-views-menu, .bases-toolbar-result-count, .bases-toolbar-new-item-menu, .wi-hub-project) {
   display: none;
+}
+
+/* projeto e tipos, na barra do hub */
+.bases-toolbar .bases-toolbar-item.wi-hub-scope .text-button-label {
+  display: inline;
+}
+.bases-toolbar .wi-hub-scope {
+  min-width: 0;
+}
+.bases-toolbar .wi-hub-project .text-icon-button {
+  max-width: 18em;
+}
+.wi-hub-blocked {
+  overflow: hidden;
+  color: var(--text-warning);
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wi-hub-pop button.wi-hub-option.wi-muted {
+  color: var(--text-muted);
+}
+.wi-hub-pop-line {
+  flex: none;
+  height: var(--border-width);
+  margin-block: var(--size-2-2);
+  background: var(--background-modifier-border);
+}
+.wi-hub-pop button.wi-hub-option {
+  flex: none;
+  justify-content: flex-start;
+  height: auto;
+  padding: var(--size-2-2) var(--size-4-1);
+  background: none;
+  box-shadow: none;
+  font-size: inherit;
+  text-align: start;
+  white-space: normal;
+}
+.wi-hub-pop button.wi-hub-option:hover,
+.wi-hub-pop button.wi-hub-option:focus-visible {
+  background: var(--background-modifier-hover);
+}
+.wi-hub-pop button.wi-hub-option.is-active {
+  color: var(--interactive-accent);
 }

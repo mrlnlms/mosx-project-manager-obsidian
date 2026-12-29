@@ -86,16 +86,16 @@ export function siblingsAsSeen<T>(siblings: T[], seen: ReadonlyMap<string, numbe
  * Mantém os irmãos na posição em que já estavam na tela: marcar uma data não faz a linha pular.
  * Quem tem posição manual (`order`) segue a ordem normal; quem é novo entra no fim dos irmãos.
  */
-export function keepOrder(rows: Row[], seen: ReadonlyMap<string, number>): Row[] {
+export function keepOrder<T extends Row>(rows: T[], seen: ReadonlyMap<string, number>): T[] {
   /** Uma linha e tudo o que está dentro dela. */
-  const groups: Row[][] = [];
+  const groups: T[][] = [];
   for (let i = 0; i < rows.length; ) {
     let end = i + 1;
     while (end < rows.length && rows[end].depth > rows[i].depth) end++;
     groups.push([rows[i], ...keepOrder(rows.slice(i + 1, end), seen)]);
     i = end;
   }
-  const out: Row[][] = [];
+  const out: T[][] = [];
   for (let i = 0; i < groups.length; ) {
     let end = i + 1;
     while (end < groups.length && groups[end][0].item.parent_id === groups[i][0].item.parent_id) end++;

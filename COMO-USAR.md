@@ -4,7 +4,7 @@ Roteiro para testar do zero: criar um projeto, pôr atividades e tarefas dentro 
 
 **Você não escreve YAML para criar nada.** Projetos, atividades e tarefas nascem por comandos e botões. O YAML só aparece se você quiser montar uma visão sua numa nota qualquer (última seção).
 
-Hierarquia: **projeto → atividade → tarefa**. Atividade só existe dentro de projeto. Tarefa pode ficar no projeto, numa atividade ou dentro de outra tarefa (subtarefa). Tudo fica gravado em `_data/items.jsonl`, uma linha por item, menos os dados de projeto com nota, que ficam nas propriedades dela.
+Hierarquia: **projeto → atividade → tarefa**. Atividade só existe dentro de projeto. Tarefa pode ficar no projeto, numa atividade ou dentro de outra tarefa (subtarefa). Tudo fica gravado dentro do plugin, fora da lista de arquivos do vault, menos os dados de projeto com nota, que ficam nas propriedades dela.
 
 ---
 
@@ -77,6 +77,7 @@ Errou o pai? **⋯** no fim da linha → **Mover para…**. Esse menu (também n
 
 ### Reorganizar na tabela (aba Em aberto)
 
+- **Cores nas bases e no hub (Tabela e Cronograma):** o status é um chip na mesma cor das barras do Cronograma; o tipo é o ícone, na coluna **Tipo** ou, se ela estiver desligada, ao lado do nome: projeto roxo, atividade ciano, reunião rosa, tarefa cinza.
 - **Mudar o tipo:** a coluna Tipo é um seletor com só o que vale naquele lugar. Atividade só aparece se o pai for projeto. Reunião aparece sempre: o item ganha horário das 09:00 às 10:00 no dia dele (ou hoje), para você ajustar.
 - **Arrastar:** passe o mouse na linha e pegue a alça ⋮⋮ à esquerda.
     - Solte **em cima** de uma linha (ela fica destacada) para pôr o item dentro dela.
@@ -126,7 +127,16 @@ Clique numa linha para editar no painel lateral; o botão direito traz as açõe
 
 Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → visualização **Tabela** → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
 
-## 6. Usar em mais de um aparelho
+## 6. Onde ficam os dados
+
+Num arquivo só, `items.jsonl`, na pasta do plugin (`.obsidian/plugins/work-items/`). Ele não aparece no Obsidian: criar, ver e mudar é pelo plugin.
+
+- **Desinstalar o plugin apaga os dados**, porque o Obsidian apaga a pasta inteira. Antes, copie o `items.jsonl` para outro lugar. Desativar ou atualizar não apaga nada.
+- Quem usava a pasta `_data` (ou outra escolhida nas configurações) não precisa fazer nada: na primeira vez, o plugin copia o arquivo para a pasta dele e avisa. O antigo deixa de ser usado e pode ser apagado.
+
+## 7. Usar em mais de um aparelho
+
+O **Obsidian Sync não leva o `items.jsonl`**: da pasta de um plugin, ele só sincroniza os arquivos do próprio plugin e as configurações. Para ter os itens nos dois aparelhos, a sincronização precisa levar a pasta `.obsidian` inteira.
 
 O plugin não sincroniza, mas convive com a sincronização do vault: se o arquivo mudou por fora, as mudanças são juntadas às suas ao gravar. Se os dois lados mudaram o mesmo campo do mesmo item, vale a edição mais recente. Um ⚠ na linha indica pai ausente ou ciclo de pais: mova o item para corrigir.
 
@@ -136,9 +146,16 @@ O plugin não sincroniza, mas convive com a sincronização do vault: se o arqui
 
 Ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**. Abre todos os itens numa aba, sem criar arquivo; se ela já estiver aberta, vai até ela. É a mesma tela de uma base de itens: o que a próxima seção diz sobre visualizações, filtros, ordem e colunas vale aqui. O que você mudar fica guardado, e o hub reabre na última visualização usada.
 
+Na barra, dois botões escolhem o que ver:
+
+- **Projeto:** mostra um projeto só, com tudo o que está dentro dele. Vale para todas as visualizações, até você voltar a **Todos os projetos**. Os pausados, feitos e cancelados ficam no fim da lista, e **Sem projeto** traz os itens soltos. O que você criar com um projeto escolhido nasce nele.
+- **Itens** (ao lado de Sort): marque o que mostrar: projetos, atividades, reuniões, tarefas. Cada visualização guarda a sua escolha: o Quadro pode ter só tarefas e a Tabela, tudo. O Início não tem esse botão.
+
+Os dois se somam ao **Filter**: com um projeto escolhido e o filtro em "Fazendo", aparece o que está em andamento naquele projeto. Se o filtro pedir outro projeto, não sobra nada, e a barra avisa que é o Filter que está escondendo tudo.
+
 O seletor com o nome da visualização tem duas partes:
 
-- **Em cima, as fixas:** Início, Tabela, Quadro, Cronograma e Calendário. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só a contagem e o **New**.
+- **Em cima, as fixas:** Início, Tabela, Quadro, Cronograma e Calendário. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só o **Projeto**, a contagem e o **New**.
 - **Abaixo da linha, as suas:** o que você criar em **Add view**, com o layout e os filtros que quiser. Dá para arrastar pelo ícone para reordenar, duplicar e excluir.
 
 As mesmas visualizações podem aparecer como **abas**, acima da barra: `Cmd+P` → **Work Items: Hub: alternar entre abas e seletor**, ou a opção **Visualizações do hub** nas configurações do plugin. A seta na aba aberta (ou o botão direito em qualquer uma, menos o Início) abre a configuração, o **+** cria e as suas podem ser arrastadas. Com o Bases desligado, só dá para trocar de aba.
@@ -154,7 +171,17 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Criar:** `Cmd+P` → **Work Items: Criar arquivo .base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
 - **Separada das outras bases:** uma base de itens só oferece as visualizações de itens (Tabela, Início, Quadro, Calendário e Gantt), e as bases de notas não mostram nada do plugin. Por isso a base de itens nasce pelos comandos acima.
 - **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
-- **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. A ordem do Bases vale no quadro e no Gantt; o agrupamento, só na tabela. No Gantt, a coluna do nome acompanha a largura da coluna da primeira tabela da base. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
+- **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
+- **Group no quadro:** divide em faixas, uma por projeto, tipo ou o que você escolher; as colunas continuam sendo os status. Clique no título da faixa para recolher. Arraste entre as colunas da mesma faixa: soltar em outra não é aceito, porque não mudaria o projeto do item. Por projeto ou tipo, o que você adiciona numa faixa nasce nela; nos outros agrupamentos, o **+ Adicionar** fica no alto das colunas.
+- **Gantt (Cronograma):** à esquerda, a mesma tabela, com tudo o que ela faz: editar nas células, arrastar, selecionar, agrupar, recolher. À direita, as datas das mesmas linhas, com as barras e as dependências. Os dois lados rolam juntos para baixo, e cada um rola sozinho para o lado.
+  - **Properties** cria colunas na tabela. Começa só com o nome.
+  - **Botões da linha** (nota, adicionar dentro e **⋯**): ficam no fim da coluna do nome, aqui e na tabela. Com a coluna estreita, aparecem ao passar o mouse.
+  - **Espaço de cada lado:** arraste a divisória entre os dois; dois cliques nela voltam ao automático, em que a tabela ocupa o que as colunas pedem e as datas ficam com pelo menos um terço. As larguras das colunas se ajustam no cabeçalho, como na tabela, e cada visualização guarda as suas.
+  - **Itens sem data ocultos:** a quantidade aparece ao lado do **New**.
+  - No hub com o Bases desligado, só o nome aparece ao lado das datas.
+- **Abrir e fechar todos os grupos:** na tabela e no Gantt, pelo primeiro ícone do cabeçalho; o segundo é o dos itens. No quadro, por **Recolher tudo**, acima das colunas.
+- **Properties no quadro:** escolhe o que o cartão mostra além do nome. Começa com caminho, início e fim.
+- **Botões apagados:** ficam no lugar, mas inativos, quando não mudam nada na visualização aberta: **Sort**, **Group** e **Properties** no calendário e no início. Passe o mouse para ver o motivo.
 - **Ordenar, agrupar, filtrar, buscar e escolher colunas:** pela barra do próprio Bases. As listas trazem as propriedades dos itens, e o filtro sugere os valores que existem: para ver um projeto só, **Filter** → **Projeto** → **is** → o nome dele. Vem o projeto com tudo o que está dentro. No filtro escrito à mão (`</>`), use os nomes que aparecem na tela: `status == "Fazendo"`, `type == "Tarefa"`. Também há `project`, `parent`, `path`, `depends`, `description`, `category`, `item_id` e `project_id`.
 - **Editar:** título e datas na célula; status e tipo abrem um menu. `Cmd+Z` com a tabela em foco desfaz o que foi editado nas células (não desfaz mover, criar nem excluir).
 - **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, painel e, no fim, nota, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.

@@ -4,15 +4,27 @@ import type { BasesPropertyId } from "obsidian";
 /** Marca, na configuração do hub, as visualizações que ele sempre tem. */
 export const FIXED = "fixed";
 
-const HOME_TYPE = "work-items-dashboard";
+export const HOME_TYPE = "work-items-dashboard";
 
 /** O Início fixo do hub: um resumo, sem nada para configurar, filtrar nem buscar. */
 export function isHubHome(type: string, fixed: unknown): boolean {
   return fixed === true && type === HOME_TYPE;
 }
 
-/** Colunas de uma tabela criada pelo seletor. */
-export const NEW_VIEW_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
+export const GANTT_TYPE = "work-items-gantt";
+const KANBAN_TYPE = "work-items-kanban";
+
+const TABLE_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
+
+/** O que o cartão do quadro mostra de início. */
+const CARD_ORDER: BasesPropertyId[] = ["note.title", "note.path", "note.start", "note.end"];
+
+/** As propriedades com que uma visualização criada pelo seletor começa. */
+export function newViewOrder(type: string): BasesPropertyId[] {
+  if (type === KANBAN_TYPE) return CARD_ORDER;
+  // as datas do Gantt já são as barras
+  return type === GANTT_TYPE ? ["note.title"] : TABLE_ORDER;
+}
 
 const PROPERTIES = `properties:
   note.title:
@@ -48,7 +60,7 @@ const PROPERTIES = `properties:
 `;
 
 const COLUMNS = `    order:
-${NEW_VIEW_ORDER.map((p) => `      - ${p}\n`).join("")}    columnSize:
+${TABLE_ORDER.map((p) => `      - ${p}\n`).join("")}    columnSize:
       note.title: 420
 `;
 
@@ -65,7 +77,7 @@ const WORK = `    filters:
 `;
 
 const table = (name: string, extra = "") => `  - type: work-items-table\n    name: ${name}\n${extra}${COLUMNS}`;
-const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n      - note.title\n`;
+const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n${(kind === "kanban" ? CARD_ORDER : ["note.title"]).map((p) => `      - ${p}\n`).join("")}`;
 
 /** As mesmas abas das notas de projeto. */
 const VIEWS = `${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${board("gantt", "Cronograma")}${board("calendar", "Calendário")}${table("Todos")}`;

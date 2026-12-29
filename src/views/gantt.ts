@@ -37,10 +37,45 @@ interface Geometry {
   x: (day: string) => number;
 }
 
+/** O período desenhado e a escala. */
+export interface TimeRange extends Geometry {
+  to: string;
+  width: number;
+}
+
+/** Uma linha à vista, com o centro dela em px. */
+export interface PlacedRow {
+  item: Item;
+  span: ReturnType<typeof ganttSpan>;
+  y: number;
+}
+
+/** Do primeiro ao último dia dos itens, com folga; `room` é a largura que o eixo ao menos preenche. */
+export function timeRange(spans: ReturnType<typeof ganttSpan>[], today: string, zoom: Zoom, room: number): TimeRange {
+  const px = PX_PER_DAY[zoom];
+  const dates = spans.flatMap((s) => (s.from && s.to ? [s.from, s.to] : []));
+  // para marcar datas é preciso ter o hoje à mão
+  if (!dates.length || spans.some((s) => s.shape === "none")) dates.push(today);
+  dates.sort();
+  const from = addDays(dates[0], -PAD_DAYS);
+  // completa o painel: sobra espaço para marcar períodos à frente
+  const days = Math.max(diffDays(from, dates[dates.length - 1]) + 1 + PAD_DAYS, Math.floor(room / px));
+  return { from, to: addDays(from, days - 1), px, width: Math.max(Math.round(days * px), Math.floor(room)), x: (day) => diffDays(from, day) * px };
+}
+
+export function drawAxis(track: HTMLElement, range: TimeRange, zoom: Zoom): void {
+  for (const tick of ticks(range.from, range.to, zoom)) track.createDiv({ cls: "wi-gantt-tick", text: tick.label }).style.left = `${range.x(tick.day)}px`;
+}
+
+export function drawToday(body: HTMLElement, today: string, range: TimeRange): void {
+  if (today < range.from || today > range.to) return;
+  const line = body.createDiv({ cls: "wi-gantt-today", attr: { "data-day": today, "aria-label": "Hoje" } });
+  line.style.left = `calc(var(--wi-gantt-label) + ${range.x(today) + range.px / 2}px)`;
+}
+
 export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   const { state } = ctx;
-  const { zoom, show_undated: showUndated } = ctx.config;
-  const px = PX_PER_DAY[zoom];
+  const { show_undated: showUndated } = ctx.config;
   const kept = keepOrder(ctx.rows, state.ganttOrder);
   state.ganttOrder = new Map(kept.map((r, i) => [r.item.id, i]));
   const minDepth = kept.reduce((m, r) => Math.min(m, r.depth), Infinity);
@@ -106,23 +141,13 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const onDraftClose = rows.length ? undefined : redraw;
   const { zoom } = ctx.config;
   const { draft } = ctx.state;
-  const px = PX_PER_DAY[zoom];
-  const dates = all.flatMap((r) => (r.span.from && r.span.to ? [r.span.from, r.span.to] : []));
-  // para marcar datas é preciso ter o hoje à mão
-  if (!dates.length || all.some((r) => r.span.shape === "none")) dates.push(ctx.today);
-  dates.sort();
-  const from = addDays(dates[0], -PAD_DAYS);
-  // completa o painel: sobra espaço para marcar períodos à frente
   const { nameColumn } = ctx;
   const labelWidth = nameColumn?.width ?? LABEL_EM * parseFloat(getComputedStyle(el).fontSize || "13");
   const room = (el.clientWidth || 900) - labelWidth - (nameColumn ? 0 : 2);
-  const days = Math.max(diffDays(from, dates[dates.length - 1]) + 1 + PAD_DAYS, Math.floor(room / px));
-  const to = addDays(from, days - 1);
-  // na base as linhas vão até a borda, como na tabela, mesmo que sobre um pedaço de dia
-  const width = Math.max(Math.round(days * px), nameColumn ? Math.floor(room) : 0);
-  const geo: Geometry = { from, px, x: (day: string) => diffDays(from, day) * px };
+  const geo = timeRange(all.map((r) => r.span), ctx.today, zoom, room);
+  const { width } = geo;
 
-  const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt", "data-wi-origin": String(diffDays("2000-01-01", from) * px) } });
+  const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt", "data-wi-origin": String(diffDays("2000-01-01", geo.from) * geo.px) } });
   scroller.style.setProperty("--wi-gantt-width", `${width}px`);
   if (nameColumn) scroller.style.setProperty("--wi-gantt-label", `${nameColumn.width}px`);
 
@@ -134,11 +159,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
     setIcon(head.createDiv({ cls: "bases-table-header-icon" }), "text");
     head.createDiv({ cls: "bases-table-header-name", text: nameColumn.label });
   } else label.createSpan({ text: "Título" });
-  const track = axis.createDiv({ cls: "wi-gantt-track" });
-  for (const tick of ticks(from, to, zoom)) {
-    const t = track.createDiv({ cls: "wi-gantt-tick", text: tick.label });
-    t.style.left = `${geo.x(tick.day)}px`;
-  }
+  drawAxis(axis.createDiv({ cls: "wi-gantt-track" }), geo, zoom);
 
   // fora do corpo: as setas de dependência contam as linhas dele
   if (draft?.place === "first") draftRow(scroller, draft, ctx, types, onDraftClose);
@@ -160,15 +181,13 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
       handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder, !!nameColumn));
     });
   }
-  drawDependencies(svg, rows, ctx, geo, arrow);
+  const h = rowHeight(ctx);
+  drawDependencies(svg, rows.map((r, i) => ({ item: r.item, span: r.span, y: (i + 0.5) * h })), ctx, geo, arrow);
   if (draft && !draft.place) draftRow(scroller, draft, ctx, types, onDraftClose);
 
-  if (ctx.today >= from && ctx.today <= to) {
-    const line = body.createDiv({ cls: "wi-gantt-today", attr: { "data-day": ctx.today, "aria-label": "Hoje" } });
-    line.style.left = `calc(var(--wi-gantt-label) + ${geo.x(ctx.today) + px / 2}px)`;
-    // abre no hoje; um redesenho repõe a posição em que estava
-    if (width > room) scroller.scrollLeft = Math.max(0, geo.x(ctx.today) - room / 4);
-  }
+  drawToday(body, ctx.today, geo);
+  // abre no hoje; um redesenho repõe a posição em que estava
+  if (width > room) scroller.scrollLeft = Math.max(0, geo.x(ctx.today) - room / 4);
   lazy.start();
 }
 
@@ -196,10 +215,15 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
     // o clique é o da própria célula, que já abre o painel
     setIcon(label.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Abrir no painel" } }), "arrow-up-right");
   }
-  const track = line.createDiv({ cls: "wi-gantt-track" });
   label.addEventListener("click", () => void editItem(ctx.plugin, item));
+  fillTrack(line.createDiv({ cls: "wi-gantt-track" }), body, svg, item, span, ctx, geo);
+  return label;
+}
+
+/** A barra (ou o marco) de um item, com os arrastes. */
+export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElement, item: Item, span: ReturnType<typeof ganttSpan>, ctx: ViewContext, geo: Geometry): void {
   enableDraw(track, item, ctx, geo);
-  if (span.shape === "none") return label;
+  if (span.shape === "none") return;
   const from = span.from as string;
   const to = span.to as string;
   const tip = `${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`;
@@ -227,7 +251,6 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
 
   enableDateDrag(mark, link, svg, item, ctx, geo);
   enableLinkDrag(link, svg, body, item, ctx);
-  return label;
 }
 
 /**
@@ -443,7 +466,7 @@ function enableLinkDrag(link: HTMLElement, svg: SVGSVGElement, body: HTMLElement
 }
 
 /** Devolve o id da ponta de seta. É único: com dois Gantts abertos, a seta usaria a ponta do outro, que some se ele estiver escondido. */
-function defineArrowheads(svg: SVGSVGElement): string {
+export function defineArrowheads(svg: SVGSVGElement): string {
   const arrow = `wi-arrow-${Math.random().toString(36).slice(2)}`;
   const defs = svg.createSvg("defs");
   for (const id of [arrow, `${arrow}-conflict`]) {
@@ -456,21 +479,18 @@ function defineArrowheads(svg: SVGSVGElement): string {
 }
 
 /** Setas fim → início entre itens visíveis; vermelhas quando há conflito. Clique remove. */
-function drawDependencies(svg: SVGSVGElement, rows: GanttRow[], ctx: ViewContext, geo: Geometry, arrow: string): void {
-  const h = rowHeight(ctx);
-  const pos = new Map<string, number>();
-  rows.forEach((r, i) => pos.set(r.item.id, i));
+export function drawDependencies(svg: SVGSVGElement, rows: PlacedRow[], ctx: ViewContext, geo: Geometry, arrow: string): void {
+  const pos = new Map(rows.map((r) => [r.item.id, r]));
   const index = ctx.plugin.store.index;
   for (const r of rows) {
-    const j = pos.get(r.item.id) as number;
     for (const pre of index.dependencies(r.item.id)) {
-      const i = pos.get(pre.id);
-      if (i === undefined || !rows[i].span.to || !r.span.from) continue;
-      const preSpan = rows[i].span;
-      const x1 = geo.x(preSpan.to as string) + (preSpan.shape === "bar" ? geo.px : geo.px / 2);
-      const x2 = geo.x(r.span.from as string) + (r.span.shape === "bar" ? 0 : geo.px / 2 - 5);
-      const y1 = (i + 0.5) * h;
-      const y2 = (j + 0.5) * h;
+      const from = pos.get(pre.id);
+      if (!from?.span.to || !r.span.from) continue;
+      const preSpan = from.span;
+      const x1 = geo.x(from.span.to) + (preSpan.shape === "bar" ? geo.px : geo.px / 2);
+      const x2 = geo.x(r.span.from) + (r.span.shape === "bar" ? 0 : geo.px / 2 - 5);
+      const y1 = from.y;
+      const y2 = r.y;
       const d =
         x2 - x1 >= 12
           ? `M${x1},${y1} H${x1 + 6} V${y2} H${x2}`

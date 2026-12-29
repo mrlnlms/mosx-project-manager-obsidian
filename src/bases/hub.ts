@@ -3,10 +3,12 @@
 import { Component, ItemView, Notice, TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { OfflineHub, type OfflineReason } from "./hub-offline";
+import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
 import { atHubHome, basesEnabled, borrowBaseTab, enableBases, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import type { WorkItemsSettings } from "../settings";
-import { hubBase } from "./templates";
+import { TYPES_KEY, hiddenTypes } from "./scope";
+import { HOME_TYPE, hubBase } from "./templates";
 
 export const HUB_VIEW = "work-items-hub-base";
 
@@ -14,12 +16,14 @@ export const HUB_VIEW = "work-items-hub-base";
 export interface HubMemory {
   config: string;
   view: string;
+  /** Ver `HubScope`. */
+  project: string | null;
 }
 
 export function hubMemory(raw: unknown): HubMemory | null {
   if (!raw || typeof raw !== "object") return null;
-  const { config, view } = raw as Record<string, unknown>;
-  return typeof config === "string" && config.trim() ? { config, view: typeof view === "string" ? view : "" } : null;
+  const { config, view, project } = raw as Record<string, unknown>;
+  return typeof config === "string" && config.trim() ? { config, view: typeof view === "string" ? view : "", project: typeof project === "string" ? project : null } : null;
 }
 
 export class HubView extends ItemView {
@@ -29,6 +33,7 @@ export class HubView extends ItemView {
   private content: Component | null = null;
   /** null quando as visualizações estão no seletor. */
   private tabs: HubTabs | null = null;
+  private scopeBar: HubScopeBar | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -67,7 +72,7 @@ export class HubView extends ItemView {
 
   private clear(): void {
     if (this.content) this.removeChild(this.content);
-    this.content = this.tab = this.offline = this.tabs = null;
+    this.content = this.tab = this.offline = this.tabs = this.scopeBar = null;
     this.contentEl.empty();
     // o estilo da aba do Bases é escolhido por este atributo
     this.containerEl.dataset.type = "bases";
@@ -84,7 +89,7 @@ export class HubView extends ItemView {
 
   private mountOffline(reason: OfflineReason): void {
     const remember = (view: string) => {
-      this.plugin.saveHub({ config: this.plugin.hub?.config ?? hubBase(), view });
+      this.plugin.saveHub({ view });
       this.app.workspace.requestSaveLayout();
     };
     this.content = this.offline = this.addChild(new OfflineHub(this.plugin, this.contentEl, reason, remember));
@@ -129,13 +134,27 @@ export class HubView extends ItemView {
         },
       });
     }
+    const view = () => c.query?.views.find((v) => v.name === c.viewName);
+    // no Início, os tipos e os status já são os cartões
+    const hidden = () => (view()?.type === HOME_TYPE ? null : hiddenTypes(view()?.get(TYPES_KEY)));
+    c.hubScope = () => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
+    const count = c.viewHeaderEl.querySelector<HTMLElement>(".bases-toolbar-result-count");
+    // "Itens" fica com os outros botões que mudam o que se vê
+    const sort = c.viewHeaderEl.querySelector<HTMLElement>(".bases-toolbar-sort-menu");
+    if (count) this.scopeBar = content.addChild(new HubScopeBar(this.plugin, (item, which) => (which === "types" ? (sort ?? count) : count).before(item), { hidden, show: (types) => view()?.set(TYPES_KEY, types) }));
+    c.hubBlocked = (blocked) => this.scopeBar?.warn(blocked);
     content.addChild(c);
     this.reload();
     this.select(this.plugin.hub?.view);
     this.viewChanged();
+    let shown = "";
     const remember = () => {
       this.viewChanged();
       this.remember();
+      // entre duas do mesmo tipo e com o mesmo filtro, o Bases não refaz a consulta
+      const now = [...(hidden() ?? [])].join();
+      if (now !== shown) this.plugin.emitChange();
+      shown = now;
     };
     c.events.on("view-changed", remember);
     content.register(() => c.events.off("view-changed", remember));
@@ -154,6 +173,7 @@ export class HubView extends ItemView {
   private viewChanged(): void {
     const c = this.tab?.controller;
     if (!c) return;
+    this.scopeBar?.draw();
     const home = atHubHome(c);
     this.contentEl.toggleClass("wi-hub-home", home);
     // a busca aberta em outra visualização continuaria valendo, sem o campo à vista

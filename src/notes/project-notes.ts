@@ -156,6 +156,6 @@ export async function migrateProjects(plugin: WorkItemsPlugin): Promise<void> {
     new Notice(`${done} ${done === 1 ? "projeto passou" : "projetos passaram"} para as notas. Cópia do arquivo anterior: ${backup}`, 10000);
   } catch (e) {
     console.error("[work-items]", e);
-    new Notice(`${done} de ${olds.length} projetos passaram; os demais continuam no JSONL: ${e instanceof Error ? e.message : String(e)}`, 10000);
+    new Notice(`${done} de ${olds.length} projetos passaram; os demais continuam como estavam: ${e instanceof Error ? e.message : String(e)}`, 10000);
   }
 }

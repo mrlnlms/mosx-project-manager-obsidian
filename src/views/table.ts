@@ -338,6 +338,15 @@ export function toggleAll(box: HTMLElement, parents: string[], state: Pick<ViewS
   });
 }
 
+/** O mesmo para os grupos do Bases: abre todos se algum está recolhido. */
+export function toggleGroups(box: HTMLElement, someCollapsed: boolean, fold: (collapse: boolean) => void): HTMLElement {
+  const label = someCollapsed ? "Expandir todos os grupos" : "Recolher todos os grupos";
+  const b = box.createEl("button", { cls: "wi-toggle-groups clickable-icon", attr: { "aria-label": label } });
+  setIcon(b, someCollapsed ? "lucide-unfold-vertical" : "lucide-fold-vertical");
+  b.addEventListener("click", () => fold(!someCollapsed));
+  return b;
+}
+
 function addInside(parent: HTMLElement, icon: string, label: string, onClick: () => void): void {
   const b = parent.createEl("button", { cls: "wi-icon-btn clickable-icon wi-add-inside", attr: { "aria-label": label } });
   setIcon(b, icon);

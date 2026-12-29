@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { arrangeTree, foldRows } from "../src/bases/arrange";
 import { FIELD_TYPES, allFields, editableFields, fieldValues, toChange, type Labels } from "../src/bases/fields";
+import { NO_PROJECT } from "../src/blocks/hub-config";
+import { hiddenTypes, inScope } from "../src/bases/scope";
+import type { ItemType } from "../src/model/types";
 import { savedBase, simpleFilter } from "../src/bases/offline";
 import { FIXED, hubBase, newBase, projectBase } from "../src/bases/templates";
 import { parse } from "yaml";
@@ -42,6 +45,15 @@ describe("árvore na base", () => {
     const { p, b, a1, show } = await tree();
     expect(show([b.id, p.id, a1.id], true, false)).toEqual(["P", "-B", "-A1"]);
     expect(show([b.id, p.id, a1.id], false, false)).toEqual(["P", "-A1", "-B"]);
+  });
+  it("tipo escondido não entra nem como contexto, e a ordem vale entre quem sobrou", async () => {
+    const { store, b, a1, a2 } = await tree();
+    const b1 = store.create({ type: "task", title: "B1", parent_id: b.id });
+    const show = (ids: string[], sorted: boolean, hidden: ItemType[]) =>
+      arrangeTree(store.index, ids, { sorted, context: true, hidden: new Set(hidden) }).map((r) => `${"-".repeat(r.depth)}${r.item.title}${r.context ? "?" : ""}`);
+    expect(show([a2.id, b1.id, a1.id], true, ["project", "activity"])).toEqual(["A2", "B1", "A1"]);
+    expect(show([a1.id, a2.id, b1.id], false, ["project", "activity"])).toEqual(["A1", "A2", "B1"]);
+    expect(show([a2.id, b1.id, a1.id], true, ["project"])).toEqual(["A?", "-A2", "-A1", "B?", "-B1"]);
   });
   it("recolher esconde só o que está dentro", async () => {
     const { store, p, a, b, a1, a2 } = await tree();
@@ -130,5 +142,20 @@ describe("base sem o Bases", () => {
     const { views } = savedBase(parse(hubBase()));
     expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Quadro", "Cronograma", "Calendário"]);
     expect(views.every((v) => v.options[FIXED] === true && v.options.filters === undefined)).toBe(true);
+  });
+});
+
+describe("recorte do hub", () => {
+  it("projeto traz tudo o que está dentro; tipos somam-se a ele", async () => {
+    const { store, p } = await tree();
+    const loose = store.create({ type: "task", title: "Solta" });
+    const other = store.create({ type: "project", title: "Outro" });
+    const show = (project: string | null, types?: string[]) =>
+      store.index.all().filter((i) => inScope(store.index, i, { project, hidden: hiddenTypes(types) })).map((i) => i.title).sort();
+    expect(show(null)).toHaveLength(7);
+    expect(show(p.id)).toEqual(["A", "A1", "A2", "B", "P"]);
+    expect(show(p.id, ["project", "activity"])).toEqual(["A", "B", "P"]);
+    expect(show(NO_PROJECT)).toEqual([loose.title]);
+    expect(show(other.id, ["task"])).toEqual([]);
   });
 });

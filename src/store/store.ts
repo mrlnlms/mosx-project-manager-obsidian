@@ -29,7 +29,7 @@ export interface NewItem {
 export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "note" | "description" | "category">>;
 
 export interface StoreOptions {
-  /** Caminho do arquivo no vault, ex.: "_data/items.jsonl". */
+  /** Caminho do arquivo, a partir da raiz do vault. */
   path: string;
   now?: () => Date;
   debounceMs?: number;

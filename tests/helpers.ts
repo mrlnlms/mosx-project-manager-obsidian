@@ -3,7 +3,7 @@ import { MemoryStorage } from "../src/store/storage";
 import { Store } from "../src/store/store";
 
 export const SAMPLE = readFileSync(new URL("../samples/items.jsonl", import.meta.url), "utf8");
-export const PATH = "_data/items.jsonl";
+export const PATH = "dados/items.jsonl";
 export const TODAY = "2026-12-18";
 
 export async function makeStore(text = SAMPLE, warn: (m: string) => void = () => {}) {

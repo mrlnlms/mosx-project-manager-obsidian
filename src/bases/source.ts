@@ -1,8 +1,9 @@
 // Põe os itens do store no lugar dos arquivos de uma base. Comum a todas as visualizações de itens.
-import { TFile, type QueryController } from "obsidian";
+import { TFile, type BasesPropertyId, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
-import type { Item } from "../model/types";
+import type { Item, ItemType } from "../model/types";
 import { STATUS_LABEL, TYPE_LABEL, newViewState, type ViewState } from "../views/shared";
+import { enterScope, inScope, scopeRoot } from "./scope";
 import { FIELD_TYPES, allFields, fieldValues, type Labels } from "./fields";
 import { makeEntry, missingInController, offerItemProperties, type ItemEntry, type NativeController, type QueryContext } from "./internals";
 
@@ -42,8 +43,14 @@ export class ItemSource {
       this.reload();
     };
     const properties = c.getProperties.bind(c);
-    // as propriedades de arquivo não dizem nada de um item; file.name mostra o título
-    c.getProperties = () => properties().filter((p) => !p.startsWith("file.") || p === "file.name");
+    // as propriedades de arquivo não dizem nada de um item, e file.name repetiria o nome
+    c.getProperties = () => {
+      // o Bases passa por aqui antes de montar cada visualização; sem ordem escolhida, ele usa file.name
+      const view = c.query?.views.find((v) => v.name === c.viewName);
+      const order = view?.order ?? ["file.name"];
+      if (view && order.includes("file.name")) view.order = [...new Set(order.map((p): BasesPropertyId => (p === "file.name" ? "note.title" : p)))];
+      return properties().filter((p) => !p.startsWith("file."));
+    };
     c.newItemMenu.open = async () => add();
     this.restoreProperties = offerItemProperties(c, FIELD_TYPES, (key) => fieldValues(key, plugin.store.index, LABELS));
   }
@@ -70,14 +77,23 @@ export class ItemSource {
     const { controller: c, query } = this;
     if (!query) return;
     c.results.clear();
-    for (const item of this.plugin.store.index.all()) {
+    const { index } = this.plugin.store;
+    const { state } = this;
+    const scope = c.hubScope?.();
+    if (scope) enterScope(state, scope);
+    let inside = false;
+    for (const item of index.all()) {
+      const fresh = state.filtered.fresh.has(item.id);
+      if (scope && !fresh && !inScope(index, item, scope)) continue;
+      inside = true;
       const entry = this.entry(item);
       try {
-        if (!query.filter || query.filter.test(entry) || this.state.filtered.fresh.has(item.id)) c.results.set(entry.file, entry);
+        if (!query.filter || query.filter.test(entry) || fresh) c.results.set(entry.file, entry);
       } catch (e) {
         c.errors.add(`O filtro não pôde ser avaliado: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
+    c.hubBlocked?.(inside && !c.results.size);
     c.initialScan = false;
     c.requestNotifyView();
   }
@@ -91,8 +107,15 @@ export class ItemSource {
     return this.ids.get(file);
   }
 
-  /** Dentro da nota de um projeto ou item, com a base mostrando só o que é dele, o item novo nasce nele. */
+  /** Tipos que o hub esconde: não entram nem para situar os itens de dentro. */
+  get hidden(): ReadonlySet<ItemType> | undefined {
+    return this.controller.hubScope?.().hidden;
+  }
+
+  /** Dentro da nota de um projeto ou item (ou com ele escolhido no hub), com a base mostrando só o que é dele, o item novo nasce nele. */
   rootOf(matches: Item[]): string | null {
+    const scope = this.controller.hubScope?.();
+    if (scope) return scopeRoot(scope);
     const file = this.controller.getCurrentFile();
     const id: unknown = file && this.plugin.app.metadataCache.getFileCache(file)?.frontmatter?.item_id;
     const { index } = this.plugin.store;

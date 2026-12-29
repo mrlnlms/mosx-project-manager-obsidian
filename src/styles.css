@@ -442,6 +442,56 @@
   color: var(--text-muted);
 }
 
+/* agrupado: uma faixa por grupo, com as mesmas colunas; quem rola é o conjunto */
+.wi-kanban-lanes {
+  overflow-x: auto;
+}
+.wi-kanban-lanes > *,
+.wi-kanban-top > .wi-kanban-heads {
+  min-width: calc(var(--wi-cols) * 13em + (var(--wi-cols) - 1) * var(--size-4-2));
+}
+.wi-kanban-lanes .wi-kanban {
+  overflow: visible;
+  align-items: stretch;
+}
+.wi-kanban-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-bottom: var(--size-4-1);
+  background: var(--background-primary);
+}
+.wi-block button.wi-toggle-groups,
+.wi-bases-lead button.wi-toggle-groups {
+  height: auto;
+  padding: var(--size-2-1);
+  background: none;
+  box-shadow: none;
+}
+.wi-block .wi-kanban-top button.wi-toggle-groups {
+  position: sticky;
+  inset-inline-start: 0;
+  gap: var(--size-4-1);
+  width: fit-content;
+  margin-bottom: var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-kanban-heads .wi-kanban-col {
+  padding-block: var(--size-4-1);
+}
+.wi-kanban-lane-head > * {
+  position: sticky;
+  inset-inline-start: 0;
+  width: fit-content;
+  max-width: 100%;
+}
+.wi-card-field {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- árvore ---------- */
 
 .wi-tree-row {

@@ -33,7 +33,7 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
     setIcon(add, "plus");
     add.addEventListener("click", (e) => {
       e.stopPropagation();
-      pickDependency(plugin, cur, fill);
+      pickDependency(plugin, store.get(cur.id) ?? cur, fill);
     });
   };
   fill();

@@ -13,6 +13,8 @@ export interface SavedView {
 export interface SavedBase {
   views: SavedView[];
   titleLabel: string;
+  /** Nome de cada propriedade, sem o prefixo na chave. */
+  labels: Record<string, string>;
 }
 
 type Filter = Pick<SavedView, "test" | "exact">;
@@ -51,6 +53,11 @@ export function savedBase(raw: unknown): SavedBase {
     if (typeof type !== "string" || typeof name !== "string") return [];
     return [{ type, name, options, ...simpleFilter({ and: [base.filters, filters] }) }];
   });
-  const label = record(record(base.properties)["note.title"]).displayName;
-  return { views, titleLabel: typeof label === "string" ? label : "Nome" };
+  const labels = Object.fromEntries(
+    Object.entries(record(base.properties)).flatMap(([prop, v]) => {
+      const { displayName } = record(v);
+      return typeof displayName === "string" ? [[prop.replace(/^note\./, ""), displayName]] : [];
+    }),
+  );
+  return { views, titleLabel: labels.title ?? "Nome", labels };
 }

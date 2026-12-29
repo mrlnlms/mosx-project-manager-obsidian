@@ -1,15 +1,17 @@
 // O hub com o Bases desligado: mesma aparência e mesmas visualizações. O que é do Bases (tabela e botões da barra) dá lugar a um aviso.
-import { Component, Menu, parseYaml, setIcon } from "obsidian";
+import { Component, Menu, parseYaml, setIcon, stringifyYaml } from "obsidian";
 import type WorkItemsPlugin from "../main";
-import type { Item } from "../model/types";
+import type { Item, ItemType } from "../model/types";
 import { newViewState, type ViewState } from "../views/shared";
-import { BOARDS, BoardBlock, clickAdd, drawBoard, nameColumn, tableColumnSize } from "./boards";
+import { BOARDS, BoardBlock, cardFields, clickAdd, drawBoard, nameColumn, tableColumnSize } from "./boards";
 import { allFields } from "./fields";
+import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
 import { savedBase, type SavedBase, type SavedView } from "./offline";
+import { TYPES_KEY, enterScope, hiddenTypes, inScope, scopeRoot, type HubScope } from "./scope";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
-import { FIXED, hubBase, isHubHome } from "./templates";
+import { FIXED, HOME_TYPE, hubBase, isHubHome } from "./templates";
 
 /** O mesmo das tabelas de itens no seletor do Bases. */
 const TABLE_ICON = "folder-kanban";
@@ -41,6 +43,7 @@ export class OfflineHub extends Component {
   private readonly base: SavedBase;
   private readonly states = new Map<string, ViewState>();
   private block: BoardBlock | null = null;
+  private scopeBar: HubScopeBar | null = null;
   viewName = "";
 
   constructor(
@@ -68,7 +71,8 @@ export class OfflineHub extends Component {
   private show(view: SavedView): void {
     this.viewName = view.name;
     if (this.block) this.removeChild(this.block);
-    this.block = null;
+    if (this.scopeBar) this.removeChild(this.scopeBar);
+    this.block = this.scopeBar = null;
     this.parent.empty();
     const board = BOARDS.find((b) => b.type === view.type);
     const bar = this.parent.createDiv({ cls: "bases-header" }).createDiv({ cls: "bases-toolbar" });
@@ -83,6 +87,9 @@ export class OfflineHub extends Component {
       );
     const picker = textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-views-menu" }), iconOf(view), view.name, (el) => this.openPicker(el));
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
+    const hidden = () => (view.type === HOME_TYPE ? null : hiddenTypes(view.options[TYPES_KEY]));
+    const scope = (): HubScope => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
+    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.saveTypes(view, types) }));
     const partial = board && !view.exact;
     // no Início não há botões a substituir
     if (partial || !isHubHome(view.type, view.options[FIXED])) this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);
@@ -96,19 +103,24 @@ export class OfflineHub extends Component {
     const toolbar = createDiv();
     textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-new-item-menu" }), "lucide-plus", "Novo", () => clickAdd(toolbar, el));
     const { plugin } = this;
+    const { labels } = this.base;
+    const order = Array.isArray(view.options.order) ? view.options.order.map(String) : [];
     const state = this.states.get(view.name) ?? newViewState();
     this.states.set(view.name, state);
     const sizes = tableColumnSize(this.base.views.find((v) => v.type === TABLE_VIEW)?.options.columnSize);
     this.block = this.addChild(
       new BoardBlock(el, plugin, (box) => {
         const { index } = plugin.store;
-        const passes = (i: Item) => view.test(allFields(i, index, LABELS)) || state.filtered.fresh.has(i.id);
+        const now = scope();
+        enterScope(state, now);
+        const passes = (i: Item) => state.filtered.fresh.has(i.id) || (inScope(index, i, now) && view.test(allFields(i, index, LABELS)));
         drawBoard(box, {
           plugin,
           board,
           found: index.all().filter(passes),
-          rootId: null,
+          rootId: scopeRoot(now),
           sorted: false,
+          card: cardFields(plugin, order, (prop) => labels[prop.replace(/^note\./, "")] ?? prop, () => ""),
           option: (key) => view.options[key],
           sourcePath: "",
           toolbar,
@@ -121,6 +133,15 @@ export class OfflineHub extends Component {
         });
       }),
     );
+  }
+
+  private saveTypes(view: SavedView, types: ItemType[] | null): void {
+    const raw = parseYaml(this.plugin.hub?.config ?? hubBase()) as { views: Record<string, unknown>[] };
+    for (const options of [view.options, ...raw.views.filter((v) => v.name === view.name)]) {
+      if (types) options[TYPES_KEY] = types;
+      else delete options[TYPES_KEY];
+    }
+    this.plugin.saveHub({ config: stringifyYaml(raw) });
   }
 
   private notice(el: HTMLElement, text: string): void {

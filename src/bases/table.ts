@@ -1,9 +1,10 @@
 // Tabela do Bases com os itens do store: herda da tabela nativa e acrescenta hierarquia, botões e arraste.
-import { Menu, Notice, setIcon, type App, type BasesPropertyId, type QueryController } from "obsidian";
+import { Menu, Notice, setIcon, type App, type BasesEntryGroup, type BasesPropertyId, type QueryController } from "obsidian";
 import { parseConfig, type Column } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
-import { isOverdue } from "../model/query";
+import { ganttSpan } from "../model/calendar";
+import { isOverdue, keepOrder } from "../model/query";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
 import { confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderDepends } from "../ui/fields";
@@ -12,22 +13,38 @@ import {
   STATUS_LABEL, TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton, orphanMark, treeToggle, typeIcon,
   type Draft, type ViewContext, type ViewState,
 } from "../views/shared";
-import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, type DragRow } from "../views/table";
+import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { editableFields, toChange, type Fields } from "./fields";
-import { newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
+import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
+import { tableColumnSize } from "./boards";
+import { Timeline } from "./timeline";
+import type { PlacedRow } from "../views/gantt";
 import { ItemSource, LABELS, type BaseStates } from "./source";
 
 export const TABLE_VIEW = "work-items-table";
+/** Largura da tabela no Cronograma, na configuração da visualização. */
+const SPLIT_KEY = "split";
 /** Colunas com o editor nativo do Bases. */
 const NATIVE = new Set(["start", "end", "description"]);
-/** Largura reservada no fim da linha para nota, adicionar dentro e ⋯. */
-const ACTIONS_PX = 90;
+/** O que a célula do nome tem além do texto: alça, caixa, seta, ícones e botões. */
+const NAME_EXTRAS_PX = 200;
+/** Com menos que isto, os botões da linha só ocupam lugar com o cursor nela: o nome precisa do espaço. */
+const NARROW_NAME_PX = 380;
 const COLUMN_NAMES: Partial<Record<string, Column>> = { type: "type", status: "status", depends: "depends", note: "note" };
 
-export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugin, states: BaseStates): NativeTableClass {
+export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugin, states: BaseStates, type: string, timeline: boolean): NativeTableClass {
   return class ItemsTable extends Native {
-    override type = TABLE_VIEW;
+    override type = type;
+    /** As datas ao lado, no Cronograma. */
+    private readonly dates: Timeline | null;
+    /** Conta as mudanças nos itens, para as datas saberem quando refazer tudo. */
+    private version = 0;
+    /** Itens sem data que o Cronograma escondeu. */
+    private undated = 0;
+    /** Uma atualização chegou durante o arraste de uma barra. */
+    private missed = false;
+    private orderKey = "";
     private readonly source: ItemSource;
     /** Com busca ativa a árvore começa aberta: o que foi achado poderia estar recolhido. */
     private search = { query: "", collapsed: new Set<string>() };
@@ -39,16 +56,29 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private grouped = false;
     /** Campos da linha nova: um em cada coluna, os mesmos enquanto ela estiver aberta. */
     private draftUi: { draft: Draft; field: HTMLInputElement; type: HTMLSelectElement; } | null = null;
-    private readonly rowActions = new WeakMap<HTMLElement, { box: HTMLElement; key: string; item: Item }>();
+    /** Largura automática do nome, já com os extras. */
+    private nameWidth = 0;
     private readonly headBox = createDiv({ cls: "wi-bases-lead" });
     private lastChecked: string | null = null;
     private dragging = false;
     private overlay: HTMLElement | null = null;
     private readonly foot = createDiv({ cls: "wi-bases-foot" });
     private readonly bulk = createDiv({ cls: "wi-bulk" });
+    private readonly undatedNote = createSpan({ cls: "wi-muted wi-gantt-note" });
 
     constructor(controller: QueryController, el: HTMLElement) {
-      super(controller, el);
+      const dates = timeline
+        ? new Timeline(el, {
+            resize: () => this.updateVirtualDisplay(),
+            save: (width) => this.config.set(SPLIT_KEY, width),
+            idle: () => {
+              if (this.missed) this.source.reload();
+              this.missed = false;
+            },
+          })
+        : null;
+      super(controller, dates?.table ?? el);
+      this.dates = dates;
       this.app = this.itemsApp();
       this.source = new ItemSource(plugin, controller, states, () => this.openDraft("first"));
       this.ctx = this.makeContext([], null, false);
@@ -56,6 +86,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       this.headBox.addEventListener("click", (e) => e.stopPropagation());
       newButton(this.queryController, this.foot, () => this.openDraft(undefined));
       this.foot.append(this.bulk);
+      if (timeline) this.foot.append(this.undatedNote);
       el.after(this.foot);
     }
 
@@ -77,8 +108,9 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
 
     override onunload(): void {
       super.onunload();
-      this.scrollEl.removeClass("wi-has-selection"); // o contêiner fica para a próxima view
+      this.scrollEl.removeClass("wi-has-selection", "wi-narrow-name"); // o contêiner fica para a próxima view
       this.foot.remove();
+      this.dates?.remove();
       this.overlay?.remove();
       this.source.release();
     }
@@ -123,6 +155,10 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
 
     override onDataUpdated(): void {
       if (this.dragging) return; // aplicado ao soltar
+      if (this.dates?.busy) {
+        this.missed = true;
+        return;
+      }
       const active = this.containerEl.ownerDocument.activeElement;
       const key = active instanceof HTMLElement && this.containerEl.contains(active) ? active.getAttribute("data-wi-key") : null;
       const { scrollTop } = this.scrollEl;
@@ -144,10 +180,26 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const collapsed = this.collapsed();
       const visible: ItemEntry[] = [];
       this.all = [];
+      this.undated = 0;
+      this.version++;
+      const undatedOff = !!this.dates && this.config.get("show_undated") === false;
+      if (this.dates) {
+        const c = this.queryController;
+        const orderKey = JSON.stringify([c.viewName, this.config.getSort(), c.getSearchQuery(), groupProperty(this)]);
+        if (orderKey !== this.orderKey) this.state.ganttOrder.clear();
+        this.orderKey = orderKey;
+      }
 
       for (const g of groups) {
         const byId = new Map((g.entries as ItemEntry[]).map((e) => [e.wi.item.id, e]));
-        const rows = arrangeTree(index, [...byId.keys()], { sorted, context: !this.grouped });
+        let ids = [...byId.keys()];
+        if (undatedOff) {
+          // o recém-criado nasce sem data, e sumiria ao ser gravado
+          ids = ids.filter((id) => this.state.filtered.fresh.has(id) || ganttSpan((byId.get(id) as ItemEntry).wi.item).shape !== "none");
+          this.undated += byId.size - ids.length;
+        }
+        let rows = arrangeTree(index, ids, { sorted, context: !this.grouped && !undatedOff, hidden: this.source.hidden });
+        if (this.dates) rows = keepOrder(rows, this.state.ganttOrder);
         this.all.push(...rows);
         // lista nova: a original é a que o Bases usa para contar e resumir
         g.entries = foldRows(rows, collapsed).map((r) => {
@@ -158,6 +210,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         visible.push(...(g.entries as ItemEntry[]));
       }
       this.shown = visible;
+      if (this.dates) this.state.ganttOrder = new Map(this.all.map((r, i) => [r.item.id, i]));
+      this.undatedNote.setText(this.undated ? `${this.undated} sem data (ocultos)` : "");
       this.ctx = this.makeContext(visible, root, sorted);
       const present = new Set(this.all.map((r) => r.item.id));
       for (const id of this.state.selected) if (!present.has(id)) this.state.selected.delete(id);
@@ -170,7 +224,12 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private drawHead(): void {
       const box = this.headBox;
       box.empty();
-      box.createSpan({ cls: "wi-drag-handle" }); // só o espaço da alça das linhas
+      const place = box.createSpan({ cls: "wi-drag-handle" }); // só o espaço da alça das linhas
+      if (this.grouped)
+        toggleGroups(place, this.data.groupedData.some((g) => groupCollapsed(this, g)), (collapse) => {
+          foldGroups(this, collapse);
+          this.redraw();
+        });
       const check = box.createEl("input", { type: "checkbox", cls: "wi-check wi-check-all", attr: { "aria-label": "Selecionar tudo" } });
       check.addEventListener("click", () => {
         this.state.selected.clear();
@@ -209,9 +268,16 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       this.queryController.notifyView();
     }
 
+    override onGroupCollapsedChange(group: BasesEntryGroup): void {
+      super.onGroupCollapsedChange(group);
+      this.drawHead();
+    }
+
     override updateVirtualDisplay(): void {
       super.updateVirtualDisplay();
       if (!this.data) return;
+      const wider = this.fitName();
+      if (this.dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY)) || wider) super.updateVirtualDisplay();
       for (const { el, entry } of this.rows) {
         const { item, context, draft } = entry.wi;
         const cls = draft ? "wi-draft-row" : [`wi-status-${item.status}`, context && "wi-context", isOverdue(item, this.ctx.today) && "wi-overdue"].filter(Boolean).join(" ");
@@ -221,45 +287,69 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           el.dataset.wiCls = cls;
         }
         el.dataset.id = draft ? "" : item.id;
-        if (draft) this.rowActions.get(el)?.box.remove();
-        else this.placeActions(el, item);
       }
-      this.reserveActions();
-      const name = this.header.cells.find((c) => c.prop === "note.title" || c.prop === "file.name")?.el.querySelector(".bases-table-header");
+      const title = this.header.cells.find((c) => c.prop === "note.title")?.el;
+      // pela largura na tela: sendo a última coluna, ela estica até a borda
+      this.scrollEl.toggleClass("wi-narrow-name", !!title && title.offsetWidth < NARROW_NAME_PX);
+      const name = title?.querySelector(".bases-table-header");
       if (name && this.headBox.parentElement !== name) name.prepend(this.headBox);
       this.markSelection();
       // a tabela nativa refaz a lista de filhos do painel a cada rolagem
       if (this.overlay && !this.overlay.isConnected) this.scrollEl.append(this.overlay);
+      this.drawDates();
     }
 
-    /** Nota, adicionar dentro e ⋯ no fim da linha. A tabela nativa só repõe as células, então eles voltam a cada desenho. */
-    private placeActions(row: HTMLElement, item: Item): void {
-      const key = String(this.ctx.rootId);
-      let cur = this.rowActions.get(row);
-      if (!cur || cur.item !== item || cur.key !== key) {
-        cur?.box.remove();
-        const box = createDiv({ cls: "wi-bases-actions" });
-        // não tira o foco da linha aberta: ela seria gravada e fechada antes do clique chegar
-        box.addEventListener("mousedown", (e) => e.preventDefault());
-        this.drawActions(box, item);
-        this.rowActions.set(row, (cur = { box, key, item }));
+    /** Largura da coluna do nome quando ninguém a ajustou. Devolve se mudou. */
+    private fitName(): boolean {
+      const name = this.columnInfo["note.title"];
+      if (!name) return false;
+      const before = name.getWidth(this.minColWidth, this.maxColWidth);
+      if (!name.customWidth) {
+        if (this.dates) name.customWidth = tableColumnSize(this.queryController.query?.views.find((v) => v.type === TABLE_VIEW)?.get("columnSize"));
+        // a tabela nativa só mede o texto
+        else if (name.contentWidth && name.contentWidth !== this.nameWidth) this.nameWidth = name.contentWidth += NAME_EXTRAS_PX;
       }
-      if (cur.box.parentElement !== row) row.append(cur.box);
+      return name.getWidth(this.minColWidth, this.maxColWidth) !== before;
     }
 
-    /**
-     * Garante espaço para os botões depois da última coluna, para não ficarem por cima dela.
-     * min-width: a tabela nativa regrava `width` a cada rolagem, e encolher por um instante já puxa a rolagem de volta.
-     */
-    private reserveActions(): void {
-      let columns = 0;
-      for (const p of this.data.properties) columns += this.columnInfo[p]?.getWidth(this.minColWidth, this.maxColWidth) ?? 0;
-      const width = `${Math.max(columns + ACTIONS_PX, this.scrollEl.clientWidth - 1)}px`;
-      for (const el of [this.containerEl, this.theadEl, ...this.groups.map((g) => g.tableEl), ...this.rows.map((r) => r.el)]) el.style.minWidth = width;
+    // ---------- datas (Cronograma) ----------
+
+    private drawDates(): void {
+      if (!this.dates || !this.containerEl.isShown()) return;
+      const h = this.rowHeight();
+      const { top: origin, height } = this.containerEl.getBoundingClientRect();
+      const rows: PlacedRow[] = [];
+      const bands: { top: number; height: number }[] = [];
+      this.data.groupedData.forEach((g, i) => {
+        if (groupCollapsed(this, g)) return;
+        const top = Math.round(this.groups[i].tbodyEl.getBoundingClientRect().top - origin);
+        const entries = g.entries as ItemEntry[];
+        bands.push({ top, height: entries.length * h });
+        entries.forEach(({ wi }, n) => {
+          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + (n + 0.5) * h });
+        });
+      });
+      const { zoom } = parseConfig({ view: "gantt", zoom: this.config.get("zoom") ?? undefined });
+      this.dates.draw({
+        version: this.version,
+        view: this.queryController.viewName,
+        rows,
+        visible: new Set(this.rows.map((r) => r.entry.wi.item)),
+        bands,
+        items: this.all.map((r) => r.item),
+        rowHeight: h,
+        height,
+        zoom,
+        ctx: this.ctx,
+      });
+    }
+
+    private columnsWidth(): number {
+      return this.data.properties.reduce((sum, p) => sum + (this.columnInfo[p]?.getWidth(this.minColWidth, this.maxColWidth) ?? 0), 0);
     }
 
     override createRenderer(prop: BasesPropertyId, el: HTMLElement): CellRenderer {
-      if (prop === "note.title" || prop === "file.name") return this.titleRenderer(el);
+      if (prop === "note.title") return this.titleRenderer(el);
       if (!prop.startsWith("note.")) return this.hideOnDraft(super.createRenderer(prop, el), el);
       const name = prop.slice("note.".length);
       if (NATIVE.has(name)) return this.hideOnDraft(super.createRenderer(prop, el), el);
@@ -282,6 +372,9 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const cell = super.createRenderer("note.title", el.createDiv());
       const after = el.createDiv({ cls: "wi-bases-icons" });
       after.addEventListener("mousedown", (e) => e.preventDefault());
+      const actions = el.createDiv({ cls: "wi-bases-actions" });
+      // não tira o foco da linha aberta: ela seria gravada e fechada antes do clique chegar
+      actions.addEventListener("mousedown", (e) => e.preventDefault());
       const draftBox = el.createDiv({ cls: "wi-bases-draft" });
       const draw = cell.render.bind(cell);
       let last = "";
@@ -291,6 +384,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         draftBox.toggle(draft);
         cell.el.toggle(!draft);
         after.toggle(!draft);
+        actions.toggle(!draft);
         if (draft) {
           before.empty();
           last = "";
@@ -298,24 +392,31 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           const ui = this.draftFields();
           if (ui && ui.field.parentElement !== draftBox) draftBox.append(ui.field);
           // sem a coluna Tipo, a escolha fica ao lado do nome
-          if (ui && !this.data.properties.includes("note.type") && ui.type.parentElement !== draftBox) draftBox.append(ui.type);
+          if (ui && !this.showsType() && ui.type.parentElement !== draftBox) draftBox.append(ui.type);
           return;
         }
         draw(entry);
         cell.el.querySelector("[contenteditable]")?.setAttribute("data-wi-key", `title:${item.id}`);
         const folded = hasKids && this.collapsed().has(item.id);
         const { orphan, cycle } = plugin.store.index.pathOf(item.id);
-        const key = [depth, hasKids, folded, this.canDrag(), orphan, cycle, this.ctx.rootId].join();
+        const key = [depth, hasKids, folded, this.showsType(), this.canDrag(), orphan, cycle, this.ctx.rootId].join();
         // os botões guardam o item: valem enquanto ele for o mesmo objeto
         if (key === last && item === lastItem) return;
         last = key;
         lastItem = item;
         before.empty();
         after.empty();
+        actions.empty();
+        this.drawActions(actions, item);
         this.drawLead(before, entry, folded);
         this.iconButton(after, "arrow-up-right", "Abrir no painel", () => void editItem(plugin, item));
       };
       return cell;
+    }
+
+    /** Com a coluna Tipo, o ícone fica nela; sem ela, ao lado do nome. */
+    private showsType(): boolean {
+      return this.data.properties.includes("note.type");
     }
 
     private drawLead(box: HTMLElement, entry: ItemEntry, folded: boolean): void {
@@ -335,7 +436,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         if (!set.delete(item.id)) set.add(item.id);
         this.redraw();
       });
-      typeIcon(box, item.type);
+      if (!this.showsType()) typeIcon(box, item.type);
       orphanMark(box, plugin.store.index, item);
     }
 
@@ -359,6 +460,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private itemRenderer(name: string, el: HTMLElement): CellRenderer {
       const box = el.createDiv({ cls: "wi-bases-text" });
       let entry: ItemEntry | null = null;
+      let drawn: string | null = null;
       const choose = name === "status" || name === "type" ? () => entry && !entry.wi.draft && this.chooseMenu(name, entry, box) : null;
       if (choose) {
         box.addClass("mod-choice");
@@ -372,17 +474,33 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           const ui = next.wi.draft && name === "type" ? this.draftFields() : null;
           el.toggleClass("wi-bases-off", next.wi.draft && !ui);
           if (ui && ui.type.parentElement === box) return;
+          // A tabela nativa redesenha as células ao apertar o botão do mouse: refeito ali, o que está sob o cursor perderia o clique.
+          const value = next.frontmatter[name];
+          const key = next.wi.draft ? null : name === "depends" ? this.dependsKey(next.wi.item) : String(value ?? "");
+          if (key !== null && key === drawn) return;
+          drawn = key;
           box.empty();
           if (ui) box.append(ui.type);
           if (next.wi.draft) return;
-          if (name === "depends") renderDepends(box, next.wi.item, plugin);
-          else {
-            const v = next.frontmatter[name];
-            box.setText(v === null || v === undefined ? "" : String(v));
+          const { item } = next.wi;
+          if (name === "depends") renderDepends(box, item, plugin);
+          else if (name === "status") box.createSpan({ cls: `wi-status-chip wi-chip-${item.status}`, text: STATUS_LABEL[item.status] });
+          else if (name === "type") {
+            const label = box.createSpan({ cls: "wi-type-label" });
+            typeIcon(label, item.type);
+            label.appendText(TYPE_LABEL[item.type]);
+          } else {
+            box.setText(key ?? "");
             box.title = choose ? "" : box.getText();
           }
         },
       };
+    }
+
+    /** Tudo o que aparece em "Depende de". */
+    private dependsKey(item: Item): string {
+      const { index } = plugin.store;
+      return JSON.stringify([item.id, item.start, item.end, index.dependencies(item.id).map((d) => [d.id, d.status, d.start, d.end, index.pathOf(d.id).text])]);
     }
 
     private chooseMenu(name: "status" | "type", entry: ItemEntry, el: HTMLElement): void {
@@ -550,6 +668,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         head.indeterminate = selected.size > 0 && !head.checked;
       }
       this.scrollEl.toggleClass("wi-has-selection", selected.size > 0);
+      this.dates?.select(selected);
     }
 
     private selectedItems(): Item[] {
@@ -694,7 +813,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       });
       this.overlay = overlay;
       this.dragging = true;
-      startRowDrag(e, item, rows, overlay, this.ctx, 0, undefined, true);
+      startRowDrag(e, item, rows, overlay, this.ctx, 0, this.dates ? this.state.ganttOrder : undefined, true);
       const end = (up: PointerEvent) => {
         if (up.pointerId !== e.pointerId) return;
         doc.removeEventListener("pointerup", end);
