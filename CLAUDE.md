@@ -75,6 +75,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.
 - `source.ts` põe os itens no lugar dos arquivos, para todas as visualizações. Início, quadro, calendário e Gantt (`boards.ts`) usam os desenhos de `views/`: mudar lá muda nos dois.
 - Base de itens é a que tem alguma visualização nossa. Só ela oferece as nossas, e só as nossas (`offerOnlyOurViews`); nas de notas elas não aparecem (`hideFromOtherBases`). O Bases reaproveita controlador e contêiner ao trocar de base na mesma aba: desfazer tudo ao sair.
+- Filtro, ordem e colunas leem as propriedades e os valores das notas do vault; `offerItemProperties` troca pelos dos itens enquanto a visualização é nossa. Campo novo entra em `FIELD_TYPES` (`fields.ts`) e em `PROPERTIES` (`templates.ts`).
 - Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 

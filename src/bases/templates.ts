@@ -29,6 +29,22 @@ const PROPERTIES = `properties:
     displayName: Projeto
   note.depends:
     displayName: Depende de
+  note.parent:
+    displayName: Dentro de
+  note.path:
+    displayName: Caminho
+  note.category:
+    displayName: Categoria
+  note.description:
+    displayName: Descrição
+  note.created:
+    displayName: Criado em
+  note.updated:
+    displayName: Alterado em
+  note.item_id:
+    displayName: ID do item
+  note.project_id:
+    displayName: ID do projeto
 `;
 
 const COLUMNS = `    order:

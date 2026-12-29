@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { arrangeTree, foldRows } from "../src/bases/arrange";
-import { allFields, editableFields, toChange, type Labels } from "../src/bases/fields";
+import { FIELD_TYPES, allFields, editableFields, fieldValues, toChange, type Labels } from "../src/bases/fields";
 import { savedBase, simpleFilter } from "../src/bases/offline";
 import { FIXED, hubBase, newBase, projectBase } from "../src/bases/templates";
 import { parse } from "yaml";
@@ -60,6 +60,19 @@ describe("campos na base", () => {
   it("leitura traz nomes em português e o projeto", async () => {
     const { store, p, a1 } = await tree();
     expect(allFields(a1, store.index, labels)).toMatchObject({ title: "A1", type: "Tarefa", status: "A fazer", parent: "A", project: "P", path: "P / A", project_id: p.id });
+  });
+  it("o filtro oferece todas as propriedades do item, com nome na tela, e os valores que existem", async () => {
+    const { store, a1 } = await tree();
+    const other = store.create({ type: "project", title: "Ágil" });
+    store.create({ type: "task", title: "T", parent_id: other.id });
+    const keys = Object.keys(FIELD_TYPES).sort();
+    expect(Object.keys(allFields(a1, store.index, labels)).sort()).toEqual(keys);
+    const { properties } = parse(hubBase()) as { properties: Record<string, unknown> };
+    expect(Object.keys(properties).map((k) => k.replace("note.", "")).sort()).toEqual(keys);
+    expect(fieldValues("project", store.index, labels)).toEqual(["Ágil", "P"]);
+    expect(fieldValues("parent", store.index, labels)).toEqual(["A", "Ágil", "P"]);
+    expect(fieldValues("status", store.index, labels)).toEqual(Object.values(labels.status));
+    expect(fieldValues("description", store.index, labels)).toEqual([]);
   });
   it("só o que mudou vira gravação", async () => {
     const { a1 } = await tree();

@@ -44,6 +44,35 @@ export function allFields(item: Item, index: ItemIndex, labels: Labels): Fields 
   };
 }
 
+/** Todas as propriedades de um item e o tipo que o Bases dá a cada uma: decide o ícone, as comparações e o campo do filtro. */
+export const FIELD_TYPES: Record<string, "text" | "multitext" | "date" | "datetime"> = {
+  title: "text",
+  type: "text",
+  status: "text",
+  start: "date",
+  end: "date",
+  project: "text",
+  parent: "text",
+  path: "text",
+  depends: "multitext",
+  category: "text",
+  description: "text",
+  item_id: "text",
+  project_id: "text",
+  created: "datetime",
+  updated: "datetime",
+};
+
+/** O que sugerir ao preencher um filtro: os valores que existem. Tipo e status vêm inteiros, na ordem de sempre. */
+export function fieldValues(key: string, index: ItemIndex, labels: Labels): string[] {
+  if (key === "type") return ITEM_TYPES.map((t) => labels.type[t]);
+  if (key === "status") return STATUSES.map((s) => labels.status[s]);
+  // texto longo não serve de sugestão
+  if (key === "description") return [];
+  const found = new Set(index.all().flatMap((i) => allFields(i, index, labels)[key] ?? []).map(String));
+  return [...found].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
 function byLabel<T extends string>(all: readonly T[], labels: Record<T, string>, v: unknown, what: string): T {
   const s = String(v ?? "").trim().toLowerCase();
   const found = all.find((k) => k === s || labels[k].toLowerCase() === s);

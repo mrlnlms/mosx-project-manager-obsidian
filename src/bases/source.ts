@@ -3,8 +3,8 @@ import { TFile, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import type { Item } from "../model/types";
 import { STATUS_LABEL, TYPE_LABEL, newViewState, type ViewState } from "../views/shared";
-import { allFields, type Labels } from "./fields";
-import { makeEntry, missingInController, type ItemEntry, type NativeController, type QueryContext } from "./internals";
+import { FIELD_TYPES, allFields, fieldValues, type Labels } from "./fields";
+import { makeEntry, missingInController, offerItemProperties, type ItemEntry, type NativeController, type QueryContext } from "./internals";
 
 export const LABELS: Labels = { type: TYPE_LABEL, status: STATUS_LABEL };
 
@@ -17,6 +17,7 @@ export class ItemSource {
   private readonly files = new Map<string, TFile>();
   private readonly ids = new WeakMap<TFile, string>();
   private query: QueryContext | null = null;
+  private readonly restoreProperties: () => void;
 
   /** `add`: o que o botão New do Bases faz. */
   constructor(
@@ -44,6 +45,7 @@ export class ItemSource {
     // as propriedades de arquivo não dizem nada de um item; file.name mostra o título
     c.getProperties = () => properties().filter((p) => !p.startsWith("file.") || p === "file.name");
     c.newItemMenu.open = async () => add();
+    this.restoreProperties = offerItemProperties(c, FIELD_TYPES, (key) => fieldValues(key, plugin.store.index, LABELS));
   }
 
   /** Estado da visualização aberta. O Bases reaproveita a mesma view entre duas do mesmo tipo. */
@@ -58,6 +60,7 @@ export class ItemSource {
     const c = this.controller;
     for (const k of ["runQuery", "getProperties"] as const) Reflect.deleteProperty(c, k);
     Reflect.deleteProperty(c.newItemMenu, "open");
+    this.restoreProperties();
     // sem isto a próxima view herdaria os itens: o Bases só refaz a consulta quando o filtro muda
     c.results.clear();
     c.queryState = "";

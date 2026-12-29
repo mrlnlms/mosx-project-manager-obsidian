@@ -1076,6 +1076,63 @@ async function inApp(DIR, VIEWS, PROJECT) {
         h.selectView("Tabela");
       }
     });
+    await check("filtro: oferece as propriedades dos itens e sugere os nomes dos projetos; na base de notas, nada muda", async () => {
+      const h = leaf.view.tab.controller;
+      const kept = plugin.hub;
+      app.workspace.setActiveLeaf(leaf, { focus: true });
+      h.selectView("Tabela");
+      const menu = h.filterMenu.toolbarItem.menu;
+      const options = () => [...document.querySelectorAll(".suggestion-item")].filter((e) => e.offsetParent);
+      const label = (e) => (e.querySelector(".suggestion-title") ?? e).textContent.trim();
+      const pick = async (name) => (await until(`opção ${name}`, () => options().find((e) => label(e) === name))).click();
+      try {
+        await until("sem filtro", () => h.results.size === store.index.all().length);
+        await sleep(150); // trocar de visualização refaz as linhas do filtro
+        menu.setOpen(true);
+        const row = await until("linha do filtro", () => h.filterMenu.viewSection.sectionEl.querySelector(".filter-statement"));
+        row.querySelector(".filter-property-select").click();
+        await until("propriedades", () => options().length > 3);
+        const names = options().map(label);
+        for (const n of ["Nome", "Tipo", "Status", "Projeto", "Dentro de", "Fim"]) assert(names.includes(n), `falta ${n}: ${names}`);
+        assert(!names.some((n) => ["aliases", "cssclasses", "tags"].includes(n)), `sobrou propriedade de nota: ${names}`);
+        await pick("Projeto");
+        const input = await until("campo do valor", () => row.querySelector(".filter-rhs-container [contenteditable]"));
+        const title = store.get(PROJECT).title;
+        input.textContent = title.slice(0, 6);
+        await until("sugestão do projeto", () => {
+          // o foco ainda está voltando da lista de propriedades, e com a janela atrás de outra o evento não vem
+          input.focus();
+          for (const e of [new FocusEvent("focus"), new InputEvent("input", { bubbles: true })]) input.dispatchEvent(e);
+          return options().some((e) => label(e) === title);
+        });
+        await pick(title);
+        input.blur();
+        const inside = store.index.all().filter((i) => store.index.projectOf(i.id)?.id === PROJECT).length;
+        await until("só o projeto", () => h.results.size === inside);
+        assert(plugin.hub.config.includes("project"), "não guardou o filtro");
+      } finally {
+        menu.setOpen(false);
+        plugin.hub = kept;
+        leaf.view.reload();
+        h.selectView("Tabela");
+      }
+      const other = app.workspace.getLeaf("tab");
+      try {
+        await other.openFile(app.vault.getAbstractFileByPath(`${DIR}/notas.base`));
+        const n = other.view.controller;
+        await until("base de notas", () => n.view);
+        assert(n.app === app && n.filterMenu.filterEditor.app === app, "a base de notas ficou com as propriedades dos itens");
+        // a mesma aba passa de uma base para a outra
+        await other.openFile(app.vault.getAbstractFileByPath(`${DIR}/itens.base`));
+        const c = other.view.controller;
+        await until("base de itens", () => c.app !== app);
+        c.selectView("Nativa");
+        await until("de volta às notas", () => c.app === app && c.filterMenu.filterEditor.app === app);
+      } finally {
+        other.detach();
+        app.workspace.setActiveLeaf(leaf, { focus: true });
+      }
+    });
     await check("hub: no Início, a barra só tem a contagem e o New; a busca não vem junto", async () => {
       const h = leaf.view.tab.controller;
       const bar = () => [...h.viewHeaderEl.querySelectorAll(".bases-toolbar-item")].filter((e) => e.offsetParent).map((e) => e.className.match(/bases-toolbar-(views-menu|result-count|new-item-menu)/)?.[1] ?? e.className).join();

@@ -37,6 +37,8 @@ export interface QueryContext {
 }
 
 export interface NativeController extends QueryController {
+  app: App;
+  filterMenu?: { filterEditor?: { app: App; sections: { root: unknown }[] } };
   results: Map<TFile, BasesEntry>;
   errors: Set<string>;
   error: string | null;
@@ -366,6 +368,48 @@ function pinInPicker(picker: ViewPicker): void {
     const controller = Object.create(c, { query: { value: { views, save } } }) as NativeController;
     render.call(Object.create(picker, { queryController: { value: controller } }) as ViewPicker, option, el);
   };
+}
+
+interface PropertyInfo {
+  name: string;
+  widget: string;
+}
+
+interface PropertyManager {
+  getAllProperties(): Record<string, PropertyInfo>;
+  getPropertyInfo(name: string): PropertyInfo;
+  getAssignedWidget(name: string): string | null;
+}
+
+/**
+ * Filtro, ordem e colunas listam as propriedades que as notas do vault usam, e sugerem os valores delas.
+ * Numa base de itens, passam a listar as dos itens (`types`) e a sugerir os valores deles. Devolve como desfazer.
+ */
+export function offerItemProperties(c: NativeController, types: Record<string, string>, values: (key: string) => string[]): () => void {
+  const { app } = c;
+  const manager = (app as App & { metadataTypeManager?: PropertyManager }).metadataTypeManager;
+  if (typeof manager?.getAllProperties !== "function") return () => {};
+  const infos: Record<string, PropertyInfo> = Object.fromEntries(Object.entries(types).map(([name, widget]) => [name, { name, widget }]));
+  const byName = new Map(Object.entries(infos));
+  const own = (name: string) => byName.get(name.toLowerCase());
+  const metadataTypeManager = Object.create(manager) as PropertyManager;
+  metadataTypeManager.getAllProperties = () => infos;
+  metadataTypeManager.getPropertyInfo = (name) => own(name) ?? manager.getPropertyInfo(name);
+  // o tipo que o usuário deu a uma propriedade das notas não vale para a do item com o mesmo nome
+  metadataTypeManager.getAssignedWidget = (name) => own(name)?.widget ?? manager.getAssignedWidget(name);
+  const metadataCache = Object.create(app.metadataCache) as App["metadataCache"] & { getFrontmatterPropertyValuesForKey(key: string): string[] };
+  metadataCache.getFrontmatterPropertyValuesForKey = values;
+
+  const use = (which: App) => {
+    c.app = which;
+    const editor = c.filterMenu?.filterEditor;
+    if (!editor) return;
+    editor.app = which;
+    // as linhas do filtro guardam a lista com que foram criadas: sem isto, a base anterior deixaria a dela
+    for (const section of editor.sections) section.root = null;
+  };
+  use(Object.create(app, { metadataTypeManager: { value: metadataTypeManager }, metadataCache: { value: metadataCache } }) as App);
+  return () => use(app);
 }
 
 const TABLE_METHODS = [
