@@ -261,7 +261,7 @@ export function attachContextMenu(el: HTMLElement, item: Item, ctx: MenuContext,
 }
 
 /** O item criado aqui apareceria aqui? Sem isto ele nasceria fora do filtro, e pareceria ter sumido. */
-function visibleType({ config }: ViewContext, type: ItemType, parentId: string | null): boolean {
+export function visibleType({ config }: ViewContext, type: ItemType, parentId: string | null): boolean {
   if (config.types && !config.types.includes(type)) return false;
   if (config.unassigned && type === "project") return false;
   return parentId !== null || type === "project" || !config.category.length;

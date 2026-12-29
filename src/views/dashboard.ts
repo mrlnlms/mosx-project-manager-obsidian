@@ -1,31 +1,38 @@
-// Início: cartões com o que pede atenção. Só mostra e abre; editar é no painel lateral.
+// Início: cartões com o que pede atenção. Só mostra e abre; editar é no painel lateral, e criar é numa janela.
 import { addDays } from "../model/dates";
 import { WEEK_DAYS, dashboard, dateWithin, relativeDay, type Progress } from "../model/dashboard";
 import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
 import { DayListModal } from "../ui/day-list";
-import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, toolbarButton } from "./draft";
-import { creatableTypes, opensInPanel, orphanMark, shortPath, statusBadge, typeIcon, type ViewContext } from "./shared";
+import { NewItemModal } from "../ui/new-item";
+import { addButton, toolbarButton } from "./draft";
+import { creatableTypes, opensInPanel, orphanMark, shortPath, statusBadge, typeIcon, visibleType, type ViewContext } from "./shared";
 
 /** Linhas por cartão; o resto abre numa lista. */
 const MAX_ROWS = 6;
 
 export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
-  const { plugin, state, today, rootId } = ctx;
+  const { plugin, config, state, today, rootId } = ctx;
   const { index } = plugin.store;
   const data = dashboard(index, ctx.rows.map((r) => r.item), rootId, today);
 
-  const types = creatableTypes(ctx);
-  if (state.draft && !types.includes(state.draft.type)) state.draft = null;
-  // o item novo nasce hoje: aparece no cartão em que foi escrito
-  const add = () => {
-    if (!state.draft) {
-      state.draft = newDraft(ctx, types, { day: today });
-      el.empty();
-      renderDashboard(el, ctx);
-    }
-    focusDraft(el);
-  };
+  // na janela dá para escolher o projeto dela
+  const here = creatableTypes(ctx);
+  const types = (["task", "meeting", "activity", "project"] as const).filter((t) => here.includes(t) || (t === "activity" && rootId === null && visibleType(ctx, t, "")));
+  const add = () =>
+    new NewItemModal(plugin, {
+      types,
+      type: types.includes(config.new_type) ? config.new_type : types[0],
+      rootId,
+      // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
+      status: config.status && !config.status.includes("todo") ? config.status[0] : undefined,
+      category: config.category[0],
+      onCreate: (item) => {
+        // aparece mesmo que o filtro não o mostrasse
+        state.filtered.fresh.add(item.id);
+        plugin.emitChange();
+      },
+    }).open();
   const inBar = toolbarButton(ctx, types.length ? add : null);
 
   const grid = el.createDiv({ cls: "wi-dash" });
@@ -60,7 +67,7 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
     }
     if (!items.length) list.createDiv({ cls: "wi-dash-empty", text: empty });
     more(box, name, items);
-    return { head, list };
+    return { head };
   };
 
   if (rootId === null || data.groups.length) {
@@ -87,15 +94,8 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
     opensInPanel(row, item, ctx);
   }
 
-  const now = listCard("today", "Hoje", data.today, "Nada para hoje.", (i) => dateWithin(i, today, today));
-  if (types.length && !inBar) addButton(now.head, add).addClass("wi-add-top");
-  if (state.draft) {
-    now.list.querySelector(".wi-dash-empty")?.remove();
-    const row = now.list.createDiv({ cls: "wi-dash-draft wi-draft" });
-    now.list.prepend(row);
-    const title = draftTitle(row, state.draft);
-    bindDraft(row, title, draftType(row, state.draft, types), ctx);
-  }
+  const { head } = listCard("today", "Hoje", data.today, "Nada para hoje.", (i) => dateWithin(i, today, today));
+  if (types.length && !inBar) addButton(head, add).addClass("wi-add-top");
   listCard("overdue", "Atrasados", data.overdue, "Nada atrasado.", (i) => i.end);
   listCard("week", `Próximos ${WEEK_DAYS} dias`, data.week, "Nada marcado.", (i) => dateWithin(i, addDays(today, 1), addDays(today, WEEK_DAYS)));
   listCard("doing", "Fazendo", data.doing, "Nada em andamento.", (i) => i.end);

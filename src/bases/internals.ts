@@ -4,7 +4,7 @@ import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesV
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
 import { addButton } from "../views/draft";
-import { FIXED } from "./templates";
+import { FIXED, isHubHome } from "./templates";
 
 /** O que a nossa tabela sabe de cada linha, além do que o Bases guarda. */
 export interface RowInfo {
@@ -55,7 +55,7 @@ export interface NativeController extends QueryController {
   setQuery(query: BaseQuery): void;
   getEphemeralState(): Record<string, unknown>;
   setEphemeralState(state: unknown): void;
-  searchMenu?: { open(): void };
+  searchMenu?: { open(): void; close(): void };
   newItemMenu: { open(): Promise<void> };
   requestNotifyView(): void;
   notifyView(): void;
@@ -246,11 +246,17 @@ export function offerOnlyOurViews(app: App, c: NativeController, types: Readonly
 }
 
 const isFixed = (view: ViewConfig) => view.get(FIXED) === true;
+const isHome = (view: ViewConfig) => isHubHome(view.type, view.get(FIXED));
+
+/** A visualização aberta é o Início fixo do hub? */
+export function atHubHome(c: NativeController): boolean {
+  return !!c.query?.views.some((v) => v.name === c.viewName && isHome(v));
+}
 
 /** As visualizações da base, para desenhar as abas do hub. */
-export function hubTabs(app: App, c: NativeController): { name: string; icon: string; fixed: boolean }[] {
+export function hubTabs(app: App, c: NativeController): { name: string; icon: string; fixed: boolean; plain: boolean }[] {
   const bases = basesPlugin(app);
-  return (c.query?.views ?? []).map((v) => ({ name: v.name, icon: bases?.getRegistration?.(v.type)?.icon ?? "lucide-table", fixed: isFixed(v) }));
+  return (c.query?.views ?? []).map((v) => ({ name: v.name, icon: bases?.getRegistration?.(v.type)?.icon ?? "lucide-table", fixed: isFixed(v), plain: isHome(v) }));
 }
 
 /** Põe uma visualização criada pelo usuário antes de outra, ou no fim. */
@@ -313,6 +319,8 @@ export function pinFixedViews(c: NativeController): void {
     const form = page as ViewForm;
     if (typeof picker.renderSuggestion === "function" && picker.chooser) pinInPicker(picker);
     else if (form.view && form.formEl && typeof form.addActions === "function") {
+      // nada a configurar: a seta do teclado e o botão direito também chegam aqui
+      if (isHome(form.view)) return;
       if (isFixed(form.view)) {
         form.moreButton = null;
         // o campo do layout é o segundo, logo depois do nome
@@ -345,6 +353,7 @@ function pinInPicker(picker: ViewPicker): void {
       // o ícone é a alça de arrastar: a cópia vem sem ela
       const icon = el.querySelector(".bases-toolbar-menu-item-info-icon");
       icon?.replaceWith(icon.cloneNode(true));
+      if (isHome(option.config)) el.querySelector(".bases-toolbar-menu-item-icon")?.remove();
       return;
     }
     // ao soltar, o Bases usa a posição dentro do grupo como se fosse a da lista inteira

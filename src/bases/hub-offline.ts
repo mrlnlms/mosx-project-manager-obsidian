@@ -9,7 +9,7 @@ import { HubTabs } from "./hub-tabs";
 import { savedBase, type SavedBase, type SavedView } from "./offline";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
-import { FIXED, hubBase } from "./templates";
+import { FIXED, hubBase, isHubHome } from "./templates";
 
 /** O mesmo das tabelas de itens no seletor do Bases. */
 const TABLE_ICON = "folder-kanban";
@@ -78,13 +78,14 @@ export class OfflineHub extends Component {
     this.parent.toggleClass("wi-hub-with-tabs", asTabs);
     if (asTabs && bar.parentElement)
       new HubTabs(bar.parentElement, { select: (name) => this.select(name) }).draw(
-        this.base.views.map((v) => ({ name: v.name, icon: iconOf(v), fixed: isFixed(v) })),
+        this.base.views.map((v) => ({ name: v.name, icon: iconOf(v), fixed: isFixed(v), plain: isHubHome(v.type, v.options[FIXED]) })),
         view.name,
       );
     const picker = textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-views-menu" }), iconOf(view), view.name, (el) => this.openPicker(el));
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
     const partial = board && !view.exact;
-    this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);
+    // no Início não há botões a substituir
+    if (partial || !isHubHome(view.type, view.options[FIXED])) this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);
     if (!board) {
       this.notice(body.createDiv({ cls: "wi-hub-off" }), this.reason.text);
       return;

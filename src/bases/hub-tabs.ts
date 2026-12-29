@@ -5,6 +5,8 @@ export interface HubTab {
   name: string;
   icon: string;
   fixed: boolean;
+  /** Sem nada para configurar. */
+  plain: boolean;
 }
 
 interface HubTabsActions {
@@ -76,7 +78,7 @@ export class HubTabs {
     b.addEventListener("click", select);
     if (on) this.active = box;
     const { edit } = actions;
-    if (!edit) return box;
+    if (!edit || t.plain) return box;
     const configure = () => {
       select();
       // selecionar redesenha as abas

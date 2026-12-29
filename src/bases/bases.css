@@ -380,3 +380,8 @@
   margin-inline: var(--size-4-1);
   background: var(--background-modifier-border-hover);
 }
+
+/* Início do hub: na barra, só a contagem e o New */
+.wi-hub-home .bases-toolbar .bases-toolbar-item:not(.bases-toolbar-views-menu, .bases-toolbar-result-count, .bases-toolbar-new-item-menu) {
+  display: none;
+}

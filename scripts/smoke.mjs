@@ -439,7 +439,18 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("gravação", async () => (await disk(id))[key] === addDays(old[key], dir));
     });
 
-    await check("início: cartões batem com os itens; clique abre o painel; adicionar cria hoje", async () => {
+    /** A janela de item novo, quando abrir. */
+    const newItem = async () => {
+      const box = await until("janela de item novo", () => document.querySelector(".wi-new-item"));
+      const set = (el, value) => {
+        el.value = value;
+        for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
+      };
+      // o Obsidian põe outro select ao lado, só para medir a largura
+      const [type, status] = [...box.querySelectorAll("select")].filter((e) => e.options.length > 1);
+      return { box, set, type, status, title: box.querySelector(".wi-prompt-input"), text: box.querySelector("textarea"), parent: box.querySelector(".wi-new-item-parent"), dates: () => [...box.querySelectorAll('input[type="date"], input[type="datetime-local"]')], create: () => box.querySelector(".mod-cta").click(), close: () => box.querySelector(".modal-header-button").click() };
+    };
+    await check("início: cartões batem com os itens; clique abre o painel; adicionar abre a janela", async () => {
       await show("dashboard");
       const today = new Date();
       const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -450,13 +461,13 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(count("doing") === doing && count("overdue") === late, `fazendo ${count("doing")}/${doing}, atrasados ${count("overdue")}/${late}`);
       const before = count("today");
       root.querySelector('[data-card="today"] .wi-add-btn').click();
-      const input = await until("campo novo", () => root.querySelector('[data-card="today"] .wi-draft-title'));
-      input.value = "Criado no início";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const form = await newItem();
+      form.set(form.title, "Criado no início");
+      for (const e of form.dates()) form.set(e, day);
+      form.title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const made = await until("item gravado", () => store.index.all().find((i) => i.title === "Criado no início"));
-      assert(made.start === day && made.parent_id === PROJECT, "nasceu fora do lugar");
-      input.blur();
+      assert(made.start === day && made.end === day && made.parent_id === PROJECT, "nasceu fora do lugar");
+      assert(!document.querySelector(".wi-new-item"), "a janela não fechou");
       const row = await until("linha no cartão", () => count("today") === before + 1 && root.querySelector(`[data-card="today"] [data-id="${made.id}"]`));
       const had = app.workspace.getLeavesOfType("work-items-item").length;
       row.click();
@@ -809,11 +820,34 @@ async function inApp(DIR, VIEWS, PROJECT) {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       assert(!c.viewContainerEl.querySelector(".wi-add-btn"), "botão de adicionar repetido");
     });
-    await check("base Início: New abre o item no cartão Hoje", async () => {
+    await check("base Início: New abre a janela, com lugar e datas conforme o tipo", async () => {
       await board("Início", ".wi-dash-card");
       c.newItemMenu.open();
-      const input = await until("campo em Hoje", () => c.viewContainerEl.querySelector('[data-card="today"] .wi-draft-title'));
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const form = await newItem();
+      form.create();
+      assert(form.box.isConnected && form.title.hasClass("wi-invalid"), "criou sem nome");
+      assert(form.dates().every((e) => e.type === "date" && !e.value), "nasceu com data");
+      form.set(form.title, "Pela janela");
+      form.set(form.type, "meeting");
+      assert(form.dates().every((e) => e.type === "datetime-local" && e.value), "reunião sem hora");
+      form.set(form.type, "task");
+      assert(form.dates().every((e) => e.type === "date" && !e.value), "ficou com a data sugerida para reunião");
+      form.set(form.type, "project");
+      assert(!form.parent.offsetParent, "projeto dentro de outro item");
+      form.set(form.type, "activity");
+      form.create();
+      assert(form.box.isConnected, "criou atividade fora de projeto");
+      form.parent.click();
+      const choice = await until("projetos", () => [...document.querySelectorAll(".prompt .suggestion-item")].find((e) => e.textContent === store.get(PROJECT).title));
+      choice.click();
+      await until("projeto escolhido", () => form.parent.textContent === store.get(PROJECT).title);
+      form.set(form.status, "doing");
+      form.set(form.text, "Texto da janela");
+      form.create();
+      const made = await until("item gravado", () => store.index.all().find((i) => i.title === "Pela janela"));
+      assert(made.type === "activity" && made.parent_id === PROJECT && made.status === "doing" && made.description === "Texto da janela", JSON.stringify(made));
+      assert(!form.box.isConnected, "a janela não fechou");
+      await until("disco", async () => (await disk(made.id))?.description === "Texto da janela");
       assert(!c.viewContainerEl.querySelector(".wi-add-btn"), "botão de adicionar repetido");
     });
     /** Abre "Adicionar visualização", lê os layouts oferecidos e desiste. */
@@ -987,7 +1021,9 @@ async function inApp(DIR, VIEWS, PROJECT) {
         leaf.view.reload();
         open();
         assert(names("wi-fixed") === FIXED && !group("views").length, `${names("wi-fixed")} | ${names("views")}`);
-        for (const name of FIXED.split(",")) {
+        assert(!group("wi-fixed")[0].querySelector(".bases-toolbar-menu-item-icon"), "Início com seta de configurar");
+        assert(!configure("Início").renderForm, "abriu a configuração do Início");
+        for (const name of FIXED.split(",").slice(1)) {
           const form = configure(name);
           assert(form.formEl.querySelector("input").value === name, `${name}: sem o nome`);
           assert(!form.formEl.querySelector(".combobox-button") && !form.moreButton, `${name}: dá para trocar o layout ou excluir`);
@@ -1040,6 +1076,25 @@ async function inApp(DIR, VIEWS, PROJECT) {
         h.selectView("Tabela");
       }
     });
+    await check("hub: no Início, a barra só tem a contagem e o New; a busca não vem junto", async () => {
+      const h = leaf.view.tab.controller;
+      const bar = () => [...h.viewHeaderEl.querySelectorAll(".bases-toolbar-item")].filter((e) => e.offsetParent).map((e) => e.className.match(/bases-toolbar-(views-menu|result-count|new-item-menu)/)?.[1] ?? e.className).join();
+      h.selectView("Tabela");
+      assert(bar().includes("sort"), "a Tabela perdeu a barra");
+      h.searchMenu.open();
+      h.updateSearchQuery("nada tem este nome");
+      h.selectView("Início");
+      await until("cartões", () => h.viewContainerEl.querySelector(".wi-dash-card"));
+      assert(bar() === "views-menu,result-count,new-item-menu", bar());
+      app.workspace.setActiveLeaf(leaf, { focus: true });
+      app.commands.executeCommandById("editor:open-search");
+      await sleep(50);
+      assert(!h.getSearchQuery() && !leaf.view.contentEl.querySelector(".bases-search-row").isShown(), "a busca continuou valendo");
+      h.viewHeaderEl.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
+      (await newItem()).close();
+      h.selectView("Tabela");
+      assert(bar().includes("sort"), "a Tabela ficou sem a barra");
+    });
     await check("hub: sem o Bases, só a tabela e os botões dão lugar ao aviso; ligar por ele traz tudo de volta", async () => {
       const bases = app.internalPlugins.getPluginById("bases");
       const tabs = () => app.workspace.getLeavesOfType("bases").length;
@@ -1055,7 +1110,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-kanban [data-id]"]]) {
           hub.select(name);
           await until(`sem o Bases: ${name}`, () => el.querySelector(sel));
-          assert(picker(el).textContent === name && el.querySelector(".wi-hub-off-bar button") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
+          assert(picker(el).textContent === name && !!el.querySelector(".wi-hub-off-bar button") === (name !== "Início") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
         }
         el.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
         const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
@@ -1107,6 +1162,9 @@ async function inApp(DIR, VIEWS, PROJECT) {
         };
         assert(names() === FIXED && !el.querySelector(".wi-hub-tabs-line"), names());
         assert(!picker(el).offsetParent, "o seletor continua à vista");
+        h.selectView("Início");
+        box("Início").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        assert(active() === "Início" && !box("Início").querySelector(".clickable-icon") && !menu._isOpen, "Início com configuração");
         for (const [name, sel] of [["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Tabela", ".wi-bases-title"]]) {
           box(name).querySelector("button").click();
           await until(name, () => active() === name && h.viewContainerEl.querySelector(sel));
@@ -1250,9 +1308,9 @@ async function inApp(DIR, VIEWS, PROJECT) {
     await plugin.store.flush();
     plugin.tables = real.tables;
     plugin.hub = real.hub;
-    for (const l of app.workspace.getLeavesOfType("work-items-hub-base")) l.view.reload?.();
-    plugin.settings.dataFolder = real.folder;
     plugin.settings.hubViews = real.hubViews;
+    for (const l of app.workspace.getLeavesOfType("work-items-hub-base")) l.view.mount?.();
+    plugin.settings.dataFolder = real.folder;
     await plugin.switchDataFolder();
     delete plugin.saveData;
     Element.prototype.setPointerCapture = real.capture;

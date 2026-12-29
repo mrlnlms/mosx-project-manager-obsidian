@@ -21,6 +21,7 @@ export interface NewItem {
   status?: Status;
   start?: string | null;
   end?: string | null;
+  description?: string;
   /** Posição entre os irmãos; sem isto vale a ordem natural (siblingOrder). */
   place?: "first" | "last";
 }
@@ -193,7 +194,7 @@ export class Store {
       deleted: false,
       depends_on: [],
       order,
-      description: null,
+      description: input.description?.trim() || null,
       category: input.type === "project" ? (input.category ?? null) : null,
     };
     this.assertValid(item);

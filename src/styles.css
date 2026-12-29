@@ -306,6 +306,32 @@
 .wi-prompt-input {
   width: 100%;
 }
+.wi-prompt-input.wi-invalid {
+  border-color: var(--text-error);
+}
+.wi-new-item .wi-prompt-input {
+  margin-bottom: var(--size-4-2);
+}
+.modal.wi-new-item .modal-content .setting-item {
+  align-items: center;
+  padding: var(--size-2-3) 0;
+  border: none;
+}
+.modal.wi-new-item .modal-content .setting-item:last-child {
+  margin-top: var(--size-4-2);
+}
+.wi-new-item-parent {
+  display: block;
+  max-width: 22em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wi-new-item-text {
+  width: 100%;
+  margin-top: var(--size-4-2);
+  resize: vertical;
+}
 .wi-suggest-path {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
@@ -1718,15 +1744,6 @@
   display: flex;
   align-items: center;
   gap: var(--size-4-2);
-}
-.wi-dash-draft {
-  display: flex;
-  gap: var(--size-4-1);
-  margin-bottom: var(--size-4-1);
-}
-.wi-dash-draft .wi-type-select {
-  flex: none;
-  width: auto;
 }
 
 /* no painel: os itens de dentro, na árvore nativa */

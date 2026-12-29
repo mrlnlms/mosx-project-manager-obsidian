@@ -120,7 +120,7 @@ Primeira visualização do hub e de um arquivo `.base` de itens novo, e `view: d
 - **Projetos:** quantas tarefas e reuniões já foram feitas, quantas estão atrasadas e o prazo. Dentro de um projeto, o cartão mostra as atividades dele.
 - **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem data:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período.
 
-Clique numa linha para editar no painel lateral; o botão direito traz as ações. Cada cartão mostra até 6 linhas, e **Mais N** abre a lista inteira. **+ Adicionar** cria o item com a data de hoje.
+Clique numa linha para editar no painel lateral; o botão direito traz as ações. Cada cartão mostra até 6 linhas, e **Mais N** abre a lista inteira. **+ Adicionar** (nas bases e no hub, **New**) abre uma janela com nome, tipo, onde fica, status, datas e descrição; só o nome é obrigatório, e Enter cria.
 
 ## 5. Apagar o teste
 
@@ -138,10 +138,10 @@ O plugin não sincroniza, mas convive com a sincronização do vault: se o arqui
 
 O seletor com o nome da visualização tem duas partes:
 
-- **Em cima, as fixas:** Início, Tabela, Quadro, Cronograma e Calendário. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar.
+- **Em cima, as fixas:** Início, Tabela, Quadro, Cronograma e Calendário. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só a contagem e o **New**.
 - **Abaixo da linha, as suas:** o que você criar em **Add view**, com o layout e os filtros que quiser. Dá para arrastar pelo ícone para reordenar, duplicar e excluir.
 
-As mesmas visualizações podem aparecer como **abas**, acima da barra: `Cmd+P` → **Work Items: Hub: alternar entre abas e seletor**, ou a opção **Visualizações do hub** nas configurações do plugin. A seta na aba aberta (ou o botão direito em qualquer uma) abre a configuração, o **+** cria e as suas podem ser arrastadas. Com o Bases desligado, só dá para trocar de aba.
+As mesmas visualizações podem aparecer como **abas**, acima da barra: `Cmd+P` → **Work Items: Hub: alternar entre abas e seletor**, ou a opção **Visualizações do hub** nas configurações do plugin. A seta na aba aberta (ou o botão direito em qualquer uma, menos o Início) abre a configuração, o **+** cria e as suas podem ser arrastadas. Com o Bases desligado, só dá para trocar de aba.
 
 A tela é a do Bases. Com ele desligado, Início, Quadro, Cronograma e Calendário continuam funcionando no hub; as tabelas e os botões da barra (busca, filtro, ordem…) dão lugar a um aviso com o botão **Ligar o Bases**, que traz tudo de volta na hora. Enquanto isso, ordem escolhida e filtros além de `==` e `!=` não valem. Blocos `base` dentro de notas só funcionam com o Bases ligado; os blocos `items` funcionam sempre.
 

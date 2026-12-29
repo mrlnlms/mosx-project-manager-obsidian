@@ -4,7 +4,7 @@ import { Component, ItemView, Notice, TFile, type ViewStateResult, type Workspac
 import type WorkItemsPlugin from "../main";
 import { OfflineHub, type OfflineReason } from "./hub-offline";
 import { HubTabs } from "./hub-tabs";
-import { basesEnabled, borrowBaseTab, enableBases, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
+import { atHubHome, basesEnabled, borrowBaseTab, enableBases, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { hubBase } from "./templates";
 
@@ -105,7 +105,7 @@ export class HubView extends ItemView {
     tab.saveQuery = (query) => {
       tab.query = query;
       c.setQuery(query);
-      this.drawTabs();
+      this.viewChanged();
       this.remember();
       for (const leaf of this.app.workspace.getLeavesOfType(HUB_VIEW)) if (leaf.view !== this && leaf.view instanceof HubView) leaf.view.reload();
     };
@@ -132,9 +132,9 @@ export class HubView extends ItemView {
     content.addChild(c);
     this.reload();
     this.select(this.plugin.hub?.view);
-    this.drawTabs();
+    this.viewChanged();
     const remember = () => {
-      this.drawTabs();
+      this.viewChanged();
       this.remember();
     };
     c.events.on("view-changed", remember);
@@ -148,12 +148,17 @@ export class HubView extends ItemView {
     const names = this.tab.controller.getQueryViewNames();
     // a visualização aberta aqui foi renomeada ou excluída na outra aba
     if (!names.includes(this.tab.controller.viewName)) this.select(names[0]);
-    this.drawTabs();
+    this.viewChanged();
   }
 
-  private drawTabs(): void {
+  private viewChanged(): void {
     const c = this.tab?.controller;
-    if (!c || !this.tabs) return;
+    if (!c) return;
+    const home = atHubHome(c);
+    this.contentEl.toggleClass("wi-hub-home", home);
+    // a busca aberta em outra visualização continuaria valendo, sem o campo à vista
+    if (home) c.searchMenu?.close();
+    if (!this.tabs) return;
     this.tabs.draw(hubTabs(this.app, c), c.viewName);
     if (this.tabs.active) moveViewForm(c, this.tabs.active);
   }
@@ -191,7 +196,8 @@ export class HubView extends ItemView {
 
   /** Chamado pelo comando nativo de busca (Cmd+F). */
   showSearch(): void {
-    this.tab?.controller.searchMenu?.open();
+    const c = this.tab?.controller;
+    if (c && !atHubHome(c)) c.searchMenu?.open();
   }
 }
 

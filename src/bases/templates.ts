@@ -4,6 +4,13 @@ import type { BasesPropertyId } from "obsidian";
 /** Marca, na configuração do hub, as visualizações que ele sempre tem. */
 export const FIXED = "fixed";
 
+const HOME_TYPE = "work-items-dashboard";
+
+/** O Início fixo do hub: um resumo, sem nada para configurar, filtrar nem buscar. */
+export function isHubHome(type: string, fixed: unknown): boolean {
+  return fixed === true && type === HOME_TYPE;
+}
+
 /** Colunas de uma tabela criada pelo seletor. */
 export const NEW_VIEW_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
 

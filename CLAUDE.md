@@ -53,7 +53,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Status não se propaga, nem por hierarquia nem por dependência.
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
-- Editar é no painel lateral ou no próprio lugar, não em modal.
+- Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início, que abre uma janela (`ui/new-item.ts`).
 - Fora do escopo: sincronização própria, recorrência, anexos, multiusuário.
 
 ## Blocos
