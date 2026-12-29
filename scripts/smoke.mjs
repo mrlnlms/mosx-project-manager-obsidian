@@ -983,7 +983,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       }
       assert([...indents.values()].every((xs) => Math.max(...xs) - Math.min(...xs) < 1), "recuo diferente no mesmo nível");
 
-      // nas linhas altas, tudo fica na altura da primeira linha de texto, inclusive a barra
+      // nas linhas altas, tudo fica no meio, inclusive a barra
       for (const height of ["medium", "extra", ""]) {
         view.set("rowHeight", height || null);
         c.query.save();
@@ -998,9 +998,18 @@ async function inApp(DIR, VIEWS, PROJECT) {
         const middle = (box) => box.top + box.height / 2 - top;
         const text = document.createRange();
         text.selectNodeContents(el.querySelector(".wi-bases-title .metadata-input-longtext"));
-        const parts = { nome: text.getClientRects()[0], barra: root.querySelector(`.wi-gantt-body [data-id="${entry.wi.item.id}"] .wi-gantt-bar`).getBoundingClientRect() };
+        const parts = { nome: text.getBoundingClientRect(), barra: root.querySelector(`.wi-gantt-body [data-id="${entry.wi.item.id}"] .wi-gantt-bar`).getBoundingClientRect() };
+        assert(parts.barra.height === { medium: 24, extra: 40 }[height] || (!height && parts.barra.height === 16), `barra de ${parts.barra.height} px na altura ${height || "comum"}`);
         for (const sel of [".wi-drag-handle svg", ".wi-check", ".wi-status-chip", ...(parent ? [".wi-tree-toggle svg"] : [])]) parts[sel] = el.querySelector(sel).getBoundingClientRect();
-        for (const [name, box] of Object.entries(parts)) assert(Math.abs(middle(box) - 15) <= 1.5, `${name} a ${middle(box)} px do topo na altura ${height || "comum"}`);
+        for (const [name, box] of Object.entries(parts)) assert(Math.abs(middle(box) - 15 * mult) <= 1.5, `${name} a ${middle(box)} px do topo na altura ${height || "comum"}`);
+        // clicar para editar não tira o texto do lugar
+        const name = el.querySelector(".wi-bases-title .metadata-input-longtext");
+        const before = text.getBoundingClientRect().top;
+        name.focus();
+        text.selectNodeContents(name);
+        const moved = text.getBoundingClientRect().top - before;
+        name.blur();
+        assert(Math.abs(moved) <= 1, `o nome andou ${moved} px ao editar na altura ${height || "comum"}`);
       }
 
       // com pouco espaço para o nome, os botões só ocupam lugar com o cursor na linha
@@ -1011,6 +1020,17 @@ async function inApp(DIR, VIEWS, PROJECT) {
         info.customWidth = width;
         c.view.updateVirtualDisplay();
         assert(buttons().every((w) => w > 0 === shown) || root.querySelector(".bases-tr:hover"), `nome com ${width} px: botões ${shown ? "sumiram" : "à vista"}`);
+      }
+      // a seta: ao lado do nome quando cabe; na coluna estreita, encostada nos outros botões
+      const lone = [...root.querySelectorAll(".bases-tbody .wi-bases-title")].find((x) => x.querySelector(".metadata-input-longtext").textContent.length < 25);
+      const gaps = () => {
+        const [name, open, actions] = [".bases-metadata-value", ".wi-bases-icons", ".wi-bases-actions"].map((sel) => lone.querySelector(sel).getBoundingClientRect());
+        return { name: open.left - name.right, actions: actions.left - open.right };
+      };
+      for (const [width, near] of [[600, "name"], [250, "actions"]]) {
+        info.customWidth = width;
+        c.view.updateVirtualDisplay();
+        assert(Math.abs(gaps()[near]) <= 3, `seta longe com ${width} px: ${JSON.stringify(gaps())}`);
       }
       info.customWidth = wide;
       c.view.updateVirtualDisplay();

@@ -330,7 +330,6 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private drawDates(): void {
       if (!this.dates || !this.containerEl.isShown()) return;
       const h = this.rowHeight();
-      const line = this.getRowBaseHeight();
       const { top: origin, height } = this.containerEl.getBoundingClientRect();
       const rows: PlacedRow[] = [];
       const bands: { top: number; height: number }[] = [];
@@ -340,7 +339,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         const entries = g.entries as ItemEntry[];
         bands.push({ top, height: entries.length * h });
         entries.forEach(({ wi }, n) => {
-          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + n * h + line / 2 });
+          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + (n + 0.5) * h });
         });
       });
       const { zoom } = parseConfig({ view: "gantt", zoom: this.config.get("zoom") ?? undefined });
@@ -352,7 +351,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         bands,
         items: this.all.map((r) => r.item),
         rowHeight: h,
-        line,
+        // cresce menos que a linha: 16, 24, 32 e 40 px nas quatro alturas
+        barHeight: 16 + 8 * Math.log2(this.getRowHeightMult()),
         height,
         zoom,
         ctx: this.ctx,
@@ -422,9 +422,9 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         before.empty();
         after.empty();
         actions.empty();
+        this.iconButton(after, "arrow-up-right", "Abrir no painel", () => void editItem(plugin, item));
         this.drawActions(actions, item);
         this.drawLead(before, entry, folded);
-        this.iconButton(after, "arrow-up-right", "Abrir no painel", () => void editItem(plugin, item));
       };
       return cell;
     }

@@ -37,7 +37,8 @@ export class HubScopeBar extends Component {
       const b = item.createDiv({ cls: "text-icon-button", attr: { tabindex: "0", role: "button", "aria-haspopup": "dialog" } });
       setIcon(b.createSpan({ cls: "text-button-icon" }), icon);
       b.createSpan({ cls: "text-button-label" });
-      setIcon(b.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevron-down");
+      // o de itens fica entre Sort e Group, que não têm seta
+      if (which === "project") setIcon(b.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevron-down");
       b.addEventListener("click", () => this.toggle(b, fill));
       b.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" && e.key !== " ") return;

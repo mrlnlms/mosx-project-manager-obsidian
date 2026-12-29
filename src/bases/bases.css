@@ -5,7 +5,7 @@
   gap: var(--size-2-1);
   padding-inline: var(--size-2-1);
 }
-/* o editor nativo ocupa só o nome, para os ícones virem logo depois */
+/* o editor nativo ocupa só o nome */
 .wi-bases-title > .bases-metadata-value {
   flex: 0 1 auto;
   width: auto;
@@ -45,6 +45,7 @@
   opacity: 1;
   cursor: var(--cursor);
 }
+/* a seta de abrir no painel: logo depois do nome */
 .wi-bases-icons {
   display: flex;
   flex: none;
@@ -54,7 +55,14 @@
   display: flex;
   flex: none;
   align-items: center;
-  margin-inline-start: auto;
+  margin-inline: auto var(--size-2-2);
+}
+/* nome estreito: a seta se junta aos outros botões, no fim da coluna */
+.wi-narrow-name .bases-tbody .wi-bases-icons {
+  margin-inline: auto calc(-1 * var(--size-2-1)); /* sem o espaço que separa as partes da célula */
+}
+.wi-narrow-name .bases-tbody .wi-bases-actions {
+  margin-inline-start: 0;
 }
 /* nome estreito: em repouso fica só o que informa, a nota que existe */
 @media (hover: hover) {
@@ -102,30 +110,14 @@
   width: auto;
 }
 
-/* linhas altas (Row height): tudo fica na primeira linha, à mesma distância do topo que numa linha comum */
-.wi-bases-table.mod-multiline {
-  --wi-line: var(--bases-table-row-height); /* a comum: dentro das linhas, o Bases troca pela altura escolhida */
+/* linhas altas (Row height): tudo no meio; o texto que não cabe começa do alto, para não perder o começo */
+.wi-bases-table.mod-multiline .bases-tbody :is(.bases-table-cell, .wi-bases-title > .bases-metadata-value) {
+  align-items: safe center;
 }
-.wi-bases-table.mod-multiline .bases-tbody :is(.metadata-input-longtext, .date-input, .wi-bases-text) {
-  padding-block-start: calc((var(--wi-line) - 1lh) / 2);
-}
-.wi-bases-table.mod-multiline .bases-tbody .wi-bases-title > .bases-metadata-value {
-  align-items: start;
-}
-.wi-bases-table.mod-multiline .bases-tbody .wi-bases-lead > :not(.wi-check, .wi-drag-handle),
-.wi-bases-table.mod-multiline .bases-tbody :is(.wi-bases-icons, .wi-bases-actions, .wi-bases-draft) {
-  align-items: center;
-  height: var(--wi-line);
-}
-.wi-bases-table.mod-multiline .bases-tbody .wi-check {
-  margin-block-start: calc((var(--wi-line) - var(--checkbox-size)) / 2);
-}
-.wi-bases-table.mod-multiline .bases-tbody .wi-drag-handle {
-  align-items: start;
-  padding-block: 0;
-}
-.wi-bases-table.mod-multiline .bases-tbody .wi-drag-handle > svg {
-  height: var(--wi-line);
+/* em edição a célula cresce com o texto; sem um mínimo, ele pularia para o alto */
+.wi-bases-table.mod-multiline .bases-tbody .bases-td:focus-within > .bases-table-cell {
+  height: auto;
+  min-height: var(--bases-table-row-height);
 }
 
 /* status, tipo e colunas só de leitura */
@@ -452,10 +444,14 @@
   position: absolute;
 }
 .bases-view .wi-split-dates :is(.wi-gantt-bar, .wi-gantt-draw) {
-  top: calc(var(--wi-time-line) / 2 - 8px);
+  top: calc((var(--wi-time-row) - var(--wi-time-bar)) / 2);
+  height: var(--wi-time-bar);
+}
+.wi-split-dates .wi-gantt-draw::after {
+  line-height: var(--wi-time-bar);
 }
 .bases-view .wi-split-dates :is(.wi-gantt-milestone, .wi-gantt-point, .wi-gantt-link) {
-  top: calc(var(--wi-time-line) / 2 - 5px);
+  top: calc(var(--wi-time-row) / 2 - 5px);
 }
 .wi-split-dates .wi-gantt-row.wi-selected .wi-gantt-track {
   background: var(--bases-table-cell-background-selected);

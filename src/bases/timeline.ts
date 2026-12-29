@@ -15,7 +15,7 @@ export interface TimelineRows {
   version: number;
   /** Distingue as visualizações: entre duas do mesmo tipo, o Bases reaproveita a mesma. */
   view: string;
-  /** Linhas abertas, com o centro da primeira linha de texto de cada uma. */
+  /** Linhas abertas, com o centro de cada uma. */
   rows: PlacedRow[];
   /** As que estão perto da tela. */
   visible: ReadonlySet<Item>;
@@ -24,8 +24,7 @@ export interface TimelineRows {
   /** Com o que está recolhido: o eixo não muda ao abrir e recolher. */
   items: Item[];
   rowHeight: number;
-  /** Altura de uma linha comum: nas mais altas, a barra fica junto do nome, no alto. */
-  line: number;
+  barHeight: number;
   height: number;
   zoom: Zoom;
   ctx: ViewContext;
@@ -121,9 +120,9 @@ export class Timeline {
 
   draw(next: TimelineRows): void {
     if (this.busy) return;
-    const { ctx, rowHeight, line } = next;
+    const { ctx, rowHeight } = next;
     const room = this.scroller.clientWidth;
-    const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, line, next.height, room, next.bands]);
+    const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands]);
     if (layout !== this.drawn) this.drawAll(next, room);
     this.drawn = layout;
 
@@ -135,7 +134,7 @@ export class Timeline {
       keep.add(r.y);
       if (this.tracks.has(r.y)) continue;
       const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
-      row.setCssStyles({ top: `${r.y - line / 2}px`, height: `${rowHeight}px` });
+      row.setCssStyles({ top: `${r.y - rowHeight / 2}px`, height: `${rowHeight}px` });
       fillTrack(row.createDiv({ cls: "wi-gantt-track" }), this.body, svg, r.item, r.span, ctx, range);
       this.tracks.set(r.y, row);
     }
@@ -170,7 +169,8 @@ export class Timeline {
     drawAxis(scroller.createDiv({ cls: "wi-gantt-row wi-gantt-axis" }).createDiv({ cls: "wi-gantt-track" }), range, next.zoom);
     scroller.append(body);
     body.setCssStyles({ height: `${next.height}px` });
-    body.style.setProperty("--wi-time-line", `${next.line}px`);
+    body.style.setProperty("--wi-time-row", `${next.rowHeight}px`);
+    body.style.setProperty("--wi-time-bar", `${next.barHeight}px`);
     for (const { top: y, height } of next.bands) body.createDiv({ cls: "wi-time-band" }).setCssStyles({ top: `${y}px`, height: `${height}px` });
     const svg = (this.svg = body.createSvg("svg", { cls: "wi-gantt-links" }));
     svg.setAttribute("width", String(range.width));
