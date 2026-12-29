@@ -1023,7 +1023,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         for (const { el } of c.view.rows) {
           const row = root.querySelector(`.wi-gantt-body [data-id="${el.dataset.id}"]`);
           const name = row.querySelector(".wi-gantt-name");
-          assert(name?.textContent === store.get(el.dataset.id).title, "linha sem nome nas datas");
+          assert(name?.textContent.startsWith(store.get(el.dataset.id).title), "linha sem nome nas datas");
           const at = name.getBoundingClientRect();
           assert(at.left >= pane.left && at.right <= pane.right + 1, `${name.textContent} fora da tela`);
           const bar = row.querySelector(".wi-gantt-bar")?.getBoundingClientRect();
@@ -1130,6 +1130,46 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const end = Math.max(...view.rows.map((r) => r.el?.isConnected ? r.el.getBoundingClientRect().bottom : 0));
       assert(Math.abs(low.getBoundingClientRect().top - end) <= 2, `vão de ${low.getBoundingClientRect().top - end} px`);
       el.scrollTop = 0;
+    });
+    await check("base Gantt: a barra do projeto mostra folga, estouro e o que não tem data", async () => {
+      await board("Gantt", ".wi-split-dates .wi-gantt-row");
+      const root = c.viewContainerEl;
+      const view = c.query.views.find((v) => v.name === "Gantt");
+      const order = view.order;
+      const p = store.create({ type: "project", title: "Com folga", start: "2026-12-01", end: "2026-12-20" });
+      const t = store.create({ type: "task", title: "Dentro", parent_id: p.id, start: "2026-12-05", end: "2026-12-10" });
+      store.create({ type: "task", title: "Solta", parent_id: p.id });
+      try {
+        view.set("split", 1000);
+        view.order = ["note.title", "note.progress", "note.planned_start", "note.planned_end", "note.slack", "note.undated"];
+        c.query.save();
+        assert(view.order.every((x) => c.query.getPropertyConfig(x).displayName), "coluna sem nome");
+        await until("ícone de cálculo", () => c.view.header.cells.filter((x) => x.el.querySelector(".lucide-square-function")).length === 5);
+        await rowOf(p.id);
+        const line = (sel) => [...root.querySelectorAll(`.wi-gantt-body [data-id="${p.id}"] ${sel}`)];
+        const cells = async () => ["progress", "planned_start", "planned_end", "slack", "undated"].map((k) => root.querySelector(`.bases-tbody [data-id="${p.id}"] [data-property="note.${k}"]`)?.textContent).join("|");
+        await until("folga na barra", () => line(".wi-gantt-slack").length === 2);
+        assert(line(".wi-gantt-slack").map((x) => x.offsetWidth).join() === "40,100", "folga do tamanho errado");
+        assert(line(".wi-gantt-undated")[0]?.textContent === "1 sem data", "não diz o que falta datar");
+        await until("colunas", async () => (await cells()) === `0% · 0 de 2|${new Date(2026, 11, 5).toLocaleDateString()}|${new Date(2026, 11, 10).toLocaleDateString()}|10 dias · 1 sem data|1`);
+        store.update(t.id, { end: "2026-12-23" });
+        await until("estouro", () => line(".wi-gantt-slack").length === 1 && line(".wi-gantt-plan.mod-over")[0]?.offsetWidth === 30);
+        const [bar] = line(".wi-gantt-bar");
+        assert(Math.abs(line(".mod-over")[0].getBoundingClientRect().left - bar.getBoundingClientRect().right) <= 1 && line(".mod-over")[0].offsetHeight === bar.offsetHeight, "estouro fora da ponta da barra");
+        await until("coluna em negativo", async () => (await cells()).includes("−3 dias"));
+        store.update(t.id, { status: "done" });
+        await until("andamento", async () => (await cells()).startsWith("50% · 1 de 2"));
+        await until("disco", async () => (await disk(t.id))?.status === "done");
+        assert(!Object.keys(await disk(p.id)).some((k) => ["progress", "planned_start", "planned_end", "slack", "undated"].includes(k)), "gravou o calculado");
+        store.update(p.id, { start: null, end: null });
+        await until("só o planejado", () => line(".wi-gantt-plan.mod-only")[0]?.offsetWidth === 190 && !line(".wi-gantt-bar").length);
+        assert(store.get(p.id).start === null && store.get(p.id).end === null, "gravou o calculado");
+      } finally {
+        view.order = order;
+        view.set("split", null);
+        c.query.save();
+        store.remove(p.id);
+      }
     });
     await check("base calendário: New abre o dia e a opção de data vale", async () => {
       await board("Calendário", ".wi-cal");

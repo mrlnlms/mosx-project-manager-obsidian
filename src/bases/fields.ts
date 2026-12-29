@@ -1,4 +1,5 @@
 // Item ⇄ propriedades mostradas no Bases. Puro.
+import { planOf, slackDays } from "../model/plan";
 import type { ItemIndex } from "../model/tree";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
 import type { ItemPatch } from "../store/store";
@@ -30,6 +31,7 @@ export function editableFields(item: Item, labels: Labels): Fields {
 export function allFields(item: Item, index: ItemIndex, labels: Labels): Fields {
   const { ancestors } = index.pathOf(item.id);
   const project = index.projectOf(item.id);
+  const plan = planOf(index, item);
   return {
     ...editableFields(item, labels),
     category: project?.category ?? null,
@@ -37,6 +39,11 @@ export function allFields(item: Item, index: ItemIndex, labels: Labels): Fields 
     project: project?.title ?? null,
     path: ancestors.map((a) => a.title).join(" / ") || null,
     depends: index.dependencies(item.id).map((d) => d.title),
+    progress: plan && Math.round((plan.done / plan.total) * 100),
+    planned_start: plan?.start ?? null,
+    planned_end: plan?.end ?? null,
+    slack: plan && slackDays(item, plan),
+    undated: plan?.undated ?? null,
     item_id: item.id,
     project_id: project?.id ?? null,
     created: item.created || null,
@@ -45,7 +52,7 @@ export function allFields(item: Item, index: ItemIndex, labels: Labels): Fields 
 }
 
 /** Todas as propriedades de um item e o tipo que o Bases dá a cada uma: decide o ícone, as comparações e o campo do filtro. */
-export const FIELD_TYPES: Record<string, "text" | "multitext" | "date" | "datetime"> = {
+export const FIELD_TYPES: Record<string, "text" | "multitext" | "date" | "datetime" | "number"> = {
   title: "text",
   type: "text",
   status: "text",
@@ -55,6 +62,11 @@ export const FIELD_TYPES: Record<string, "text" | "multitext" | "date" | "dateti
   parent: "text",
   path: "text",
   depends: "multitext",
+  progress: "number",
+  planned_start: "date",
+  planned_end: "date",
+  slack: "number",
+  undated: "number",
   category: "text",
   description: "text",
   item_id: "text",
@@ -62,6 +74,9 @@ export const FIELD_TYPES: Record<string, "text" | "multitext" | "date" | "dateti
   created: "datetime",
   updated: "datetime",
 };
+
+/** Contas sobre o que está dentro do item, refeitas a cada mudança: nunca gravadas nem editáveis. */
+export const CALCULATED = new Set(["progress", "planned_start", "planned_end", "slack", "undated"]);
 
 /** O que sugerir ao preencher um filtro: os valores que existem. Tipo e status vêm inteiros, na ordem de sempre. */
 export function fieldValues(key: string, index: ItemIndex, labels: Labels): string[] {

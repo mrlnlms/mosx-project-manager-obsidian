@@ -1070,6 +1070,48 @@
 .wi-bar-done { --wi-bar: var(--color-green); }
 .wi-bar-cancelled { --wi-bar: var(--background-modifier-border); }
 
+/* prazo × planejado dentro: folga apagada, estouro listrado, e só o contorno em quem não tem as duas datas */
+.wi-gantt-bar {
+  overflow: hidden;
+}
+.wi-gantt-slack {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--background-primary) 65%, transparent);
+  pointer-events: none;
+}
+.wi-gantt-plan {
+  position: absolute;
+  top: 4px;
+  height: 16px;
+  border-radius: var(--radius-s);
+}
+.wi-gantt .wi-gantt-plan.mod-over {
+  z-index: 1;
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text-error) 75%, transparent) 0 3px, color-mix(in srgb, var(--text-error) 20%, transparent) 3px 7px);
+  cursor: var(--cursor-link);
+}
+.wi-gantt .wi-gantt-plan.mod-only {
+  background: none;
+  border: 1px dashed var(--wi-bar);
+  pointer-events: none;
+}
+.wi-gantt-undated {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* arrastando, as datas mudam: a diferença volta ao soltar */
+.wi-gantt-track:has(> .wi-dragging) :is(.wi-gantt-slack, .wi-gantt-plan, .wi-gantt-undated) {
+  visibility: hidden;
+}
+
 .wi-gantt-today {
   position: absolute;
   top: 0;

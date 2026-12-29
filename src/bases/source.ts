@@ -3,6 +3,7 @@ import { TFile, type BasesPropertyId, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import type { Item, ItemType } from "../model/types";
 import { STATUS_LABEL, TYPE_LABEL, newViewState, type ViewState } from "../views/shared";
+import { PROPERTY_LABELS } from "./templates";
 import { enterScope, inScope, scopeRoot } from "./scope";
 import { FIELD_TYPES, allFields, fieldValues, type Labels } from "./fields";
 import { makeEntry, missingInController, offerItemProperties, type ItemEntry, type NativeController, type QueryContext } from "./internals";
@@ -39,6 +40,8 @@ export class ItemSource {
     c.runQuery = (query) => {
       c.queue.stop();
       this.query = query;
+      // a base criada antes de uma propriedade existir não tem o nome dela
+      for (const [key, label] of Object.entries(PROPERTY_LABELS)) c.query?.getPropertyConfig?.(`note.${key}`).migrateDisplayName?.(label);
       this.state.filtered.fresh.clear();
       this.reload();
     };

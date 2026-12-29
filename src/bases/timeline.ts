@@ -1,9 +1,10 @@
 // Cronograma numa base: a tabela inteira à esquerda e, no painel ao lado, as datas das mesmas linhas.
 import type { Zoom } from "../blocks/config";
-import { ganttSpan, placeName } from "../model/calendar";
+import { placeName } from "../model/calendar";
+import { planOf } from "../model/plan";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
-import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, timeRange, type PlacedRow, type TimeRange } from "../views/gantt";
+import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
 import type { ViewContext } from "../views/shared";
 
 /** Sem largura escolhida, as datas ficam ao menos com este pedaço da tela. */
@@ -170,12 +171,18 @@ export class Timeline {
 
   private addName(track: HTMLElement, { item, span, y }: PlacedRow, ctx: ViewContext, range: TimeRange): void {
     const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}`, text: item.title });
+    const plan = planOf(ctx.plugin.store.index, item);
+    if (plan?.undated) el.createSpan({ cls: "wi-gantt-name-note", text: ` · ${undatedLabel(plan)}` });
     let bar = null;
+    // sem data própria, o nome vai no planejado
+    if (!span.from && plan?.start && plan.end) bar = { start: range.x(plan.start), end: range.x(plan.end) + range.px };
     if (span.from && span.to) {
       const start = range.x(span.from);
       const middle = start + range.px / 2;
       bar = span.shape === "bar" ? { start, end: range.x(span.to) + range.px } : { start: middle + 5 + LINK_ROOM, end: middle + 5 + LINK_ROOM };
-      // na linha sem data, o arraste que marca o período passa por baixo do nome
+    }
+    // na linha sem data, o arraste que marca o período passa por baixo do nome
+    if (bar) {
       el.addClass("mod-open");
       el.addEventListener("pointerdown", (e) => e.stopPropagation());
       el.addEventListener("click", () => void editItem(ctx.plugin, item));
@@ -207,7 +214,7 @@ export class Timeline {
     const old = this.view === next.view && (home === null || Math.abs(left - home) > 1) ? this.range : null;
     const top = this.table.scrollTop;
     this.view = next.view;
-    const range = (this.range = timeRange(next.items.map((i) => ganttSpan(i)), ctx.today, next.zoom, room));
+    const range = (this.range = timeRange(rowSpans(next.items, ctx), ctx.today, next.zoom, room));
     scroller.style.setProperty("--wi-gantt-width", `${range.width}px`);
     scroller.empty();
     body.empty();

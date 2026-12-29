@@ -14,7 +14,7 @@ import { renderKanban } from "../views/kanban";
 import { fmtDate, type CardFields, type RowGroup, type ViewContext } from "../views/shared";
 import { arrangeTree } from "./arrange";
 import { disableButtons, foldGroups, groupCollapsed, groupHeading, groupProperty, type BarButton, type ItemEntry, type NativeController } from "./internals";
-import { allFields } from "./fields";
+import { FIELD_TYPES, allFields } from "./fields";
 import { ItemSource, LABELS, type BaseStates } from "./source";
 import { GANTT_TYPE } from "./templates";
 
@@ -160,7 +160,7 @@ export function cardFields(plugin: WorkItemsPlugin, order: string[], label: (pro
       const fields = allFields(item, plugin.store.index, LABELS);
       return others.flatMap(({ prop, key }) => {
         const v = fields[key];
-        const text = prop.startsWith("formula.") ? formula(item, prop) : Array.isArray(v) ? v.join(", ") : key === "created" || key === "updated" ? fmtDate(String(v ?? "")) : String(v ?? "");
+        const text = prop.startsWith("formula.") ? formula(item, prop) : Array.isArray(v) ? v.join(", ") : FIELD_TYPES[key]?.startsWith("date") ? fmtDate(String(v ?? "")) : String(v ?? "");
         return text ? [{ label: label(prop), text }] : [];
       });
     },

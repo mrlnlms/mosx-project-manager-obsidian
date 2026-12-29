@@ -2,7 +2,7 @@
 import { Menu, Notice, setIcon, type App, type BasesAllOptions, type BasesEntryGroup, type BasesPropertyId, type QueryController } from "obsidian";
 import { parseConfig, type Column } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
-import { formatDate } from "../model/dates";
+import { formatDate, parseDate } from "../model/dates";
 import { ganttSpan } from "../model/calendar";
 import { isOverdue, keepOrder } from "../model/query";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
@@ -15,7 +15,7 @@ import {
 } from "../views/shared";
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
-import { editableFields, toChange, type Fields } from "./fields";
+import { CALCULATED, editableFields, toChange, type Fields } from "./fields";
 import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
 import { tableColumnSize } from "./boards";
 import { RAIL_PX, Timeline } from "./timeline";
@@ -87,8 +87,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       super(controller, dates?.table ?? el);
       this.dates = dates;
       this.containerEl.addClass("wi-bases-table");
-      this.app = this.itemsApp();
       this.source = new ItemSource(plugin, controller, states, () => this.openDraft("first"));
+      this.app = this.itemsApp();
       this.ctx = this.makeContext([], null, false);
       // o clique é dos botões; sem isto o cabeçalho também ordenaria
       this.headBox.addEventListener("click", (e) => e.stopPropagation());
@@ -156,7 +156,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         // recusado: a célula volta ao valor do item
         if (!saved) this.source.reload();
       };
-      return Object.create(app, { fileManager: { value: fileManager } }) as App;
+      // o do controlador já traz os tipos das propriedades dos itens: é deles o ícone de cada coluna
+      return Object.create(this.queryController.app, { fileManager: { value: fileManager } }) as App;
     }
 
     private changeType(item: Item, type: ItemType): Item {
@@ -305,6 +306,13 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           el.dataset.wiCls = cls;
         }
         el.dataset.id = draft ? "" : item.id;
+      }
+      // o ícone das fórmulas do Bases: estas colunas são contas, não campos para preencher
+      for (const { prop, el } of this.header.cells) {
+        const calculated = CALCULATED.has(prop.replace(/^note\./, ""));
+        const icon = el.querySelector<HTMLElement>(".bases-table-header-icon");
+        if (calculated && icon) setIcon(icon, "lucide-square-function");
+        el.title = calculated ? "Calculado sozinho pelo que está dentro do item" : "";
       }
       const title = this.header.cells.find((c) => c.prop === "note.title")?.el;
       // pela largura na tela: ela pode esticar até a borda
@@ -524,7 +532,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           if (ui && ui.type.parentElement === box) return;
           // A tabela nativa redesenha as células ao apertar o botão do mouse: refeito ali, o que está sob o cursor perderia o clique.
           const value = next.frontmatter[name];
-          const key = next.wi.draft ? null : name === "depends" ? this.dependsKey(next.wi.item) : String(value ?? "");
+          const key = next.wi.draft ? null : name === "depends" ? this.dependsKey(next.wi.item) : name === "slack" ? JSON.stringify([value, next.frontmatter.undated]) : name === "progress" ? JSON.stringify(plugin.store.index.inside(next.wi.item.id)) : String(value ?? "");
           if (key !== null && key === drawn) return;
           drawn = key;
           box.empty();
@@ -533,12 +541,25 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           const { item } = next.wi;
           if (name === "depends") renderDepends(box, item, plugin);
           else if (name === "status") box.createSpan({ cls: `wi-status-chip wi-chip-${item.status}`, text: STATUS_LABEL[item.status] });
+          else if (name === "slack") {
+            if (typeof value === "number") box.createSpan({ cls: value < 0 ? "wi-slack-over" : value ? "" : "wi-muted", text: `${String(value).replace("-", "−")} ${Math.abs(value) === 1 ? "dia" : "dias"}` });
+            const { undated } = next.frontmatter;
+            // com itens sem data, a folga pode ser menor do que parece
+            if (typeof value === "number" && undated) box.createSpan({ cls: "wi-muted", text: ` · ${String(undated)} sem data` });
+            box.title = box.getText();
+          } else if (name === "progress") {
+            if (typeof value !== "number") return;
+            const { done, total } = plugin.store.index.inside(item.id);
+            box.createSpan({ text: `${value}%` });
+            box.createSpan({ cls: "wi-muted", text: ` · ${done} de ${total}` });
+          } else if (name === "planned_start" || name === "planned_end") box.setText(value ? parseDate(String(value)).toLocaleDateString() : ""); // como as datas nativas ao lado
           else if (name === "type") {
             const label = box.createSpan({ cls: "wi-type-label" });
             typeIcon(label, item.type);
             label.appendText(TYPE_LABEL[item.type]);
           } else {
             box.setText(key ?? "");
+            box.toggleClass("wi-muted", value === 0);
             box.title = choose ? "" : box.getText();
           }
         },

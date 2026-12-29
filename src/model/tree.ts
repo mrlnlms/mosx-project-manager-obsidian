@@ -1,5 +1,22 @@
 // Índices e regras de hierarquia. Puro.
+import { dayOf } from "./dates";
 import type { Item, ItemType } from "./types";
+
+/** O que está dentro de um item, em todos os níveis. */
+export interface Inside {
+  /** Do primeiro ao último dia; null se nada tem data. */
+  start: string | null;
+  end: string | null;
+  total: number;
+  done: number;
+  /** Quantos, ainda não feitos, não têm data nenhuma. */
+  undated: number;
+}
+
+/** O que conta no andamento e no planejado de quem está acima. */
+export function isWork(i: Item): boolean {
+  return (i.type === "task" || i.type === "meeting") && i.status !== "cancelled";
+}
 
 export interface PathInfo {
   /** Ancestrais da raiz até o pai (sem o próprio item). */
@@ -42,6 +59,7 @@ export class ItemIndex {
   /** Filhos por pai; chave null = raízes (inclui órfãos). */
   private readonly kids = new Map<string | null, Item[]>();
   private readonly pathCache = new Map<string, PathInfo>();
+  private readonly insideCache = new Map<string, Inside>();
   /** Um item de cada ciclo de pais (edição externa, sincronização), mostrado como raiz para o resto não sumir. */
   private readonly cut = new Set<string>();
 
@@ -165,6 +183,32 @@ export class ItemIndex {
     };
     this.pathCache.set(id, info);
     return info;
+  }
+
+  inside(id: string): Inside {
+    const cached = this.insideCache.get(id);
+    if (cached) return cached;
+    const sum: Inside = { start: null, end: null, total: 0, done: 0, undated: 0 };
+    const add = (from: string | null, to: string | null) => {
+      if (from && (!sum.start || from < sum.start)) sum.start = from;
+      if (to && (!sum.end || to > sum.end)) sum.end = to;
+    };
+    for (const c of this.children(id)) {
+      const below = this.inside(c.id);
+      add(below.start, below.end);
+      sum.total += below.total;
+      sum.done += below.done;
+      sum.undated += below.undated;
+      if (!isWork(c)) continue;
+      sum.total++;
+      if (c.status === "done") sum.done++;
+      const from = c.start ?? c.end;
+      const to = c.end ?? c.start;
+      if (from && to) add(dayOf(from), dayOf(to));
+      else if (c.status !== "done") sum.undated++;
+    }
+    this.insideCache.set(id, sum);
+    return sum;
   }
 
   /** Projeto a que o item pertence (ele mesmo, se for projeto). */

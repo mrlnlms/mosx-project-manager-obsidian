@@ -334,7 +334,7 @@
   padding-inline-start: 36px;
 }
 /* centro da linha, que aqui é mais alta */
-.bases-view .wi-gantt :is(.wi-gantt-bar, .wi-gantt-draw) {
+.bases-view .wi-gantt :is(.wi-gantt-bar, .wi-gantt-plan, .wi-gantt-draw) {
   top: calc(var(--bases-table-row-height) / 2 - 8px);
 }
 .bases-view .wi-gantt :is(.wi-gantt-milestone, .wi-gantt-point, .wi-gantt-link) {
@@ -443,7 +443,7 @@
 .bases-view .wi-split-dates .wi-gantt-body > .wi-gantt-row {
   position: absolute;
 }
-.bases-view .wi-split-dates :is(.wi-gantt-bar, .wi-gantt-draw) {
+.bases-view .wi-split-dates :is(.wi-gantt-bar, .wi-gantt-plan, .wi-gantt-draw) {
   top: calc((var(--wi-time-row) - var(--wi-time-bar)) / 2);
   height: var(--wi-time-bar);
 }
@@ -509,6 +509,19 @@
 .wi-rail .wi-gantt .wi-gantt-bar {
   background: color-mix(in srgb, var(--wi-bar) 38%, var(--background-primary));
   box-shadow: inset 3px 0 0 var(--wi-bar);
+}
+.wi-rail .wi-gantt .wi-gantt-slack.mod-start {
+  box-shadow: inset 3px 0 0 var(--wi-bar);
+}
+.wi-rail .wi-gantt .wi-gantt-plan.mod-over {
+  opacity: 0.6;
+}
+.wi-rail .wi-gantt-undated {
+  display: none;
+}
+.wi-gantt-name-note {
+  color: var(--text-muted);
+  font-weight: var(--font-normal);
 }
 /* abaixo da linha do texto: ao lado, a bolinha cobriria o nome que passa da ponta */
 .bases-view .wi-rail .wi-gantt-row .wi-gantt-link {
@@ -692,4 +705,12 @@
 }
 .wi-hub-pop button.wi-hub-option.is-active {
   color: var(--interactive-accent);
+}
+
+/* a tabela mede a coluna pelo maior valor, que é só o número */
+.is-measuring:is([data-property="note.slack"], [data-property="note.progress"]) .wi-bases-text {
+  min-width: 13em;
+}
+.wi-slack-over {
+  color: var(--text-error);
 }

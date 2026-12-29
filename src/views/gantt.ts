@@ -3,7 +3,9 @@ import { Menu, setIcon } from "obsidian";
 import type { Zoom } from "../blocks/config";
 import { dependencyConflict, dragDates, drawnDates, ganttSpan, withMargin, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
+import { planOf, planParts, slackDays } from "../model/plan";
 import { keepOrder } from "../model/query";
+import type { Inside } from "../model/tree";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
@@ -21,6 +23,8 @@ const DRAG_THRESHOLD = 3;
 const LABEL_EM = 18;
 /** Distância da bolinha de dependência até o fim da barra. */
 const LINK_GAP = 12;
+
+export const undatedLabel = ({ undated }: Inside) => `${undated} sem data`;
 
 interface GanttRow {
   item: Item;
@@ -47,6 +51,14 @@ export interface PlacedRow {
   item: Item;
   span: ReturnType<typeof ganttSpan>;
   y: number;
+}
+
+/** Os trechos do eixo que as linhas ocupam: as datas de cada item e o planejado dentro dele. */
+export function rowSpans(items: Item[], { plugin }: ViewContext): ReturnType<typeof ganttSpan>[] {
+  return items.flatMap((i) => {
+    const plan = planOf(plugin.store.index, i);
+    return [ganttSpan(i), ...(plan?.start ? [{ shape: "bar" as const, from: plan.start, to: plan.end }] : [])];
+  });
 }
 
 /** Do primeiro ao último dia dos itens, com folga; `room` é a largura que o eixo ao menos preenche. */
@@ -143,7 +155,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const { nameColumn } = ctx;
   const labelWidth = nameColumn?.width ?? LABEL_EM * parseFloat(getComputedStyle(el).fontSize || "13");
   const room = (el.clientWidth || 900) - labelWidth - (nameColumn ? 0 : 2);
-  const geo = timeRange(all.map((r) => r.span), ctx.today, zoom, room);
+  const geo = timeRange(rowSpans(all.map((r) => r.item), ctx), ctx.today, zoom, room);
   const { width } = geo;
 
   const scroller = el.createDiv({ cls: "wi-gantt", attr: { "data-wi-scroll": "gantt", "data-wi-origin": String(diffDays("2000-01-01", geo.from) * geo.px) } });
@@ -219,13 +231,50 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
   return label;
 }
 
-/** A barra (ou o marco) de um item, com os arrastes. */
+const days = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
+
+/** O que o título da barra diz do planejado dentro. */
+function planTip(item: Item, plan: Inside): string {
+  const lines: string[] = [];
+  if (plan.start && plan.end) {
+    lines.push(`Planejado dentro: ${fmtDate(plan.start)} → ${fmtDate(plan.end)}`);
+    const early = item.start ? diffDays(plan.start, item.start) : 0;
+    if (early > 0) lines.push(`Começa ${days(early)} antes`);
+    const slack = slackDays(item, plan);
+    if (slack) lines.push(slack > 0 ? `Folga no fim: ${days(slack)}` : `Passa do prazo: ${days(-slack)}`);
+  }
+  if (plan.undated) lines.push(`Sem data: ${plan.undated} de ${plan.total} itens`);
+  return lines.join("\n");
+}
+
+/** A barra (ou o marco) de um item, com os arrastes, e a diferença para o que está planejado dentro dele. */
 export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElement, item: Item, span: ReturnType<typeof ganttSpan>, ctx: ViewContext, geo: Geometry): void {
   enableDraw(track, item, ctx, geo);
-  if (span.shape === "none") return;
+  const plan = planOf(ctx.plugin.store.index, item);
+  const planned = plan ? planTip(item, plan) : "";
+  const parts = planParts(item, plan).map((p) => ({ ...p, left: geo.x(p.from), width: (diffDays(p.from, p.to) + 1) * geo.px }));
+  for (const p of parts) {
+    if (p.kind === "slack") continue;
+    const el = track.createDiv({ cls: `wi-gantt-plan mod-${p.kind} wi-bar-${item.status}` });
+    el.setCssStyles({ left: `${p.left}px`, width: `${p.width}px` });
+    if (p.kind === "only") continue; // por baixo do arraste que marca o período
+    el.title = `${item.title}\n${planned}`;
+    el.addEventListener("pointerdown", (e) => e.stopPropagation());
+    el.addEventListener("click", () => void editItem(ctx.plugin, item));
+  }
+  const tail = (x: number) => {
+    if (!plan?.undated) return;
+    const end = Math.max(x, ...parts.map((p) => p.left + p.width));
+    track.createSpan({ cls: "wi-gantt-undated", text: undatedLabel(plan) }).style.left = `${end + 2 * LINK_GAP}px`;
+  };
+  if (span.shape === "none") {
+    if (planned) track.title = planned;
+    if (parts.length) tail(0);
+    return;
+  }
   const from = span.from as string;
   const to = span.to as string;
-  const tip = `${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`;
+  const tip = [`${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`, planned].filter(Boolean).join("\n");
 
   let mark: HTMLElement;
   let endX: number;
@@ -235,6 +284,8 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
     mark.style.left = `${geo.x(from)}px`;
     mark.style.width = `${w}px`;
     endX = geo.x(from) + w;
+    for (const p of parts)
+      if (p.kind === "slack") mark.createDiv({ cls: `wi-gantt-slack${p.from === from ? " mod-start" : ""}` }).setCssStyles({ left: `${p.left - geo.x(from)}px`, width: `${p.width}px` });
     if (item.type !== "meeting") {
       mark.createDiv({ cls: "wi-gantt-handle wi-handle-start", attr: { "data-mode": "start", "aria-label": "Arrastar início" } });
       mark.createDiv({ cls: "wi-gantt-handle wi-handle-end", attr: { "data-mode": "end", "aria-label": "Arrastar fim" } });
@@ -245,6 +296,7 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
     endX = geo.x(from) + geo.px / 2 + 5;
   }
   mark.title = tip;
+  tail(endX);
   const link = track.createDiv({ cls: "wi-gantt-link", attr: { "aria-label": "Arraste até outra linha: ela passa a depender desta" } });
   link.style.left = `${endX + LINK_GAP}px`;
 

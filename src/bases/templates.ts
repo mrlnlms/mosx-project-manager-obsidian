@@ -26,38 +26,33 @@ export function newViewOrder(type: string): BasesPropertyId[] {
   return type === GANTT_TYPE ? ["note.title"] : TABLE_ORDER;
 }
 
-const PROPERTIES = `properties:
-  note.title:
-    displayName: Nome
-  note.type:
-    displayName: Tipo
-  note.status:
-    displayName: Status
-  note.start:
-    displayName: Início
-  note.end:
-    displayName: Fim
-  note.project:
-    displayName: Projeto
-  note.depends:
-    displayName: Depende de
-  note.parent:
-    displayName: Dentro de
-  note.path:
-    displayName: Caminho
-  note.category:
-    displayName: Categoria
-  note.description:
-    displayName: Descrição
-  note.created:
-    displayName: Criado em
-  note.updated:
-    displayName: Alterado em
-  note.item_id:
-    displayName: ID do item
-  note.project_id:
-    displayName: ID do projeto
-`;
+/** O nome de cada propriedade na tela. */
+export const PROPERTY_LABELS: Record<string, string> = {
+  title: "Nome",
+  type: "Tipo",
+  status: "Status",
+  start: "Início",
+  end: "Fim",
+  progress: "Andamento",
+  planned_start: "Início previsto",
+  planned_end: "Fim previsto",
+  slack: "Folga",
+  undated: "Itens sem data",
+  project: "Projeto",
+  depends: "Depende de",
+  parent: "Dentro de",
+  path: "Caminho",
+  category: "Categoria",
+  description: "Descrição",
+  created: "Criado em",
+  updated: "Alterado em",
+  item_id: "ID do item",
+  project_id: "ID do projeto",
+};
+
+const PROPERTIES = `properties:\n${Object.entries(PROPERTY_LABELS)
+  .map(([key, label]) => `  note.${key}:\n    displayName: ${label}\n`)
+  .join("")}`;
 
 const COLUMNS = `    order:
 ${TABLE_ORDER.map((p) => `      - ${p}\n`).join("")}    columnSize:

@@ -1,7 +1,7 @@
 // O que cada cartão do Início mostra. Puro.
 import { addDays, dayOf, diffDays, parseDate, timeOf } from "./dates";
 import { isOverdue } from "./query";
-import type { ItemIndex } from "./tree";
+import { isWork, type ItemIndex } from "./tree";
 import type { Item } from "./types";
 
 export const WEEK_DAYS = 7;
@@ -33,7 +33,7 @@ export function dateWithin(item: Item, from: string, to: string): string | null 
 }
 
 export function progress(index: ItemIndex, item: Item, today: string): Progress {
-  const inside = index.subtree(item.id).filter((i) => (i.type === "task" || i.type === "meeting") && i.status !== "cancelled");
+  const inside = index.subtree(item.id).filter(isWork);
   return { item, done: inside.filter((i) => i.status === "done").length, total: inside.length, overdue: inside.filter((i) => isOverdue(i, today)).length };
 }
 

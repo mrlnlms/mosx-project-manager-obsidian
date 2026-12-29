@@ -110,6 +110,8 @@ interface ViewConfig {
 
 interface ViewList {
   views: ViewConfig[];
+  /** `migrateDisplayName` só preenche o nome que falta. */
+  getPropertyConfig?(prop: string): { migrateDisplayName?(name: string): void };
   save(): void;
 }
 
