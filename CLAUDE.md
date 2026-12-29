@@ -68,7 +68,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 
 ## Bases (experimental, `src/bases/`)
 
-- Isolado: blocos `items`, hub e store não dependem dele. A tabela herda da nativa, sem alterar as outras bases.
+- **O hub oficial é `src/bases/hub.ts`**: a tela da base de itens numa aba sem arquivo, com a configuração em `data.json` (`hubBase`). Usa uma aba nativa que nunca é aberta (`borrowBaseTab`). O plugin tem que funcionar com o Bases desligado: aí entra o `OfflineHub` (`hub-offline.ts`), com a mesma aparência e os mesmos desenhos (`drawBoard`); tabela e botões da barra viram aviso com "Ligar o Bases", e `onBasesToggle` troca na hora. `offline.ts` só entende filtros simples. O anterior é o "Hub antigo" (`src/views/old-hub.ts`, tipo `work-items-hub`). Ele e as demais opções ficam até o usuário pedir para tirar, uma a uma.
+- Isolado: blocos `items`, hub antigo e store não dependem dele. A tabela herda da nativa, sem alterar as outras bases.
 - Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingInTable` e `missingInController` acusam e a view mostra um aviso.
 - Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
 - Toda gravação de célula passa pelo `processFrontMatter` trocado em `itemsApp`, que leva ao store; assim colar, limpar e desfazer nativos funcionam.

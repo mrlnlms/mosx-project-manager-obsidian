@@ -1,5 +1,6 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { registerBases } from "./bases";
+import { HUB_VIEW, HubView, hubMemory, openHub, type HubMemory } from "./bases/hub";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
@@ -13,7 +14,7 @@ import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from ".
 import { Store } from "./store/store";
 import type { HubState } from "./blocks/hub-config";
 import { isEmptyLayout, parseLayout, type TableLayout } from "./blocks/table-layout";
-import { HUB_VIEW, HubView, openHub } from "./views/hub";
+import { OLD_HUB_VIEW, OldHubView, openOldHub } from "./views/old-hub";
 import { ItemPanelView } from "./views/item-panel";
 import { VaultStorage } from "./vault-storage";
 
@@ -41,7 +42,9 @@ export default class WorkItemsPlugin extends Plugin {
   private tabs: Record<string, number> = {};
   /** Ordem, filtros e larguras de cada tabela (nota + hash do bloco + aba), gravados junto das configurações. */
   private tables: Record<string, unknown> = {};
-  /** Filtros de cada visualização do hub, gravados junto das configurações. */
+  /** Configuração do hub; null enquanto for a de fábrica. Gravada junto das configurações. */
+  hub: HubMemory | null = null;
+  /** Filtros de cada visualização do hub antigo, gravados junto das configurações. */
   hubFilters: unknown = null;
   private tabSaveTimer: number | null = null;
   private unwireStore: (() => void) | null = null;
@@ -80,9 +83,12 @@ export default class WorkItemsPlugin extends Plugin {
         }).open(),
     });
     this.registerView(HUB_VIEW, (leaf) => new HubView(leaf, this));
+    this.registerView(OLD_HUB_VIEW, (leaf) => new OldHubView(leaf, this));
     this.registerView(ITEM_VIEW, (leaf) => new ItemPanelView(leaf, this));
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
+    this.addRibbonIcon("history", "Hub antigo", () => void openOldHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
+    this.addCommand({ id: "open-old-hub", name: "Abrir hub antigo", callback: () => void openOldHub(this) });
     this.addCommand({
       id: "manage-note",
       name: "Gerenciar esta nota como projeto",
@@ -281,6 +287,12 @@ export default class WorkItemsPlugin extends Plugin {
     this.emitChange();
   }
 
+  saveHub(memory: HubMemory): void {
+    if (this.hub?.config === memory.config && this.hub.view === memory.view) return;
+    this.hub = memory;
+    this.persistSoon();
+  }
+
   saveHubFilters(filters: HubState): void {
     this.hubFilters = filters;
     this.persistSoon();
@@ -295,9 +307,10 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number>; hub?: unknown; tables?: Record<string, unknown> };
-    const { tabs, hub, tables, ...settings } = data;
+    const data = ((await this.loadData()) ?? {}) as Partial<WorkItemsSettings> & { tabs?: Record<string, number>; hub?: unknown; hubBase?: unknown; tables?: Record<string, unknown> };
+    const { tabs, hub, hubBase, tables, ...settings } = data;
     this.hubFilters = hub ?? null;
+    this.hub = hubMemory(hubBase);
     this.tabs = tabs && typeof tabs === "object" ? tabs : {};
     this.tables = tables && typeof tables === "object" ? tables : {};
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
@@ -309,6 +322,6 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   private persist(): Promise<void> {
-    return this.saveData({ ...this.settings, tabs: this.tabs, hub: this.hubFilters, tables: this.tables });
+    return this.saveData({ ...this.settings, tabs: this.tabs, hub: this.hubFilters, hubBase: this.hub ?? undefined, tables: this.tables });
   }
 }

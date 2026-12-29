@@ -115,7 +115,7 @@ Sem o Gantt: **⋯** na linha → **Adicionar dependência…**, ou o **+** do c
 
 ### Início
 
-Primeira aba do hub, primeira visualização de uma base de itens nova e `view: dashboard` nos blocos. São cartões com o que está em aberto:
+Primeira visualização do hub e de um arquivo `.base` de itens novo, e `view: dashboard` nos blocos. São cartões com o que está em aberto:
 
 - **Projetos:** quantas tarefas e reuniões já foram feitas, quantas estão atrasadas e o prazo. Dentro de um projeto, o cartão mostra as atividades dele.
 - **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem data:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período.
@@ -124,7 +124,7 @@ Clique numa linha para editar no painel lateral; o botão direito traz as açõe
 
 ## 5. Apagar o teste
 
-Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → aba **Tabela** → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
+Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → visualização **Todos** → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
 
 ## 6. Usar em mais de um aparelho
 
@@ -132,11 +132,19 @@ O plugin não sincroniza, mas convive com a sincronização do vault: se o arqui
 
 ---
 
+## Hub de projetos
+
+Ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**. Abre todos os itens numa aba, sem criar arquivo; se ela já estiver aberta, vai até ela. É a mesma tela de uma base de itens: o que a próxima seção diz sobre visualizações, filtros, ordem e colunas vale aqui. O que você mudar fica guardado, e o hub reabre na última visualização usada.
+
+A tela é a do Bases. Com ele desligado, Início, Quadro, Cronograma e Calendário continuam funcionando no hub; as tabelas e os botões da barra (busca, filtro, ordem…) dão lugar a um aviso com o botão **Ligar o Bases**, que traz tudo de volta na hora. Enquanto isso, ordem escolhida e filtros além de `==` e `!=` não valem. Blocos `base` dentro de notas só funcionam com o Bases ligado; os blocos `items` funcionam sempre.
+
+O hub anterior continua disponível: ícone **Hub antigo**, ou `Cmd+P` → **Work Items: Abrir hub antigo**.
+
 ## Itens no Bases (experimental)
 
-A tabela original do Bases, com os seus itens no lugar das notas, e mais início, quadro, calendário e Gantt. Não substitui nada: os blocos `items` e o hub continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
+A tabela original do Bases, com os seus itens no lugar das notas, e mais início, quadro, calendário e Gantt. Não substitui nada: os blocos `items` e o hub antigo continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
 
-- **Criar:** `Cmd+P` → **Work Items: Nova base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
+- **Criar:** `Cmd+P` → **Work Items: Criar arquivo .base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
 - **Separada das outras bases:** uma base de itens só oferece as visualizações de itens (Tabela, Início, Quadro, Calendário e Gantt), e as bases de notas não mostram nada do plugin. Por isso a base de itens nasce pelos comandos acima.
 - **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
 - **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. A ordem do Bases vale no quadro e no Gantt; o agrupamento, só na tabela. No Gantt, a coluna do nome acompanha a largura da coluna da primeira tabela da base. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.

@@ -1,4 +1,4 @@
-// Hub: aba própria com todos os projetos e itens, usando as mesmas views do bloco `items`.
+// Hub antigo (o oficial é `bases/hub.ts`): aba própria com todos os projetos e itens, usando as mesmas views do bloco `items`.
 import { ItemView, type WorkspaceLeaf } from "obsidian";
 import { ItemsBlock } from "../blocks/items-block";
 import {
@@ -18,13 +18,14 @@ import { parseBlock } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
 import { newViewState, type ViewState } from "./shared";
 
-export const HUB_VIEW = "work-items-hub";
+/** O valor é o de quando este era o único hub: abas abertas e filtros guardados dependem dele. */
+export const OLD_HUB_VIEW = "work-items-hub";
 
 class HubBlock extends ItemsBlock {
   private readonly filters: HubState;
 
   constructor(el: HTMLElement, plugin: WorkItemsPlugin) {
-    super(el, plugin, "", HUB_VIEW, null);
+    super(el, plugin, "", OLD_HUB_VIEW, null);
     this.filters = hubState(plugin.hubFilters);
   }
 
@@ -39,7 +40,7 @@ class HubBlock extends ItemsBlock {
 
   /** Fixa: a aba escolhida não muda quando um filtro muda. */
   protected override stateKey(): string {
-    return HUB_VIEW;
+    return OLD_HUB_VIEW;
   }
 
   /** Na tabela, projetos começam recolhidos (lista de projetos e itens soltos); o cronograma abre inteiro. */
@@ -94,7 +95,7 @@ class HubBlock extends ItemsBlock {
   }
 }
 
-export class HubView extends ItemView {
+export class OldHubView extends ItemView {
   constructor(
     leaf: WorkspaceLeaf,
     private readonly plugin: WorkItemsPlugin,
@@ -104,13 +105,13 @@ export class HubView extends ItemView {
   }
 
   getViewType(): string {
-    return HUB_VIEW;
+    return OLD_HUB_VIEW;
   }
   getDisplayText(): string {
-    return "Hub de projetos";
+    return "Hub antigo";
   }
   override getIcon(): string {
-    return "folder-kanban";
+    return "history";
   }
 
   override async onOpen(): Promise<void> {
@@ -120,10 +121,10 @@ export class HubView extends ItemView {
   }
 }
 
-export async function openHub(plugin: WorkItemsPlugin): Promise<void> {
+export async function openOldHub(plugin: WorkItemsPlugin): Promise<void> {
   const { workspace } = plugin.app;
-  const open = workspace.getLeavesOfType(HUB_VIEW)[0];
+  const open = workspace.getLeavesOfType(OLD_HUB_VIEW)[0];
   const leaf = open ?? workspace.getLeaf("tab");
-  if (!open) await leaf.setViewState({ type: HUB_VIEW, active: true });
+  if (!open) await leaf.setViewState({ type: OLD_HUB_VIEW, active: true });
   await workspace.revealLeaf(leaf);
 }

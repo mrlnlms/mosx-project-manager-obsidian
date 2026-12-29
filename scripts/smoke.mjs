@@ -78,7 +78,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     const l = (await app.vault.adapter.read(path)).split("\n").find((x) => x.includes(`"id":"${id}"`));
     return l ? JSON.parse(l) : null;
   };
-  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables };
+  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables, hub: plugin.hub };
   const back = app.workspace.activeLeaf;
   let leaf = null;
   let root = null;
@@ -120,6 +120,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
 
   try {
     plugin.saveData = async () => {};
+    plugin.hub = null;
     plugin.tables = {};
     Element.prototype.setPointerCapture = function (id) {
       if (id !== 77) real.capture.call(this, id); // ponteiro sintético não pode ser capturado
@@ -892,6 +893,112 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("quadro de volta", () => shown(".wi-kanban") && picker(shown(".bases-header")).textContent === "Quadro");
       plugin.tabs = kept;
     });
+    const HUB = "work-items-hub-base";
+    const openHub = async () => {
+      await leaf.setViewState({ type: HUB, active: true });
+      return until("hub", () => leaf.view.tab?.controller.view && leaf.view.tab.controller);
+    };
+    await check("hub: abre sem arquivo, com as visualizações da base e o estilo da aba do Bases", async () => {
+      const files = app.vault.getFiles().length;
+      const h = await openHub();
+      assert(h.getQueryViewNames().join() === "Início,Em aberto,Quadro,Cronograma,Calendário,Todos", h.getQueryViewNames().join());
+      await until("cartões", () => leaf.view.contentEl.querySelector(".wi-view-dashboard")?.childElementCount);
+      for (const [name, sel] of [["Em aberto", ".wi-bases-title"], ["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
+        h.selectView(name);
+        await until(`hub: ${name}`, () => h.viewContainerEl.querySelector(sel));
+      }
+      h.selectView("Todos");
+      await until("todos os itens", () => h.view.type === "work-items-table" && h.results.size === store.index.all().length);
+      assert(getComputedStyle(leaf.view.contentEl).padding === "0px", "sem o estilo da aba do Bases");
+      assert(leaf.view.containerEl.parentElement.querySelectorAll(":scope > .workspace-leaf-content").length === 1, "a aba nativa emprestada ficou à vista");
+      assert(app.vault.getFiles().length === files, "criou arquivo");
+    });
+    await check("hub: Cmd+F abre a busca", async () => {
+      app.workspace.setActiveLeaf(leaf, { focus: true });
+      app.commands.executeCommandById("editor:open-search");
+      const h = leaf.view.tab.controller;
+      await until("busca", () => leaf.view.contentEl.querySelector(".bases-search-row")?.isShown());
+      h.searchMenu.close();
+    });
+    await check("hub: colunas, visualização aberta e grupos recolhidos voltam ao reabrir", async () => {
+      let h = leaf.view.tab.controller;
+      const key = "bases-smoke";
+      h.getViewConfig().setOrder(["note.title", "note.status"]);
+      h.getViewConfig().setGroupBy({ property: "note.status", direction: "ASC" });
+      await until("guardou", () => plugin.hub?.view === "Todos" && plugin.hub.config.includes("groupBy"));
+      h.getGroupFolds().add(key);
+      h.saveGroupFolds();
+      await leaf.setViewState({ type: "empty" });
+      h = await openHub();
+      assert(h.viewName === "Todos" && h.getViewConfig().getOrder().join() === "note.title,note.status", `${h.viewName}: ${h.getViewConfig().getOrder()}`);
+      const folds = h.getGroupFolds();
+      const kept = folds.has(key);
+      folds.delete(key);
+      h.saveGroupFolds();
+      assert(kept, "esqueceu os grupos recolhidos");
+    });
+    await check("hub: duas abas abertas mostram a mesma configuração", async () => {
+      const second = app.workspace.getLeaf("tab");
+      try {
+        await second.setViewState({ type: HUB, active: true });
+        const other = await until("segunda aba", () => second.view.tab?.controller);
+        leaf.view.tab.controller.getViewConfig().setOrder(["note.title"]);
+        await until("mesma configuração", () => other.getViewConfig().getOrder().join() === "note.title");
+      } finally {
+        second.detach();
+      }
+    });
+    await check("hub: o seletor só oferece as nossas visualizações", async () => {
+      const { names } = await layouts(leaf.view.tab.controller);
+      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+    });
+    await check("hub: sem o Bases, só a tabela e os botões dão lugar ao aviso; ligar por ele traz tudo de volta", async () => {
+      const bases = app.internalPlugins.getPluginById("bases");
+      const tabs = () => app.workspace.getLeavesOfType("bases").length;
+      const before = tabs();
+      const command = () => !!app.commands.commands["work-items:new-base"];
+      // o cenário das duas abas pode ter deixado outra na frente, e bloco escondido não se desenha
+      app.workspace.setActiveLeaf(leaf, { focus: true });
+      try {
+        bases.disable();
+        const el = leaf.view.contentEl;
+        const hub = await until("hub sem o Bases", () => leaf.view.offline);
+        assert(!command() && !el.querySelector(".bases-toolbar-filter-menu"), "sobrou algo do Bases");
+        for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-kanban [data-id]"]]) {
+          hub.select(name);
+          await until(`sem o Bases: ${name}`, () => el.querySelector(sel));
+          assert(picker(el).textContent === name && el.querySelector(".wi-hub-off-bar button") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
+        }
+        const cards = [...el.querySelectorAll(".wi-kanban [data-id]")].map((e) => store.get(e.dataset.id).type);
+        assert(cards.every((t) => t === "task" || t === "meeting"), "o filtro do Quadro não valeu");
+        el.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
+        const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
+        input.value = "Criado sem o Bases";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        const made = await until("item gravado", () => store.index.all().find((i) => i.title === "Criado sem o Bases"));
+        await until("disco", () => disk(made.id));
+        input.blur();
+        hub.select("Todos");
+        const button = await until("aviso no lugar da tabela", () => el.querySelector(".bases-view > .wi-hub-off button"));
+        assert(el.querySelector(".wi-hub-off-bar button") && plugin.hub.view === "Todos", "sem aviso na barra, ou não lembrou a visualização");
+        button.click();
+        await until("Bases ligado pelo botão", () => bases.enabled);
+      } finally {
+        if (!bases.enabled) await bases.enable();
+      }
+      const h = await until("tela do Bases de volta", () => leaf.view.tab?.controller.view?.type.startsWith("work-items-") && leaf.view.tab.controller);
+      assert(h.viewName === "Todos", `voltou em ${h.viewName}`);
+      await until("itens", () => h.results.size === store.index.all().length);
+      assert(!leaf.view.contentEl.querySelector(".wi-hub-off-bar") && command(), "não voltou por inteiro");
+      await until("abas do Bases de volta", () => tabs() === before);
+      const { names } = await layouts(h);
+      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+    });
+    await check("hub antigo continua abrindo", async () => {
+      await leaf.setViewState({ type: "work-items-hub", active: true });
+      await until("hub antigo", () => leaf.view.getDisplayText() === "Hub antigo" && leaf.view.contentEl.querySelector(".wi-hub-filters"));
+    });
     await check("painel: o caminho leva ao pai ali mesmo e o sumário volta ao filho; projeto não tem caminho", async () => {
       const child = store.children(act)[0];
       await leaf.setViewState({ type: "work-items-item", active: true, state: { item: child.id } });
@@ -961,6 +1068,8 @@ async function inApp(DIR, VIEWS, PROJECT) {
     if (back) app.workspace.setActiveLeaf(back);
     await plugin.store.flush();
     plugin.tables = real.tables;
+    plugin.hub = real.hub;
+    for (const l of app.workspace.getLeavesOfType("work-items-hub-base")) l.view.reload?.();
     plugin.settings.dataFolder = real.folder;
     await plugin.switchDataFolder();
     delete plugin.saveData;

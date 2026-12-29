@@ -1,6 +1,6 @@
 // Tudo o que usamos do Bases e que NÃO é API pública fica aqui. Conferido no Obsidian 1.16.2.
 // Se um update mudar algo, `missingInTable` e `missingInController` acusam e a view mostra um aviso em vez de quebrar.
-import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile } from "obsidian";
+import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile, type View, type WorkspaceLeaf } from "obsidian";
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
 import { addButton } from "../views/draft";
@@ -42,7 +42,7 @@ export interface NativeController extends QueryController {
   initialScan: boolean;
   queryState: string;
   queue: { stop(): void };
-  view: BasesView | null;
+  view: (BasesView & { focus?(): void }) | null;
   viewContainerEl: HTMLElement;
   viewHeaderEl: HTMLElement;
   viewName: string;
@@ -51,6 +51,10 @@ export interface NativeController extends QueryController {
   events: { on(name: "view-changed", run: () => void): unknown; off(name: "view-changed", run: () => void): void };
   selectView(name: string): void;
   getQueryViewNames(): string[];
+  setQuery(query: BaseQuery): void;
+  getEphemeralState(): Record<string, unknown>;
+  setEphemeralState(state: unknown): void;
+  searchMenu?: { open(): void };
   newItemMenu: { open(): Promise<void> };
   requestNotifyView(): void;
   notifyView(): void;
@@ -60,6 +64,21 @@ export interface NativeController extends QueryController {
   getCurrentFile(): TFile | null;
   clearError(): void;
   update(): void;
+}
+
+/** O conteúdo de um `.base`, já lido; `toString` devolve o YAML. */
+interface BaseQuery {
+  toString(): string;
+}
+
+/** A aba nativa de um arquivo `.base`. */
+export interface NativeBaseTab extends View {
+  controller: NativeController;
+  contentEl: HTMLElement;
+  file: TFile | null;
+  query: BaseQuery | null;
+  setViewData(text: string, clear: boolean): void;
+  saveQuery(query: BaseQuery): void;
 }
 
 interface ViewConfig {
@@ -122,9 +141,18 @@ interface BasesPlugin {
   getRegistrations(): Record<string, BasesViewRegistration>;
 }
 
+interface InternalPlugins {
+  getPluginById(id: string): { enabled?: boolean; enable?(byUser: boolean): Promise<void>; instance?: Partial<BasesPlugin> } | null;
+  on?(name: "change", run: () => void): unknown;
+  off?(name: "change", run: () => void): void;
+}
+
+function basesHost(app: App): InternalPlugins | undefined {
+  return (app as App & { internalPlugins?: InternalPlugins }).internalPlugins;
+}
+
 function basesPlugin(app: App): Partial<BasesPlugin> | null {
-  const plugins = (app as App & { internalPlugins?: { getPluginById(id: string): { instance?: Partial<BasesPlugin> } | null } }).internalPlugins;
-  return plugins?.getPluginById("bases")?.instance ?? null;
+  return basesHost(app)?.getPluginById("bases")?.instance ?? null;
 }
 
 export function nativeTableRegistration(app: App): BasesViewRegistration | null {
@@ -255,7 +283,56 @@ export function makeEntry(ctx: QueryContext, app: App, file: TFile, fields: Fiel
   return entry;
 }
 
-/** Controladores de Bases abertos (abas `.base` e blocos dentro de notas). */
+export function basesEnabled(app: App): boolean {
+  return !!basesHost(app)?.getPluginById("bases")?.enabled;
+}
+
+/** Liga o Bases como o botão das configurações faria; null se este Obsidian não o tem. */
+export function enableBases(app: App): (() => Promise<void>) | null {
+  const bases = basesHost(app)?.getPluginById("bases");
+  if (typeof bases?.enable !== "function") return null;
+  return async () => {
+    await bases.enable?.(true);
+    if (!bases.enabled) throw new Error("o Obsidian não permitiu.");
+  };
+}
+
+/** Avisa quando o Bases é ligado ou desligado nas configurações. Devolve como parar. */
+export function onBasesToggle(app: App, run: (enabled: boolean) => void): () => void {
+  const host = basesHost(app);
+  if (typeof host?.on !== "function" || typeof host.off !== "function") return () => {};
+  let last = basesEnabled(app);
+  const changed = () => {
+    const now = basesEnabled(app);
+    if (now !== last) run((last = now));
+  };
+  host.on("change", changed);
+  return () => host.off?.("change", changed);
+}
+
+/** Uma aba nativa que nunca é aberta: o hub usa a tela dela (barra, seletor, busca) sem ter arquivo. */
+export function borrowBaseTab(app: App, leaf: WorkspaceLeaf): NativeBaseTab {
+  const { viewRegistry } = app as App & { viewRegistry?: { getViewCreatorByType?(type: string): ((leaf: WorkspaceLeaf) => View) | undefined } };
+  const create = viewRegistry?.getViewCreatorByType?.("bases");
+  if (!create) throw new Error("é preciso ligar o plugin nativo Bases (Obsidian 1.10 ou mais novo).");
+  const tab = create(leaf) as NativeBaseTab;
+  // toda view se põe na aba ao ser criada; esta sobraria embaixo da nossa
+  tab.containerEl.detach();
+  const missing: string[] = [];
+  for (const m of ["setViewData", "saveQuery"] as const) if (typeof tab[m] !== "function") missing.push(`tab.${m}`);
+  if (!(tab.contentEl instanceof HTMLElement)) missing.push("tab.contentEl");
+  if (!tab.controller) missing.push("tab.controller");
+  else {
+    missing.push(...missingInController(tab.controller));
+    for (const m of ["setQuery", "getEphemeralState", "setEphemeralState"] as const) if (typeof tab.controller[m] !== "function") missing.push(`controller.${m}`);
+    if (!canRememberView(tab.controller)) missing.push("controller.selectView");
+  }
+  if (missing.length) throw new Error(`esta versão do Obsidian mudou partes internas do Bases (${missing.join(", ")}).`);
+  tab.removeChild(tab.controller);
+  return tab;
+}
+
+/** Controladores de Bases abertos (abas `.base`, hub e blocos dentro de notas). */
 export function openControllers(app: App): NativeController[] {
   const out: NativeController[] = [];
   const visit = (c: Component & { _children?: Component[] }) => {

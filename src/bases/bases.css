@@ -162,7 +162,7 @@
   padding: var(--size-4-1) var(--size-2-3);
 }
 /* a tabela termina na última linha, e o New vem logo abaixo; cheia, ele fica no pé da tela */
-.workspace-leaf-content[data-type="bases"] .bases-view[data-view-type="work-items-table"] {
+.workspace-leaf-content[data-type="bases"] .bases-view[data-view-type="work-items-table"]:not(:has(> .wi-hub-off)) {
   flex: 0 1 auto;
   padding-bottom: var(--border-width); /* a borda da última linha */
 }
@@ -172,6 +172,37 @@
 .wi-bases-error {
   padding: var(--size-4-4);
   color: var(--text-muted);
+}
+
+/* hub com o Bases desligado: aviso no lugar dos botões da barra e no lugar da tabela */
+.wi-hub-off-bar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--size-4-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.wi-hub-off-bar > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wi-hub-off-bar > button {
+  flex: none;
+}
+.wi-hub-off {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-4-3);
+  height: 100%;
+  padding: var(--size-4-8) var(--size-4-4);
+  color: var(--text-muted);
+  text-align: center;
 }
 
 /* início, quadro e calendário: o respiro das visualizações nativas de cartões */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { arrangeTree, foldRows } from "../src/bases/arrange";
 import { allFields, editableFields, toChange, type Labels } from "../src/bases/fields";
+import { savedBase, simpleFilter } from "../src/bases/offline";
 import { newBase, projectBase } from "../src/bases/templates";
 import { parse } from "yaml";
 import { makeStore } from "./helpers";
@@ -85,4 +86,31 @@ it("as bases prontas são YAML válido", () => {
   const types = ["work-items-table", "work-items-kanban", "work-items-gantt", "work-items-calendar", "work-items-table"];
   expect(parse(newBase()).views.map((v: { type: string }) => v.type)).toEqual(["work-items-dashboard", ...types]);
   expect(parse(projectBase().replace(/```(base)?\n/g, "")).views.map((v: { type: string }) => v.type)).toEqual(types);
+});
+
+describe("base sem o Bases", () => {
+  const passes = (filter: unknown, fields: Record<string, unknown>) => {
+    const { test, exact } = simpleFilter(filter);
+    return [test(fields), exact];
+  };
+  it("entende comparações e grupos", () => {
+    expect(passes('status != "Feito"', { status: "Feito" })).toEqual([false, true]);
+    expect(passes("note.status == 'Feito'", { status: "Feito" })).toEqual([true, true]);
+    expect(passes({ or: ['type == "Tarefa"', 'type == "Reunião"'] }, { type: "Projeto" })).toEqual([false, true]);
+    expect(passes({ not: ['type == "Projeto"', { and: ['status == "Feito"'] }] }, { type: "Tarefa", status: "Feito" })).toEqual([false, true]);
+    expect(passes(undefined, {})).toEqual([true, true]);
+  });
+  it("o que não entende não esconde nada, e é acusado", () => {
+    expect(passes('path.contains("x")', {})).toEqual([true, false]);
+    expect(passes({ and: ['status == "Feito"', "project_id == this.item_id"] }, { status: "Fazendo" })).toEqual([false, false]);
+    expect(passes({ not: ['status == "Feito"', 'path.contains("x")'] }, { status: "Feito" })).toEqual([true, false]);
+  });
+  it("lê a base de fábrica por inteiro", () => {
+    const { views, titleLabel } = savedBase(parse(newBase()));
+    expect(views.map((v) => v.name)).toEqual(["Início", "Em aberto", "Quadro", "Cronograma", "Calendário", "Todos"]);
+    expect(views.every((v) => v.exact)).toBe(true);
+    expect(views[2].test({ type: "Projeto" })).toBe(false);
+    expect(titleLabel).toBe("Nome");
+    expect(savedBase(null).views).toEqual([]);
+  });
 });

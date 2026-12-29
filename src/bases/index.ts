@@ -1,14 +1,34 @@
-// Integração experimental com o Bases, isolada do resto: os blocos `items` e o hub não dependem dela.
-import { BasesView, Notice, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
+// Integração experimental com o Bases, isolada do resto: os blocos `items` e o hub antigo não dependem dela.
+import { BasesView, Component, Notice, type BasesViewFactory, type Editor, type QueryController } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { BOARDS, boardView } from "./boards";
-import { canRememberView, hideFromOtherBases, nativeTableClass, nativeTableRegistration, offerOnlyOurViews, openControllers, type NativeController, type NativeTableClass } from "./internals";
+import { basesEnabled, canRememberView, hideFromOtherBases, nativeTableClass, nativeTableRegistration, onBasesToggle, offerOnlyOurViews, openControllers, type NativeController, type NativeTableClass } from "./internals";
+import { HUB_VIEW, HubView } from "./hub";
 import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
 import { TABLE_VIEW, itemsTableClass } from "./table";
 import { NEW_VIEW_ORDER, newBase, projectBase } from "./templates";
 
+/** Liga a integração e acompanha o Bases: ao ser desligado, ele esquece as nossas visualizações. */
 export function registerBases(plugin: WorkItemsPlugin): void {
+  const { app } = plugin;
+  let part: Component | null = null;
+  const sync = () => {
+    if (part) plugin.removeChild(part);
+    part = basesEnabled(app) ? plugin.addChild(new Component()) : null;
+    if (part) integrate(plugin, part);
+  };
+  sync();
+  plugin.register(
+    onBasesToggle(app, () => {
+      sync();
+      for (const leaf of app.workspace.getLeavesOfType(HUB_VIEW)) if (leaf.view instanceof HubView) leaf.view.mount();
+    }),
+  );
+}
+
+/** Tudo o que só vale com o Bases ligado; `part` sai quando ele é desligado. */
+function integrate(plugin: WorkItemsPlugin, part: Component): void {
   const { app } = plugin;
   // Obsidian anterior ao 1.10, ou Bases desligado
   if (typeof plugin.registerBasesView !== "function") return;
@@ -33,7 +53,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
     if (canRememberView(c)) stops.push(rememberView(plugin, c));
     prepared.set(c, () => stops.forEach((stop) => stop()));
   };
-  plugin.register(() => prepared.forEach((stop) => stop()));
+  part.register(() => prepared.forEach((stop) => stop()));
 
   const factoryOf =
     (type: string, create: (...args: Parameters<BasesViewFactory>) => BasesView): BasesViewFactory =>
@@ -72,7 +92,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
       }
   };
   app.workspace.onLayoutReady(refresh);
-  plugin.register(() => {
+  part.register(() => {
     for (const c of openControllers(app))
       if (c.view && own.has(c.view.type)) {
         c.removeChild(c.view);
@@ -85,7 +105,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
 
   plugin.addCommand({
     id: "new-base",
-    name: "Nova base de itens (experimental)",
+    name: "Criar arquivo .base de itens (experimental)",
     callback: async () => {
       try {
         let path = "Itens.base";
@@ -101,6 +121,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
     name: "Inserir base com os itens deste projeto (experimental)",
     editorCallback: (editor: Editor) => editor.replaceSelection(projectBase()),
   });
+  part.register(() => ["new-base", "insert-base"].forEach((id) => plugin.removeCommand(id)));
 }
 
 function unavailable(type: string, controller: QueryController, el: HTMLElement, reason: string): BasesView {
@@ -108,7 +129,7 @@ function unavailable(type: string, controller: QueryController, el: HTMLElement,
     type = type;
     constructor() {
       super(controller);
-      el.createDiv({ cls: "wi-bases-error", text: `Visualização de itens indisponível: ${reason} Os blocos items e o hub continuam funcionando.` });
+      el.createDiv({ cls: "wi-bases-error", text: `Visualização de itens indisponível: ${reason} Os blocos items e o hub antigo continuam funcionando.` });
     }
     onDataUpdated(): void {}
   }
