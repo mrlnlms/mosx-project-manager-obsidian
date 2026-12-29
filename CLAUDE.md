@@ -92,3 +92,11 @@ Sempre com `vault=Vault`: `eval code="<expr>"`, `dev:errors`, `dev:console level
 ## Commits
 
 `~/.claude/scripts/commit.sh "mensagem"`, conventional commits em português, sem emoji.
+
+## Em aberto
+
+- **Trocar o nome "Work Items".** Os repositórios já são `mosx-project-manager-obsidian` (este) e `mosx-project-manager-gdrive` (app do Google, em `~/Desktop/Work Items Drive`); o nome que aparece para o usuário ainda não foi definido. Falta trocar:
+  - Plugin: `id` e `name` no `manifest.json`, código, scripts, `COMO-USAR.md` e este arquivo. Mudar o `id` muda a pasta do plugin, os comandos e o tipo das visualizações nas bases já criadas.
+  - App do Google: título da página, código, e a pasta e a planilha no Drive. As que já existem são achadas pelo ID guardado: mudar o nome no código só vale para instalações novas.
+  - Pastas dos dois projetos no Desktop.
+- **README** nos dois repositórios.
