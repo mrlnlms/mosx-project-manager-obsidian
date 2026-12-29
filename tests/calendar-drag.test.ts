@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarDrag, weekSegments, withMargin } from "../src/model/calendar";
+import { calendarDrag, placeName, weekSegments, withMargin } from "../src/model/calendar";
 import { parseItem } from "../src/model/validate";
 import type { Item } from "../src/model/types";
 
@@ -88,5 +88,22 @@ describe("folga do eixo do Gantt", () => {
   });
   it("três dias na escala de dias", () => {
     expect(withMargin("2026-12-30", "2026-12-30", "day")).toEqual({ from: "2026-12-27", to: "2027-01-02" });
+  });
+});
+
+describe("nome do item no Cronograma sem a tabela", () => {
+  const at = (start: number, end: number, left = 0) => placeName({ start, end }, left, 500);
+  it("começa sempre no começo da barra, curta ou comprida", () => {
+    expect(at(100, 300)).toEqual({ at: "bar", x: 108, max: 392 });
+    expect(at(100, 130)).toEqual({ at: "bar", x: 108, max: 392 });
+  });
+  it("acompanha a rolagem sem pular, até a barra sair", () => {
+    expect(at(100, 300, 150)).toMatchObject({ at: "bar", x: 158 });
+    expect(at(100, 300, 298)).toMatchObject({ at: "bar", x: 306 });
+    expect(at(100, 300, 400)).toMatchObject({ at: "past", x: 408 });
+  });
+  it("na borda quando a barra ainda não apareceu", () => {
+    expect(at(600, 700)).toEqual({ at: "next", x: 8, max: 492 });
+    expect(at(495, 700)).toMatchObject({ at: "next", x: 8 });
   });
 });

@@ -978,7 +978,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(misaligned(root) < 1, "desalinhou com muitas colunas");
       const indents = new Map();
       for (const e of entries().filter((x) => x.wi.depth < 3)) {
-        const icon = root.querySelector(`.bases-tbody [data-id="${e.wi.item.id}"] .wi-bases-lead > :nth-child(4)`)?.getBoundingClientRect().left;
+        const icon = root.querySelector(`.bases-tbody [data-id="${e.wi.item.id}"] .wi-bases-lead > :nth-child(3)`)?.getBoundingClientRect().left;
         if (icon) indents.set(e.wi.depth, [...(indents.get(e.wi.depth) ?? []), icon]);
       }
       assert([...indents.values()].every((xs) => Math.max(...xs) - Math.min(...xs) < 1), "recuo diferente no mesmo nível");
@@ -1000,7 +1000,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         text.selectNodeContents(el.querySelector(".wi-bases-title .metadata-input-longtext"));
         const parts = { nome: text.getBoundingClientRect(), barra: root.querySelector(`.wi-gantt-body [data-id="${entry.wi.item.id}"] .wi-gantt-bar`).getBoundingClientRect() };
         assert(parts.barra.height === { medium: 24, extra: 40 }[height] || (!height && parts.barra.height === 16), `barra de ${parts.barra.height} px na altura ${height || "comum"}`);
-        for (const sel of [".wi-drag-handle svg", ".wi-check", ".wi-status-chip", ...(parent ? [".wi-tree-toggle svg"] : [])]) parts[sel] = el.querySelector(sel).getBoundingClientRect();
+        for (const sel of [".wi-drag-handle svg", ".wi-status-chip", ...(parent ? [".wi-tree-toggle svg"] : [])]) parts[sel] = el.querySelector(sel).getBoundingClientRect();
         for (const [name, box] of Object.entries(parts)) assert(Math.abs(middle(box) - 15 * mult) <= 1.5, `${name} a ${middle(box)} px do topo na altura ${height || "comum"}`);
         // clicar para editar não tira o texto do lugar
         const name = el.querySelector(".wi-bases-title .metadata-input-longtext");
@@ -1011,6 +1011,47 @@ async function inApp(DIR, VIEWS, PROJECT) {
         name.blur();
         assert(Math.abs(moved) <= 1, `o nome andou ${moved} px ao editar na altura ${height || "comum"}`);
       }
+
+      // sem a tabela: sobra a faixa, e os nomes vão para as datas, sempre no começo da barra
+      const toggle = () => root.querySelector(".bases-thead .wi-rail-toggle");
+      const before = view.get("split");
+      assert(!root.querySelector(".wi-check"), "caixa de seleção no Cronograma");
+      toggle().click();
+      await until("tabela recolhida", () => table().offsetWidth === 76 && root.querySelector(".wi-gantt-name[data-at]"));
+      const checkNames = () => {
+        const pane = gantt().getBoundingClientRect();
+        for (const { el } of c.view.rows) {
+          const row = root.querySelector(`.wi-gantt-body [data-id="${el.dataset.id}"]`);
+          const name = row.querySelector(".wi-gantt-name");
+          assert(name?.textContent === store.get(el.dataset.id).title, "linha sem nome nas datas");
+          const at = name.getBoundingClientRect();
+          assert(at.left >= pane.left && at.right <= pane.right + 1, `${name.textContent} fora da tela`);
+          const bar = row.querySelector(".wi-gantt-bar")?.getBoundingClientRect();
+          if (bar && name.dataset.at === "bar") assert(Math.abs(at.left - Math.max(bar.left, pane.left) - 8) <= 1, `${name.textContent} não começa no começo da barra`);
+        }
+      };
+      checkNames();
+      assert(root.querySelector('.wi-gantt-name[data-at="bar"]'), "nenhum nome na barra");
+      const { scrollLeft } = gantt();
+      for (const to of [0, 300, 99999]) {
+        gantt().scrollLeft = to;
+        gantt().dispatchEvent(new Event("scroll"));
+        checkNames();
+      }
+      gantt().scrollLeft = scrollLeft;
+      const rowsBefore = entries().length;
+      c.view.rows.find((r) => r.el.querySelector(".wi-tree-toggle svg")).el.querySelector(".wi-tree-toggle").click();
+      await until("recolher pela faixa", () => entries().length < rowsBefore);
+      c.view.rows.find((r) => r.el.querySelector(".wi-tree-toggle svg")).el.querySelector(".wi-tree-toggle").click();
+      await until("abrir pela faixa", () => entries().length === rowsBefore);
+      leaf.view.containerEl.querySelector(".wi-bases-foot .wi-bases-new").click();
+      await until("New traz a tabela", () => table().offsetWidth > 76 && root.querySelector(".wi-draft-title")?.offsetWidth);
+      root.querySelector(".wi-draft-title").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await until("rascunho fechado", () => !root.querySelector(".wi-draft-row"));
+      toggle().click();
+      await until("recolhida de novo", () => table().offsetWidth === 76);
+      toggle().click();
+      await until("tabela de volta", () => table().offsetWidth > 76 && !root.querySelector(".wi-gantt-name") && view.get("split") === before);
 
       // com pouco espaço para o nome, os botões só ocupam lugar com o cursor na linha
       const buttons = () => [".wi-bases-actions .wi-add-inside", ".wi-bases-icons .wi-icon-btn"].map((sel) => root.querySelector(sel).offsetWidth);
@@ -1300,7 +1341,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
           assert(form.formEl.querySelector("input").value === name, `${name}: sem o nome`);
           assert(!form.formEl.querySelector(".combobox-button") && !form.moreButton, `${name}: dá para trocar o layout ou excluir`);
         }
-        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 4, "sumiram as opções do Cronograma");
+        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 5, "sumiram as opções do Cronograma");
         await add("Minha A");
         await add("Minha B");
         open();

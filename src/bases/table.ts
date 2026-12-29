@@ -1,5 +1,5 @@
 // Tabela do Bases com os itens do store: herda da tabela nativa e acrescenta hierarquia, botões e arraste.
-import { Menu, Notice, setIcon, type App, type BasesEntryGroup, type BasesPropertyId, type QueryController } from "obsidian";
+import { Menu, Notice, setIcon, type App, type BasesAllOptions, type BasesEntryGroup, type BasesPropertyId, type QueryController } from "obsidian";
 import { parseConfig, type Column } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
@@ -16,15 +16,18 @@ import {
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { editableFields, toChange, type Fields } from "./fields";
-import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTable, type NativeTableClass } from "./internals";
+import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
 import { tableColumnSize } from "./boards";
-import { Timeline } from "./timeline";
+import { RAIL_PX, Timeline } from "./timeline";
 import type { PlacedRow } from "../views/gantt";
 import { ItemSource, LABELS, type BaseStates } from "./source";
 
 export const TABLE_VIEW = "work-items-table";
 /** Largura da tabela no Cronograma, na configuração da visualização. */
 const SPLIT_KEY = "split";
+/** `false` recolhe a tabela do Cronograma a uma faixa. */
+const TABLE_KEY = "show_table";
+export const TABLE_OPTION: BasesAllOptions = { type: "toggle", key: TABLE_KEY, displayName: "Mostrar a tabela", default: true };
 /** Colunas com o editor nativo do Bases. */
 const NATIVE = new Set(["start", "end", "description"]);
 /** O que a célula do nome tem além do texto: alça, caixa, seta, ícones e botões. */
@@ -64,8 +67,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private overlay: HTMLElement | null = null;
     /** Cronograma: o que as colunas deixam livre no painel da tabela, e fica com o nome. */
     private spare = 0;
-    /** A coluna que já soma `spare` à própria largura. */
-    private stretched: NativeTable["columnInfo"][string];
+    /** As colunas cuja largura já passa por `fitColumns`. */
+    private readonly fitted = new WeakSet<object>();
     private readonly foot = createDiv({ cls: "wi-bases-foot" });
     private readonly bulk = createDiv({ cls: "wi-bulk" });
     private readonly undatedNote = createSpan({ cls: "wi-muted wi-gantt-note" });
@@ -97,6 +100,11 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
 
     private get state(): ViewState {
       return this.source.state;
+    }
+
+    /** Cronograma com a tabela recolhida; a faixa é feita com a coluna do nome. */
+    private get rail(): boolean {
+      return !!this.dates && this.config?.get(TABLE_KEY) === false && this.data.properties.includes("note.title");
     }
 
     override onload(): void {
@@ -230,18 +238,24 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const box = this.headBox;
       box.empty();
       const place = box.createSpan({ cls: "wi-drag-handle" }); // só o espaço da alça das linhas
+      const { rail } = this;
+      // no Cronograma não há caixa de seleção, e o canto é do botão que esconde a tabela
+      if (this.dates)
+        this.iconButton(place, rail ? "panel-left-open" : "panel-left-close", rail ? "Mostrar a tabela" : "Esconder a tabela", () => this.config.set(TABLE_KEY, rail)).addClass("wi-rail-toggle");
       if (this.grouped)
-        toggleGroups(place, this.data.groupedData.some((g) => groupCollapsed(this, g)), (collapse) => {
+        toggleGroups(this.dates ? box : place, this.data.groupedData.some((g) => groupCollapsed(this, g)), (collapse) => {
           foldGroups(this, collapse);
           this.redraw();
         });
-      const check = box.createEl("input", { type: "checkbox", cls: "wi-check wi-check-all", attr: { "aria-label": "Selecionar tudo" } });
-      check.addEventListener("click", () => {
-        this.state.selected.clear();
-        if (check.checked) for (const r of this.all) if (!r.context) this.state.selected.add(r.item.id);
-        this.markSelection();
-        this.drawBulk();
-      });
+      if (!this.dates) {
+        const check = box.createEl("input", { type: "checkbox", cls: "wi-check wi-check-all", attr: { "aria-label": "Selecionar tudo" } });
+        check.addEventListener("click", () => {
+          this.state.selected.clear();
+          if (check.checked) for (const r of this.all) if (!r.context) this.state.selected.add(r.item.id);
+          this.markSelection();
+          this.drawBulk();
+        });
+      }
       toggleAll(box, this.all.filter((r) => r.hasKids).map((r) => r.item.id), { collapsed: this.collapsed() }, () => this.redraw());
     }
 
@@ -306,23 +320,32 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     /** Largura da coluna do nome e, no Cronograma, a da tabela. Devolve se algo mudou. */
     private fitName(): boolean {
       const name = this.columnInfo["note.title"];
-      if (!name) return this.dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY)) ?? false;
-      if (this.dates && name !== this.stretched) {
-        this.stretched = name;
-        const own = name.getWidth.bind(name);
-        name.getWidth = (min, max) => own(min, max) + this.spare;
-      }
+      const { dates, rail } = this;
+      if (dates) this.fitColumns();
+      if (!name) return dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), false) ?? false;
       const before = name.getWidth(this.minColWidth, this.maxColWidth);
       this.spare = 0;
       if (!name.customWidth) {
-        if (this.dates) name.customWidth = tableColumnSize(this.queryController.query?.views.find((v) => v.type === TABLE_VIEW)?.get("columnSize"));
+        if (dates) name.customWidth = tableColumnSize(this.queryController.query?.views.find((v) => v.type === TABLE_VIEW)?.get("columnSize"));
         // a tabela nativa só mede o texto
         else if (name.contentWidth && name.contentWidth !== this.nameWidth) this.nameWidth = name.contentWidth += NAME_EXTRAS_PX;
       }
-      const moved = this.dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY)) ?? false;
+      const moved = dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), rail) ?? false;
       // o pixel a menos é o mesmo que a tabela nativa deixa ao esticar a última coluna
-      if (this.dates) this.spare = Math.max(0, this.dates.table.clientWidth - 1 - this.columnsWidth());
+      if (dates && !rail) this.spare = Math.max(0, dates.table.clientWidth - 1 - this.columnsWidth());
       return name.getWidth(this.minColWidth, this.maxColWidth) !== before || moved;
+    }
+
+    /** Cronograma: a coluna do nome fica com a sobra; com a tabela recolhida, só ela tem largura. */
+    private fitColumns(): void {
+      for (const p of this.data.properties) {
+        const info = this.columnInfo[p];
+        if (!info || this.fitted.has(info)) continue;
+        this.fitted.add(info);
+        const own = info.getWidth.bind(info);
+        const isName = p === "note.title";
+        info.getWidth = (min, max) => (this.rail ? (isName ? RAIL_PX : 0) : own(min, max) + (isName ? this.spare : 0));
+      }
     }
 
     // ---------- datas (Cronograma) ----------
@@ -333,7 +356,13 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const { top: origin, height } = this.containerEl.getBoundingClientRect();
       const rows: PlacedRow[] = [];
       const bands: { top: number; height: number }[] = [];
+      const groups: { top: number; height: number; name: string }[] = [];
       this.data.groupedData.forEach((g, i) => {
+        const heading = this.groups[i].tableEl.querySelector(".bases-group-heading");
+        if (heading) {
+          const box = heading.getBoundingClientRect();
+          groups.push({ top: Math.round(box.top - origin), height: box.height, name: heading.querySelector(".bases-group-value")?.textContent ?? "" });
+        }
         if (groupCollapsed(this, g)) return;
         const top = Math.round(this.groups[i].tbodyEl.getBoundingClientRect().top - origin);
         const entries = g.entries as ItemEntry[];
@@ -349,6 +378,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         rows,
         visible: new Set(this.rows.map((r) => r.entry.wi.item)),
         bands,
+        names: this.rail,
+        groups,
         items: this.all.map((r) => r.item),
         rowHeight: h,
         // cresce menos que a linha: 16, 24, 32 e 40 px nas quatro alturas
@@ -414,7 +445,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         cell.el.querySelector("[contenteditable]")?.setAttribute("data-wi-key", `title:${item.id}`);
         const folded = hasKids && this.collapsed().has(item.id);
         const { orphan, cycle } = plugin.store.index.pathOf(item.id);
-        const key = [depth, hasKids, folded, this.showsType(), this.canDrag(), orphan, cycle, this.ctx.rootId].join();
+        const key = [depth, hasKids, folded, this.showsType(), this.rail, this.canDrag(), orphan, cycle, this.ctx.rootId].join();
         // os botões guardam o item: valem enquanto ele for o mesmo objeto
         if (key === last && item === lastItem) return;
         last = key;
@@ -443,15 +474,17 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         if (this.canDrag()) this.startDrag(e, item);
         else new Notice(`Para arrastar, tire ${this.grouped ? "o agrupamento" : "a ordenação"} desta visualização.`);
       });
-      const check = box.createEl("input", { type: "checkbox", cls: "wi-check", attr: { "aria-label": `Selecionar ${item.title}`, tabindex: "-1" } });
-      check.addEventListener("click", (e) => this.toggleSelected(item.id, check.checked, e.shiftKey));
-      box.createSpan().style.width = `${depth * INDENT_EM}em`;
+      if (!this.dates) {
+        const check = box.createEl("input", { type: "checkbox", cls: "wi-check", attr: { "aria-label": `Selecionar ${item.title}`, tabindex: "-1" } });
+        check.addEventListener("click", (e) => this.toggleSelected(item.id, check.checked, e.shiftKey));
+      }
+      box.createSpan({ cls: "wi-indent" }).style.width = `${depth * INDENT_EM}em`;
       treeToggle(box, hasKids ? folded : null, () => {
         const set = this.collapsed();
         if (!set.delete(item.id)) set.add(item.id);
         this.redraw();
       });
-      if (!this.showsType()) typeIcon(box, item.type);
+      if (!this.showsType() || this.rail) typeIcon(box, item.type);
       orphanMark(box, plugin.store.index, item);
     }
 
@@ -552,6 +585,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         const types = creatableTypes(this.ctx, inside);
         if (!types.length) return;
         if (inside) this.collapsed().delete(inside);
+        // a linha nova é escrita na tabela
+        if (this.rail) this.config.set(TABLE_KEY, true);
         this.state.draft = newDraft(this.ctx, types, { parent, place });
         this.redraw();
       }

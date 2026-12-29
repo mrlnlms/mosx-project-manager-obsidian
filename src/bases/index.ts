@@ -6,7 +6,7 @@ import { basesEnabled, canRememberView, hideFromOtherBases, nativeTableClass, na
 import { remountHubs } from "./hub";
 import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
-import { TABLE_VIEW, itemsTableClass } from "./table";
+import { TABLE_OPTION, TABLE_VIEW, itemsTableClass } from "./table";
 import { GANTT_TYPE, newBase, newViewOrder, projectBase } from "./templates";
 
 /** Liga a integração e acompanha o Bases: ao ser desligado, ele esquece as nossas visualizações. */
@@ -75,7 +75,7 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
     });
   };
   if (!plugin.registerBasesView(TABLE_VIEW, { name: "Tabela", icon: "folder-kanban", factory: tableOf(TABLE_VIEW, false), options: native?.options })) return;
-  const optionsOf = (board: Board) => (config: BasesViewConfig) => (board.type === GANTT_TYPE ? [...board.options, ...(native?.options?.(config) ?? [])] : board.options);
+  const optionsOf = (board: Board) => (config: BasesViewConfig) => (board.type === GANTT_TYPE ? [...board.options, TABLE_OPTION, ...(native?.options?.(config) ?? [])] : board.options);
   for (const board of BOARDS)
     plugin.registerBasesView(board.type, {
       name: board.name,

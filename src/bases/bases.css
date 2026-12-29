@@ -40,7 +40,7 @@
   justify-content: center;
   width: var(--size-4-5);
 }
-.wi-bases-lead .wi-drag-handle:has(.wi-toggle-groups) {
+.wi-bases-lead .wi-drag-handle:has(button) {
   align-items: center;
   opacity: 1;
   cursor: var(--cursor);
@@ -459,6 +459,94 @@
 .wi-split .bases-tbody .bases-tr.wi-hover,
 .wi-split-dates .wi-gantt-row.wi-hover .wi-gantt-track {
   background-color: var(--bases-table-row-background-hover);
+}
+
+/* Cronograma: sem a caixa de seleção, um respiro no lugar dela */
+.wi-split-table .wi-bases-lead .wi-drag-handle {
+  margin-inline: var(--size-2-1) var(--size-2-3);
+}
+.wi-rail .wi-bases-lead .wi-type-icon {
+  margin-inline-start: var(--size-2-2);
+}
+
+/* tabela recolhida: uma faixa com alça, seta e tipo; os nomes passam para as datas */
+.wi-rail .wi-split-table {
+  overflow-x: hidden;
+}
+.wi-rail .wi-split-bar {
+  pointer-events: none;
+}
+.wi-rail .bases-tbody .bases-td:not([data-property="note.title"]),
+.wi-rail .bases-thead .bases-td :is(.bases-table-header-icon, .bases-table-header-name, .bases-table-header-resizer),
+.wi-rail .bases-group-heading > :not(.collapse-icon) {
+  visibility: hidden;
+}
+.wi-rail .bases-group-heading .collapse-icon {
+  order: -1;
+  opacity: 1;
+}
+.wi-rail .wi-bases-title > :not(.wi-bases-lead),
+.wi-rail .wi-bases-lead .wi-indent {
+  display: none;
+}
+.wi-gantt-name {
+  position: absolute;
+  z-index: 2; /* sobre a barra e a linha de hoje */
+  left: 0;
+  top: 0;
+  line-height: var(--wi-time-row);
+  font-size: var(--bases-table-font-size);
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.wi-split-dates .wi-gantt-name.wi-gantt-name {
+  background: none;
+}
+/* barra em tom suave, com a cor cheia no começo: o nome se lê igual em cima dela e depois da ponta */
+.wi-rail .wi-gantt .wi-gantt-bar {
+  background: color-mix(in srgb, var(--wi-bar) 38%, var(--background-primary));
+  box-shadow: inset 3px 0 0 var(--wi-bar);
+}
+/* abaixo da linha do texto: ao lado, a bolinha cobriria o nome que passa da ponta */
+.bases-view .wi-rail .wi-gantt-row .wi-gantt-link {
+  z-index: 3;
+  top: calc((var(--wi-time-row) + var(--wi-time-bar)) / 2 - 4px);
+}
+.wi-gantt-name:is([data-at="past"], [data-at="next"], [data-at="none"]) {
+  color: var(--text-muted);
+  font-weight: var(--font-normal);
+}
+/* fora da tela, o clique abre o item; sobre a barra, quem recebe é ela, que também se arrasta */
+.wi-gantt-name.mod-open:is([data-at="past"], [data-at="next"]) {
+  pointer-events: auto;
+  cursor: var(--cursor-link);
+}
+.wi-gantt-name[data-at="past"]::before {
+  content: "← ";
+}
+.wi-gantt-name[data-at="next"]::after {
+  content: " →";
+}
+.wi-gantt-name.wi-bar-cancelled {
+  text-decoration: line-through;
+}
+.wi-gantt-row:has(.wi-dragging) .wi-gantt-name {
+  visibility: hidden;
+}
+.wi-time-group {
+  position: absolute;
+  width: 100%;
+}
+.wi-time-group > span {
+  position: sticky;
+  inset-inline-start: var(--size-4-2);
+  display: inline-block;
+  line-height: var(--bases-table-row-height, 30px);
+  font-size: var(--bases-group-heading-value-size);
+  font-weight: var(--bases-group-heading-value-weight);
 }
 
 /* quadro em faixas, numa aba própria: quem rola é ele, para o nome das colunas ficar */

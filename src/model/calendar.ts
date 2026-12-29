@@ -106,6 +106,28 @@ export function drawnDates(item: Item, from: string, to: string): { start: strin
   return a <= to ? { start: a, end: to } : { start: to, end: a };
 }
 
+/** Onde escrever o nome de um item no eixo do Cronograma. */
+export interface NamePlace {
+  /** `past` e `next` = a barra ficou para trás ou ainda não apareceu. */
+  at: "bar" | "past" | "next";
+  x: number;
+  /** Até onde o nome pode ir. */
+  max: number;
+}
+
+const NAME_PAD = 8;
+
+/**
+ * O nome começa sempre no começo da barra e, se não couber, passa da ponta. No trecho rolado
+ * (`left` a `left + room`) ele acompanha a barra; com ela fora da tela, fica na borda.
+ */
+export function placeName(bar: { start: number; end: number }, left: number, room: number): NamePlace {
+  const right = left + room;
+  const next = bar.start + NAME_PAD >= right; // só uma ponta à vista não comporta o nome
+  const x = Math.max(next ? left : bar.start, left) + NAME_PAD;
+  return { at: next ? "next" : bar.end <= left ? "past" : "bar", x, max: Math.max(0, right - x) };
+}
+
 export type DragMode = "move" | "start" | "end";
 
 function shift(s: string, days: number): string {

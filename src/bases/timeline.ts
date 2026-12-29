@@ -1,7 +1,8 @@
 // Cronograma numa base: a tabela inteira à esquerda e, no painel ao lado, as datas das mesmas linhas.
 import type { Zoom } from "../blocks/config";
-import { ganttSpan } from "../model/calendar";
+import { ganttSpan, placeName } from "../model/calendar";
 import type { Item } from "../model/types";
+import { editItem } from "../ui/actions";
 import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, timeRange, type PlacedRow, type TimeRange } from "../views/gantt";
 import type { ViewContext } from "../views/shared";
 
@@ -9,6 +10,10 @@ import type { ViewContext } from "../views/shared";
 const MIN_DATES = 1 / 3;
 /** O que sobra de cada lado ao arrastar a divisória até o fim, em px. */
 const MIN_PANE = 140;
+/** Tabela recolhida: cabem a alça, a seta e o ícone do tipo. */
+export const RAIL_PX = 76;
+/** Losango e bolinha não comportam o nome: ele vem depois da bolinha de dependência. */
+const LINK_ROOM = 12;
 
 export interface TimelineRows {
   /** Muda quando os itens mudam: aí tudo é refeito, e não só reposicionado. */
@@ -21,6 +26,9 @@ export interface TimelineRows {
   visible: ReadonlySet<Item>;
   /** Faixas com as linhas de cada grupo; entre elas ficam os títulos. */
   bands: { top: number; height: number }[];
+  /** Com a tabela recolhida, os nomes são escritos aqui: os dos itens e os dos grupos. */
+  names: boolean;
+  groups: { top: number; height: number; name: string }[];
   /** Com o que está recolhido: o eixo não muda ao abrir e recolher. */
   items: Item[];
   rowHeight: number;
@@ -44,6 +52,8 @@ export class Timeline {
   private svg: SVGSVGElement | null = null;
   /** Pela posição: agrupado por uma lista, o mesmo item aparece em mais de uma linha. */
   private readonly tracks = new Map<number, HTMLElement>();
+  /** Os nomes à vista, com o trecho da barra de cada um; sem data, null. */
+  private readonly names = new Map<number, { el: HTMLElement; bar: { start: number; end: number } | null }>();
   private chosen: number | null = null;
   private resizing = false;
 
@@ -72,6 +82,7 @@ export class Timeline {
       });
     follow(this.table, this.scroller);
     follow(this.scroller, this.table);
+    this.scroller.addEventListener("scroll", () => this.placeNames());
     // a mesma linha acende dos dois lados
     this.split.addEventListener("pointerover", (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
@@ -107,12 +118,18 @@ export class Timeline {
   }
 
   /** Dá à tabela a largura escolhida ou, sem escolha, a das colunas. Devolve se mudou. */
-  fit(columns: number, chosen: unknown): boolean {
+  fit(columns: number, chosen: unknown, rail: boolean): boolean {
+    this.split.toggleClass("wi-rail", rail);
     if (!this.resizing) this.chosen = typeof chosen === "number" ? chosen : null;
     const total = this.split.clientWidth;
     if (!total) return false;
+    if (rail) return this.setWidth(RAIL_PX);
     const max = this.chosen === null ? total * (1 - MIN_DATES) : total - MIN_PANE;
-    const width = `${Math.round(Math.max(Math.min(MIN_PANE, total / 2), Math.min(this.chosen ?? columns, max)))}px`;
+    return this.setWidth(Math.round(Math.max(Math.min(MIN_PANE, total / 2), Math.min(this.chosen ?? columns, max))));
+  }
+
+  private setWidth(px: number): boolean {
+    const width = `${px}px`;
     if (this.table.style.width === width) return false;
     this.table.style.width = width;
     return true;
@@ -122,7 +139,7 @@ export class Timeline {
     if (this.busy) return;
     const { ctx, rowHeight } = next;
     const room = this.scroller.clientWidth;
-    const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands]);
+    const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands, next.names, next.groups]);
     if (layout !== this.drawn) this.drawAll(next, room);
     this.drawn = layout;
 
@@ -135,16 +152,45 @@ export class Timeline {
       if (this.tracks.has(r.y)) continue;
       const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
       row.setCssStyles({ top: `${r.y - rowHeight / 2}px`, height: `${rowHeight}px` });
-      fillTrack(row.createDiv({ cls: "wi-gantt-track" }), this.body, svg, r.item, r.span, ctx, range);
+      const track = row.createDiv({ cls: "wi-gantt-track" });
+      fillTrack(track, this.body, svg, r.item, r.span, ctx, range);
+      if (next.names) this.addName(track, r, ctx, range);
       this.tracks.set(r.y, row);
     }
     for (const [y, row] of this.tracks)
       if (!keep.has(y)) {
         row.remove();
         this.tracks.delete(y);
+        this.names.delete(y);
       }
+    this.placeNames();
     this.select(ctx.state.selected);
     this.level();
+  }
+
+  private addName(track: HTMLElement, { item, span, y }: PlacedRow, ctx: ViewContext, range: TimeRange): void {
+    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}`, text: item.title });
+    let bar = null;
+    if (span.from && span.to) {
+      const start = range.x(span.from);
+      const middle = start + range.px / 2;
+      bar = span.shape === "bar" ? { start, end: range.x(span.to) + range.px } : { start: middle + 5 + LINK_ROOM, end: middle + 5 + LINK_ROOM };
+      // na linha sem data, o arraste que marca o período passa por baixo do nome
+      el.addClass("mod-open");
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("click", () => void editItem(ctx.plugin, item));
+    }
+    this.names.set(y, { el, bar });
+  }
+
+  private placeNames(): void {
+    if (!this.names.size) return;
+    const { scrollLeft, clientWidth } = this.scroller;
+    for (const { el, bar } of this.names.values()) {
+      const place = bar ? placeName(bar, scrollLeft, clientWidth) : { at: "none", x: scrollLeft + 8, max: clientWidth - 8 };
+      el.dataset.at = place.at;
+      el.setCssStyles({ transform: `translateX(${place.x}px)`, maxWidth: `${place.max}px` });
+    }
   }
 
   select(selected: ReadonlySet<string>): void {
@@ -166,12 +212,19 @@ export class Timeline {
     scroller.empty();
     body.empty();
     this.tracks.clear();
+    this.names.clear();
     drawAxis(scroller.createDiv({ cls: "wi-gantt-row wi-gantt-axis" }).createDiv({ cls: "wi-gantt-track" }), range, next.zoom);
     scroller.append(body);
     body.setCssStyles({ height: `${next.height}px` });
     body.style.setProperty("--wi-time-row", `${next.rowHeight}px`);
     body.style.setProperty("--wi-time-bar", `${next.barHeight}px`);
     for (const { top: y, height } of next.bands) body.createDiv({ cls: "wi-time-band" }).setCssStyles({ top: `${y}px`, height: `${height}px` });
+    if (next.names)
+      for (const g of next.groups) {
+        const line = body.createDiv({ cls: "wi-time-group" });
+        line.setCssStyles({ top: `${g.top}px`, height: `${g.height}px` });
+        line.createSpan({ text: g.name });
+      }
     const svg = (this.svg = body.createSvg("svg", { cls: "wi-gantt-links" }));
     svg.setAttribute("width", String(range.width));
     svg.setAttribute("height", String(next.height));
