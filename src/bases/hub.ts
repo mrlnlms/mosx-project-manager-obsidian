@@ -3,8 +3,10 @@
 import { Component, ItemView, Notice, TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { OfflineHub, type OfflineReason } from "./hub-offline";
-import { basesEnabled, borrowBaseTab, enableBases, type NativeBaseTab } from "./internals";
-import { newBase } from "./templates";
+import { HubTabs } from "./hub-tabs";
+import { basesEnabled, borrowBaseTab, enableBases, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
+import type { WorkItemsSettings } from "../settings";
+import { hubBase } from "./templates";
 
 export const HUB_VIEW = "work-items-hub-base";
 
@@ -25,6 +27,8 @@ export class HubView extends ItemView {
   private tab: NativeBaseTab | null = null;
   private offline: OfflineHub | null = null;
   private content: Component | null = null;
+  /** null quando as visualizações estão no seletor. */
+  private tabs: HubTabs | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -63,7 +67,7 @@ export class HubView extends ItemView {
 
   private clear(): void {
     if (this.content) this.removeChild(this.content);
-    this.content = this.tab = this.offline = null;
+    this.content = this.tab = this.offline = this.tabs = null;
     this.contentEl.empty();
     // o estilo da aba do Bases é escolhido por este atributo
     this.containerEl.dataset.type = "bases";
@@ -80,7 +84,7 @@ export class HubView extends ItemView {
 
   private mountOffline(reason: OfflineReason): void {
     const remember = (view: string) => {
-      this.plugin.saveHub({ config: this.plugin.hub?.config ?? newBase(), view });
+      this.plugin.saveHub({ config: this.plugin.hub?.config ?? hubBase(), view });
       this.app.workspace.requestSaveLayout();
     };
     this.content = this.offline = this.addChild(new OfflineHub(this.plugin, this.contentEl, reason, remember));
@@ -101,15 +105,38 @@ export class HubView extends ItemView {
     tab.saveQuery = (query) => {
       tab.query = query;
       c.setQuery(query);
+      this.drawTabs();
       this.remember();
       for (const leaf of this.app.workspace.getLeavesOfType(HUB_VIEW)) if (leaf.view !== this && leaf.view instanceof HubView) leaf.view.reload();
     };
+    pinFixedViews(c);
     this.tab = tab;
     this.contentEl.append(...Array.from(tab.contentEl.childNodes));
+    const asTabs = this.plugin.settings.hubViews === "tabs";
+    this.contentEl.toggleClass("wi-hub-with-tabs", asTabs);
+    if (asTabs) {
+      skipViewList(c);
+      this.tabs = new HubTabs(c.viewHeaderEl, {
+        select: (name) => {
+          if (name === c.viewName) return;
+          c.viewMenu.toolbarItem.menu.setOpen(false);
+          c.selectView(name);
+        },
+        edit: {
+          configure: (at) => openViewForm(c, at, "current"),
+          add: (at) => openViewForm(c, at, "new"),
+          move: (name, before) => moveView(c, name, before),
+        },
+      });
+    }
     content.addChild(c);
     this.reload();
     this.select(this.plugin.hub?.view);
-    const remember = () => this.remember();
+    this.drawTabs();
+    const remember = () => {
+      this.drawTabs();
+      this.remember();
+    };
     c.events.on("view-changed", remember);
     content.register(() => c.events.off("view-changed", remember));
   }
@@ -117,10 +144,18 @@ export class HubView extends ItemView {
   /** Relê a configuração guardada (outra aba do hub pode tê-la mudado). */
   reload(): void {
     if (!this.tab) return;
-    this.tab.setViewData(this.plugin.hub?.config ?? newBase(), false);
+    this.tab.setViewData(this.plugin.hub?.config ?? hubBase(), false);
     const names = this.tab.controller.getQueryViewNames();
     // a visualização aberta aqui foi renomeada ou excluída na outra aba
     if (!names.includes(this.tab.controller.viewName)) this.select(names[0]);
+    this.drawTabs();
+  }
+
+  private drawTabs(): void {
+    const c = this.tab?.controller;
+    if (!c || !this.tabs) return;
+    this.tabs.draw(hubTabs(this.app, c), c.viewName);
+    if (this.tabs.active) moveViewForm(c, this.tabs.active);
   }
 
   private select(name: unknown): void {
@@ -158,6 +193,18 @@ export class HubView extends ItemView {
   showSearch(): void {
     this.tab?.controller.searchMenu?.open();
   }
+}
+
+/** Refaz os hubs abertos: o Bases foi ligado ou desligado, ou as visualizações mudaram de lugar. */
+export function remountHubs(plugin: WorkItemsPlugin): void {
+  for (const leaf of plugin.app.workspace.getLeavesOfType(HUB_VIEW)) if (leaf.view instanceof HubView) leaf.view.mount();
+}
+
+/** Troca as abas pelo seletor, ou o contrário. */
+export async function setHubViews(plugin: WorkItemsPlugin, to: WorkItemsSettings["hubViews"]): Promise<void> {
+  plugin.settings.hubViews = to;
+  await plugin.saveSettings();
+  remountHubs(plugin);
 }
 
 export async function openHub(plugin: WorkItemsPlugin): Promise<void> {

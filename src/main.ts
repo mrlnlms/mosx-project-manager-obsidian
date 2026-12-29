@@ -1,6 +1,6 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { registerBases } from "./bases";
-import { HUB_VIEW, HubView, hubMemory, openHub, type HubMemory } from "./bases/hub";
+import { HUB_VIEW, HubView, hubMemory, openHub, setHubViews, type HubMemory } from "./bases/hub";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
@@ -88,6 +88,11 @@ export default class WorkItemsPlugin extends Plugin {
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
     this.addRibbonIcon("history", "Hub antigo", () => void openOldHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
+    this.addCommand({
+      id: "toggle-hub-tabs",
+      name: "Hub: alternar entre abas e seletor",
+      callback: () => void setHubViews(this, this.settings.hubViews === "tabs" ? "menu" : "tabs"),
+    });
     this.addCommand({ id: "open-old-hub", name: "Abrir hub antigo", callback: () => void openOldHub(this) });
     this.addCommand({
       id: "manage-note",

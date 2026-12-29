@@ -1,6 +1,9 @@
 // Bases prontas. Puro.
 import type { BasesPropertyId } from "obsidian";
 
+/** Marca, na configuração do hub, as visualizações que ele sempre tem. */
+export const FIXED = "fixed";
+
 /** Colunas de uma tabela criada pelo seletor. */
 export const NEW_VIEW_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
 
@@ -46,6 +49,12 @@ const VIEWS = `${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${bo
 
 export function newBase(): string {
   return `${PROPERTIES}views:\n${board("dashboard", "Início")}${VIEWS}`;
+}
+
+/** O hub: as visualizações fixas, com tudo e sem filtro. */
+export function hubBase(): string {
+  const fixed = `    ${FIXED}: true\n`;
+  return `${PROPERTIES}views:\n${board("dashboard", "Início", fixed)}${table("Tabela", fixed)}${board("kanban", "Quadro", fixed)}${board("gantt", "Cronograma", fixed)}${board("calendar", "Calendário", fixed)}`;
 }
 
 /** Bloco para a nota de um projeto: só o que está dentro dele. */

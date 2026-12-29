@@ -303,3 +303,80 @@
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-view-gantt .wi-add-row {
   flex: none;
 }
+
+/* seletor do hub: as visualizações criadas pelo usuário ficam abaixo da linha */
+.bases-toolbar-menu .suggestion-group[data-group="wi-fixed"] + .suggestion-group[data-group="views"] {
+  margin-inline: calc(-1 * var(--bases-menu-inset));
+  padding-inline: var(--bases-menu-inset);
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+/* hub com abas no lugar do seletor */
+.wi-hub-with-tabs .bases-toolbar .bases-toolbar-item.bases-toolbar-views-menu {
+  display: none;
+}
+.wi-hub-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-inline: var(--size-4-2);
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wi-hub-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+}
+.wi-hub-tab.is-active {
+  border-bottom-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+.wi-hub-tab:hover {
+  color: var(--text-normal);
+}
+.wi-hub-tab.is-dragging {
+  opacity: 0.5;
+}
+.wi-hub-tab.wi-drop-before {
+  box-shadow: inset 2px 0 var(--interactive-accent);
+}
+.wi-hub-tab.wi-drop-after {
+  box-shadow: inset -2px 0 var(--interactive-accent);
+}
+.wi-hub-tabs button.wi-hub-tab-name {
+  gap: var(--size-2-3);
+  height: auto;
+  padding: var(--size-4-2);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+}
+.wi-hub-tab-name > span {
+  display: inline-flex;
+}
+.wi-hub-tab-name svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+.wi-hub-tabs > .clickable-icon,
+.wi-hub-tab > .clickable-icon {
+  --icon-size: var(--icon-s);
+  flex: none;
+  height: auto;
+  padding: var(--size-2-2);
+}
+.wi-hub-tabs-line {
+  flex: none;
+  width: var(--border-width);
+  height: 1.2em;
+  margin-inline: var(--size-4-1);
+  background: var(--background-modifier-border-hover);
+}

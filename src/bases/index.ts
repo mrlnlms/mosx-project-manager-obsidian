@@ -3,7 +3,7 @@ import { BasesView, Component, Notice, type BasesViewFactory, type Editor, type 
 import type WorkItemsPlugin from "../main";
 import { BOARDS, boardView } from "./boards";
 import { basesEnabled, canRememberView, hideFromOtherBases, nativeTableClass, nativeTableRegistration, onBasesToggle, offerOnlyOurViews, openControllers, type NativeController, type NativeTableClass } from "./internals";
-import { HUB_VIEW, HubView } from "./hub";
+import { remountHubs } from "./hub";
 import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
 import { TABLE_VIEW, itemsTableClass } from "./table";
@@ -22,7 +22,7 @@ export function registerBases(plugin: WorkItemsPlugin): void {
   plugin.register(
     onBasesToggle(app, () => {
       sync();
-      for (const leaf of app.workspace.getLeavesOfType(HUB_VIEW)) if (leaf.view instanceof HubView) leaf.view.mount();
+      remountHubs(plugin);
     }),
   );
 }

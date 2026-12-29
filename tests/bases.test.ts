@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { arrangeTree, foldRows } from "../src/bases/arrange";
 import { allFields, editableFields, toChange, type Labels } from "../src/bases/fields";
 import { savedBase, simpleFilter } from "../src/bases/offline";
-import { newBase, projectBase } from "../src/bases/templates";
+import { FIXED, hubBase, newBase, projectBase } from "../src/bases/templates";
 import { parse } from "yaml";
 import { makeStore } from "./helpers";
 
@@ -112,5 +112,10 @@ describe("base sem o Bases", () => {
     expect(views[2].test({ type: "Projeto" })).toBe(false);
     expect(titleLabel).toBe("Nome");
     expect(savedBase(null).views).toEqual([]);
+  });
+  it("o hub nasce com as visualizações fixas, sem filtro", () => {
+    const { views } = savedBase(parse(hubBase()));
+    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Quadro", "Cronograma", "Calendário"]);
+    expect(views.every((v) => v.options[FIXED] === true && v.options.filters === undefined)).toBe(true);
   });
 });

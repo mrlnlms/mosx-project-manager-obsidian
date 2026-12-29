@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting, normalizePath } from "obsidian";
+import { setHubViews } from "./bases/hub";
 import type WorkItemsPlugin from "./main";
 
 export interface WorkItemsSettings {
@@ -9,6 +10,8 @@ export interface WorkItemsSettings {
   /** 0 = domingo, 1 = segunda. */
   weekStart: 0 | 1;
   showCancelled: boolean;
+  /** Onde o hub mostra as visualizações: no seletor da barra ou em abas acima dela. */
+  hubViews: "menu" | "tabs";
 }
 
 export const DEFAULT_SETTINGS: WorkItemsSettings = {
@@ -18,6 +21,7 @@ export const DEFAULT_SETTINGS: WorkItemsSettings = {
   taskFolder: "Tarefas",
   weekStart: 1,
   showCancelled: false,
+  hubViews: "menu",
 };
 
 function folder(v: string, fallback: string): string {
@@ -72,6 +76,14 @@ export class WorkItemsSettingTab extends PluginSettingTab {
           s.weekStart = v === "0" ? 0 : 1;
           await this.plugin.saveSettings();
         }),
+    );
+
+    new Setting(containerEl).setName("Visualizações do hub").setDesc("Como trocar entre Início, Tabela, Quadro… no hub de projetos.").addDropdown((d) =>
+      d
+        .addOption("menu", "Seletor")
+        .addOption("tabs", "Abas")
+        .setValue(s.hubViews)
+        .onChange((v) => setHubViews(this.plugin, v === "tabs" ? "tabs" : "menu")),
     );
 
     new Setting(containerEl)

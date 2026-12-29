@@ -4,6 +4,7 @@ import { BasesEntry, type App, type BasesPropertyId, type BasesView, type BasesV
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
 import { addButton } from "../views/draft";
+import { FIXED } from "./templates";
 
 /** O que a nossa tabela sabe de cada linha, além do que o Bases guarda. */
 export interface RowInfo {
@@ -46,8 +47,8 @@ export interface NativeController extends QueryController {
   viewContainerEl: HTMLElement;
   viewHeaderEl: HTMLElement;
   viewName: string;
-  viewMenu: { toolbarItem: { menu: { show(page: unknown): void } } };
-  query: { views: ViewConfig[] } | null;
+  viewMenu: { toolbarItem: { menu: ViewMenu }; selectPage: ViewPicker | null };
+  query: ViewList | null;
   events: { on(name: "view-changed", run: () => void): unknown; off(name: "view-changed", run: () => void): void };
   selectView(name: string): void;
   getQueryViewNames(): string[];
@@ -88,10 +89,43 @@ interface ViewConfig {
   get(key: string): unknown;
 }
 
+interface ViewList {
+  views: ViewConfig[];
+  save(): void;
+}
+
+/** O popover do seletor. */
+interface ViewMenu {
+  parentEl: HTMLElement;
+  pageStack: unknown[];
+  _isOpen: boolean;
+  setOpen(open: boolean): void;
+  show(page: unknown): void;
+  back(): void;
+}
+
 /** Página "Configurar visualização" do seletor. */
 interface ViewForm {
   view: ViewConfig;
+  formEl: HTMLElement;
+  /** O ⋮ da página: visualização padrão, duplicar e excluir. */
+  moreButton: unknown;
+  addActions(menu: { items: { iconEl?: HTMLElement }[] }): void;
   renderForm(view: ViewConfig, isNew?: boolean): void;
+}
+
+/** Primeira página do seletor: a lista de visualizações e o "Add view" (`config` nulo). */
+interface ViewPicker {
+  queryController: NativeController;
+  chooser: { setSuggestions(options: PickerOption[]): void };
+  renderSuggestion(option: PickerOption, el: HTMLElement): void;
+  handleNext?(view: ViewConfig): void;
+  addView(): void;
+}
+
+interface PickerOption {
+  config: ViewConfig | null;
+  group: string;
 }
 
 interface CellIndex {
@@ -177,6 +211,7 @@ export function offerOnlyOurViews(app: App, c: NativeController, types: Readonly
   const menu = c.viewMenu?.toolbarItem?.menu;
   if (!bases?.getRegistrations || typeof menu?.show !== "function") return () => {};
   const list = () => Object.fromEntries([...types].flatMap((t) => [[t, bases.getRegistration?.(t)]]).filter(([, r]) => r)) as Record<string, BasesViewRegistration>;
+  const own = Object.getOwnPropertyDescriptor(menu, "show");
   const show = menu.show.bind(menu);
   menu.show = (page) => {
     const form = page as ViewForm;
@@ -204,7 +239,124 @@ export function offerOnlyOurViews(app: App, c: NativeController, types: Readonly
     }
     show(page);
   };
-  return () => void Reflect.deleteProperty(menu, "show");
+  return () => {
+    if (own) Object.defineProperty(menu, "show", own);
+    else Reflect.deleteProperty(menu, "show");
+  };
+}
+
+const isFixed = (view: ViewConfig) => view.get(FIXED) === true;
+
+/** As visualizações da base, para desenhar as abas do hub. */
+export function hubTabs(app: App, c: NativeController): { name: string; icon: string; fixed: boolean }[] {
+  const bases = basesPlugin(app);
+  return (c.query?.views ?? []).map((v) => ({ name: v.name, icon: bases?.getRegistration?.(v.type)?.icon ?? "lucide-table", fixed: isFixed(v) }));
+}
+
+/** Põe uma visualização criada pelo usuário antes de outra, ou no fim. */
+export function moveView(c: NativeController, name: string, before: string | null): void {
+  const { query } = c;
+  const view = query?.views.find((v) => v.name === name);
+  if (!query || !view) return;
+  const others = query.views.filter((v) => v !== view);
+  const at = others.findIndex((v) => v.name === before);
+  others.splice(at < 0 ? others.length : at, 0, view);
+  query.views.splice(0, Infinity, ...others);
+  query.save();
+}
+
+/** Com as abas no lugar do seletor, a lista de visualizações dele nunca aparece: voltar a ela fecha o popover. */
+export function skipViewList(c: NativeController): void {
+  const { menu } = c.viewMenu.toolbarItem;
+  const back = menu.back.bind(menu);
+  menu.back = () => {
+    back();
+    // duplicar volta à lista e abre outro formulário em seguida
+    queueMicrotask(() => menu.pageStack.length === 1 && menu.setOpen(false));
+  };
+}
+
+/** Abre a configuração da visualização atual, ou a de uma nova, presa a `at`. */
+export function openViewForm(c: NativeController, at: HTMLElement, which: "current" | "new"): void {
+  const { menu } = c.viewMenu.toolbarItem;
+  if (menu._isOpen) {
+    const same = menu.parentEl === at;
+    menu.setOpen(false);
+    if (same) return;
+  }
+  menu.parentEl = at;
+  menu.setOpen(true);
+  const list = c.viewMenu.selectPage;
+  const view = c.query?.views.find((v) => v.name === c.viewName);
+  if (which === "new") list?.addView();
+  else if (view) list?.handleNext?.(view);
+}
+
+/** As abas foram redesenhadas com o formulário aberto: ele passa a acompanhar a aba nova. */
+export function moveViewForm(c: NativeController, at: HTMLElement): void {
+  const { menu } = c.viewMenu.toolbarItem;
+  if (!menu._isOpen) return;
+  menu.parentEl = at;
+  at.addClass("has-active-menu");
+}
+
+/**
+ * No seletor do hub, as visualizações fixas ficam em cima, no lugar delas e sem trocar de layout, duplicar
+ * nem excluir. As criadas pelo usuário vêm depois da linha e só se reordenam entre si.
+ */
+export function pinFixedViews(c: NativeController): void {
+  const menu = c.viewMenu?.toolbarItem?.menu;
+  if (typeof menu?.show !== "function") return;
+  const show = menu.show.bind(menu);
+  menu.show = (page) => {
+    const picker = page as ViewPicker;
+    const form = page as ViewForm;
+    if (typeof picker.renderSuggestion === "function" && picker.chooser) pinInPicker(picker);
+    else if (form.view && form.formEl && typeof form.addActions === "function") {
+      if (isFixed(form.view)) {
+        form.moreButton = null;
+        // o campo do layout é o segundo, logo depois do nome
+        form.formEl.children[1]?.remove();
+      } else {
+        const add = form.addActions.bind(form);
+        form.addActions = (actions) => {
+          add(actions);
+          // "Definir como padrão" é ir para o topo da lista, que é das fixas
+          actions.items = actions.items.filter((i) => !i.iconEl?.querySelector(".lucide-layers-2"));
+        };
+      }
+    }
+    show(page);
+  };
+}
+
+function pinInPicker(picker: ViewPicker): void {
+  const { chooser, queryController: c } = picker;
+  const set = chooser.setSuggestions.bind(chooser);
+  chooser.setSuggestions = (options) => {
+    const fixed = options.filter((o) => o.config && isFixed(o.config));
+    set([...fixed.map((o) => ({ ...o, group: "wi-fixed" })), ...options.filter((o) => !fixed.includes(o))]);
+  };
+  const render = picker.renderSuggestion;
+  picker.renderSuggestion = (option, el) => {
+    if (!option.config || !c.query) return render.call(picker, option, el);
+    if (isFixed(option.config)) {
+      render.call(picker, option, el);
+      // o ícone é a alça de arrastar: a cópia vem sem ela
+      const icon = el.querySelector(".bases-toolbar-menu-item-info-icon");
+      icon?.replaceWith(icon.cloneNode(true));
+      return;
+    }
+    // ao soltar, o Bases usa a posição dentro do grupo como se fosse a da lista inteira
+    const { query } = c;
+    const views = query.views.filter((v) => !isFixed(v));
+    const save = () => {
+      query.views.splice(0, Infinity, ...query.views.filter(isFixed), ...views);
+      query.save();
+    };
+    const controller = Object.create(c, { query: { value: { views, save } } }) as NativeController;
+    render.call(Object.create(picker, { queryController: { value: controller } }) as ViewPicker, option, el);
+  };
 }
 
 const TABLE_METHODS = [

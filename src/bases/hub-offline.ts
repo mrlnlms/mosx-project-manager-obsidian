@@ -5,13 +5,17 @@ import type { Item } from "../model/types";
 import { newViewState, type ViewState } from "../views/shared";
 import { BOARDS, BoardBlock, clickAdd, drawBoard, nameColumn, tableColumnSize } from "./boards";
 import { allFields } from "./fields";
+import { HubTabs } from "./hub-tabs";
 import { savedBase, type SavedBase, type SavedView } from "./offline";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
-import { newBase } from "./templates";
+import { FIXED, hubBase } from "./templates";
 
 /** O mesmo das tabelas de itens no seletor do Bases. */
 const TABLE_ICON = "folder-kanban";
+
+const iconOf = (v: SavedView) => BOARDS.find((b) => b.type === v.type)?.icon ?? TABLE_ICON;
+const isFixed = (v: SavedView) => v.options[FIXED] === true;
 
 export interface OfflineReason {
   text: string;
@@ -46,7 +50,7 @@ export class OfflineHub extends Component {
     private readonly onSelect: (name: string) => void,
   ) {
     super();
-    this.base = savedBase(parseYaml(plugin.hub?.config ?? newBase()));
+    this.base = savedBase(parseYaml(plugin.hub?.config ?? hubBase()));
   }
 
   override onload(): void {
@@ -70,7 +74,14 @@ export class OfflineHub extends Component {
     const bar = this.parent.createDiv({ cls: "bases-header" }).createDiv({ cls: "bases-toolbar" });
     const body = this.parent.createDiv({ cls: "bases-view", attr: { "data-view-type": view.type, "data-view-name": view.name } });
 
-    const picker = textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-views-menu" }), board?.icon ?? TABLE_ICON, view.name, (el) => this.openPicker(el));
+    const asTabs = this.plugin.settings.hubViews === "tabs";
+    this.parent.toggleClass("wi-hub-with-tabs", asTabs);
+    if (asTabs && bar.parentElement)
+      new HubTabs(bar.parentElement, { select: (name) => this.select(name) }).draw(
+        this.base.views.map((v) => ({ name: v.name, icon: iconOf(v), fixed: isFixed(v) })),
+        view.name,
+      );
+    const picker = textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-views-menu" }), iconOf(view), view.name, (el) => this.openPicker(el));
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
     const partial = board && !view.exact;
     this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);
@@ -119,14 +130,18 @@ export class OfflineHub extends Component {
 
   private openPicker(at: HTMLElement): void {
     const menu = new Menu();
-    for (const v of this.base.views)
+    const add = (v: SavedView) =>
       menu.addItem((m) =>
         m
           .setTitle(v.name)
-          .setIcon(BOARDS.find((b) => b.type === v.type)?.icon ?? TABLE_ICON)
+          .setIcon(iconOf(v))
           .setChecked(v.name === this.viewName)
           .onClick(() => this.select(v.name)),
       );
+    this.base.views.filter(isFixed).forEach(add);
+    const own = this.base.views.filter((v) => !isFixed(v));
+    if (own.length) menu.addSeparator();
+    own.forEach(add);
     const r = at.getBoundingClientRect();
     menu.showAtPosition({ x: r.left, y: r.bottom });
   }

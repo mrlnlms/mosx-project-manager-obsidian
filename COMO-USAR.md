@@ -124,7 +124,7 @@ Clique numa linha para editar no painel lateral; o botão direito traz as açõe
 
 ## 5. Apagar o teste
 
-Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → visualização **Todos** → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
+Abra o hub (ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**) → visualização **Tabela** → **⋯** na linha do projeto → **Excluir projeto e itens…**. O aviso diz quantos itens vão junto, e depois dá para desfazer. A nota não é apagada.
 
 ## 6. Usar em mais de um aparelho
 
@@ -135,6 +135,13 @@ O plugin não sincroniza, mas convive com a sincronização do vault: se o arqui
 ## Hub de projetos
 
 Ícone na barra lateral, ou `Cmd+P` → **Work Items: Abrir hub de projetos**. Abre todos os itens numa aba, sem criar arquivo; se ela já estiver aberta, vai até ela. É a mesma tela de uma base de itens: o que a próxima seção diz sobre visualizações, filtros, ordem e colunas vale aqui. O que você mudar fica guardado, e o hub reabre na última visualização usada.
+
+O seletor com o nome da visualização tem duas partes:
+
+- **Em cima, as fixas:** Início, Tabela, Quadro, Cronograma e Calendário. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar.
+- **Abaixo da linha, as suas:** o que você criar em **Add view**, com o layout e os filtros que quiser. Dá para arrastar pelo ícone para reordenar, duplicar e excluir.
+
+As mesmas visualizações podem aparecer como **abas**, acima da barra: `Cmd+P` → **Work Items: Hub: alternar entre abas e seletor**, ou a opção **Visualizações do hub** nas configurações do plugin. A seta na aba aberta (ou o botão direito em qualquer uma) abre a configuração, o **+** cria e as suas podem ser arrastadas. Com o Bases desligado, só dá para trocar de aba.
 
 A tela é a do Bases. Com ele desligado, Início, Quadro, Cronograma e Calendário continuam funcionando no hub; as tabelas e os botões da barra (busca, filtro, ordem…) dão lugar a um aviso com o botão **Ligar o Bases**, que traz tudo de volta na hora. Enquanto isso, ordem escolhida e filtros além de `==` e `!=` não valem. Blocos `base` dentro de notas só funcionam com o Bases ligado; os blocos `items` funcionam sempre.
 

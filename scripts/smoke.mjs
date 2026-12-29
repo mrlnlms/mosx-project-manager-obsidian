@@ -78,7 +78,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     const l = (await app.vault.adapter.read(path)).split("\n").find((x) => x.includes(`"id":"${id}"`));
     return l ? JSON.parse(l) : null;
   };
-  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables, hub: plugin.hub };
+  const real = { folder: plugin.settings.dataFolder, saveData: plugin.saveData, capture: Element.prototype.setPointerCapture, tables: plugin.tables, hub: plugin.hub, hubViews: plugin.settings.hubViews };
   const back = app.workspace.activeLeaf;
   let leaf = null;
   let root = null;
@@ -126,6 +126,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       if (id !== 77) real.capture.call(this, id); // ponteiro sintético não pode ser capturado
     };
     plugin.settings.dataFolder = DIR;
+    plugin.settings.hubViews = "menu";
     await plugin.switchDataFolder();
     const store = plugin.store;
     leaf = app.workspace.getLeaf("tab");
@@ -901,13 +902,13 @@ async function inApp(DIR, VIEWS, PROJECT) {
     await check("hub: abre sem arquivo, com as visualizações da base e o estilo da aba do Bases", async () => {
       const files = app.vault.getFiles().length;
       const h = await openHub();
-      assert(h.getQueryViewNames().join() === "Início,Em aberto,Quadro,Cronograma,Calendário,Todos", h.getQueryViewNames().join());
+      assert(h.getQueryViewNames().join() === "Início,Tabela,Quadro,Cronograma,Calendário", h.getQueryViewNames().join());
       await until("cartões", () => leaf.view.contentEl.querySelector(".wi-view-dashboard")?.childElementCount);
-      for (const [name, sel] of [["Em aberto", ".wi-bases-title"], ["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
+      for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
         h.selectView(name);
         await until(`hub: ${name}`, () => h.viewContainerEl.querySelector(sel));
       }
-      h.selectView("Todos");
+      h.selectView("Tabela");
       await until("todos os itens", () => h.view.type === "work-items-table" && h.results.size === store.index.all().length);
       assert(getComputedStyle(leaf.view.contentEl).padding === "0px", "sem o estilo da aba do Bases");
       assert(leaf.view.containerEl.parentElement.querySelectorAll(":scope > .workspace-leaf-content").length === 1, "a aba nativa emprestada ficou à vista");
@@ -925,12 +926,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const key = "bases-smoke";
       h.getViewConfig().setOrder(["note.title", "note.status"]);
       h.getViewConfig().setGroupBy({ property: "note.status", direction: "ASC" });
-      await until("guardou", () => plugin.hub?.view === "Todos" && plugin.hub.config.includes("groupBy"));
+      await until("guardou", () => plugin.hub?.view === "Tabela" && plugin.hub.config.includes("groupBy"));
       h.getGroupFolds().add(key);
       h.saveGroupFolds();
       await leaf.setViewState({ type: "empty" });
       h = await openHub();
-      assert(h.viewName === "Todos" && h.getViewConfig().getOrder().join() === "note.title,note.status", `${h.viewName}: ${h.getViewConfig().getOrder()}`);
+      assert(h.viewName === "Tabela" && h.getViewConfig().getOrder().join() === "note.title,note.status", `${h.viewName}: ${h.getViewConfig().getOrder()}`);
       const folds = h.getGroupFolds();
       const kept = folds.has(key);
       folds.delete(key);
@@ -952,6 +953,93 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const { names } = await layouts(leaf.view.tab.controller);
       assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
     });
+    await check("hub: as fixas ficam acima da linha, sem layout, duplicar, padrão nem excluir; as criadas entram embaixo", async () => {
+      const h = leaf.view.tab.controller;
+      const { menu } = h.viewMenu.toolbarItem;
+      const FIXED = "Início,Tabela,Quadro,Cronograma,Calendário";
+      const page = () => menu.pageStack.at(-1);
+      const open = () => {
+        menu.setOpen(false);
+        menu.setOpen(true);
+        return page();
+      };
+      const group = (name) => [...menu.menuEl.querySelectorAll(`[data-group="${name}"] .bases-toolbar-menu-item`)];
+      const names = (name) => group(name).map((e) => e.textContent).join();
+      const configure = (name) => {
+        const picker = open();
+        picker.handleNext(h.query.views.find((v) => v.name === name));
+        return page();
+      };
+      const add = async (name) => {
+        open();
+        h.viewMenu.promptForAddView();
+        const form = page();
+        const input = form.formEl.querySelector("input");
+        input.value = name;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        form.saveEdits();
+        await until(`criou ${name}`, () => h.viewName === name);
+      };
+      const kept = plugin.hub;
+      try {
+        // abrir e fechar "Add view", como no cenário anterior, já cria uma
+        plugin.hub = null;
+        leaf.view.reload();
+        open();
+        assert(names("wi-fixed") === FIXED && !group("views").length, `${names("wi-fixed")} | ${names("views")}`);
+        for (const name of FIXED.split(",")) {
+          const form = configure(name);
+          assert(form.formEl.querySelector("input").value === name, `${name}: sem o nome`);
+          assert(!form.formEl.querySelector(".combobox-button") && !form.moreButton, `${name}: dá para trocar o layout ou excluir`);
+        }
+        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 3, "sumiram as opções do Cronograma");
+        await add("Minha A");
+        await add("Minha B");
+        open();
+        assert(names("wi-fixed") === FIXED && names("views") === "Minha A,Minha B", `${names("wi-fixed")} | ${names("views")}`);
+        assert(parseFloat(getComputedStyle(group("views")[0].parentElement).borderTopWidth) > 0, "sem a linha");
+        const form = configure("Minha B");
+        assert(form.formEl.querySelector(".combobox-button"), "a criada perdeu o layout");
+        const added = { items: [], addSections() {}, addItem(run) {
+          const item = { iconEl: document.createElement("div") };
+          for (const m of ["setTitle", "setSection", "setChecked", "setWarning"]) item[m] = () => item;
+          item.setIcon = (icon) => (item.iconEl.append(Object.assign(document.createElement("i"), { className: icon })), item);
+          item.onClick = (click) => ((item.click = click), item);
+          run(item);
+          added.items.push(item);
+          return added;
+        } };
+        form.addActions(added);
+        assert(added.items.length === 2, `${added.items.length} ações numa visualização criada`);
+        // arrastar: a posição que o Bases informa é a de dentro do grupo
+        const item = open().chooser.values.findIndex((v) => v.config?.name === "Minha B");
+        const icon = menu.menuEl.querySelectorAll(".bases-toolbar-menu-item")[item].querySelector(".bases-toolbar-menu-item-info-icon");
+        const from = icon.getBoundingClientRect();
+        const to = group("views")[0].getBoundingClientRect();
+        const fire = (el, type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 1, pointerType: "mouse", isPrimary: true, clientX: from.x + 4, clientY: y }));
+        fire(icon, "pointerdown", from.y + 4);
+        for (const y of [from.y - 4, to.y + 6, to.y + 2]) {
+          fire(document, "pointermove", y);
+          await sleep(40);
+        }
+        fire(document, "pointerup", to.y + 2);
+        await until("ordem nova", () => h.getQueryViewNames().join() === `${FIXED},Minha B,Minha A`);
+        // excluir
+        open();
+        configure("Minha A");
+        const del = { ...added, items: [] };
+        del.addItem = (run) => (added.addItem(run), del.items.push(added.items.at(-1)), del);
+        page().addActions(del);
+        del.items.at(-1).click();
+        await until("excluiu", () => h.getQueryViewNames().join() === `${FIXED},Minha B`);
+        assert(plugin.hub.config.includes("Minha B") && plugin.hub.config.match(/fixed: true/g)?.length === 5, "não guardou");
+      } finally {
+        menu.setOpen(false);
+        plugin.hub = kept;
+        leaf.view.reload();
+        h.selectView("Tabela");
+      }
+    });
     await check("hub: sem o Bases, só a tabela e os botões dão lugar ao aviso; ligar por ele traz tudo de volta", async () => {
       const bases = app.internalPlugins.getPluginById("bases");
       const tabs = () => app.workspace.getLeavesOfType("bases").length;
@@ -969,8 +1057,6 @@ async function inApp(DIR, VIEWS, PROJECT) {
           await until(`sem o Bases: ${name}`, () => el.querySelector(sel));
           assert(picker(el).textContent === name && el.querySelector(".wi-hub-off-bar button") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
         }
-        const cards = [...el.querySelectorAll(".wi-kanban [data-id]")].map((e) => store.get(e.dataset.id).type);
-        assert(cards.every((t) => t === "task" || t === "meeting"), "o filtro do Quadro não valeu");
         el.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
         const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
         input.value = "Criado sem o Bases";
@@ -979,21 +1065,116 @@ async function inApp(DIR, VIEWS, PROJECT) {
         const made = await until("item gravado", () => store.index.all().find((i) => i.title === "Criado sem o Bases"));
         await until("disco", () => disk(made.id));
         input.blur();
-        hub.select("Todos");
+        hub.select("Tabela");
         const button = await until("aviso no lugar da tabela", () => el.querySelector(".bases-view > .wi-hub-off button"));
-        assert(el.querySelector(".wi-hub-off-bar button") && plugin.hub.view === "Todos", "sem aviso na barra, ou não lembrou a visualização");
+        assert(el.querySelector(".wi-hub-off-bar button") && plugin.hub.view === "Tabela", "sem aviso na barra, ou não lembrou a visualização");
         button.click();
         await until("Bases ligado pelo botão", () => bases.enabled);
       } finally {
         if (!bases.enabled) await bases.enable();
       }
       const h = await until("tela do Bases de volta", () => leaf.view.tab?.controller.view?.type.startsWith("work-items-") && leaf.view.tab.controller);
-      assert(h.viewName === "Todos", `voltou em ${h.viewName}`);
+      assert(h.viewName === "Tabela", `voltou em ${h.viewName}`);
       await until("itens", () => h.results.size === store.index.all().length);
       assert(!leaf.view.contentEl.querySelector(".wi-hub-off-bar") && command(), "não voltou por inteiro");
       await until("abas do Bases de volta", () => tabs() === before);
       const { names } = await layouts(h);
       assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+    });
+    await check("hub com abas: trocar, criar, renomear, reordenar, duplicar e excluir; o comando volta ao seletor", async () => {
+      const kept = plugin.hub;
+      const toggle = async (sel) => {
+        app.commands.executeCommandById("work-items:toggle-hub-tabs");
+        await until(sel, () => leaf.view.contentEl.querySelector(sel)?.offsetParent && leaf.view.tab?.controller.view);
+      };
+      const el = leaf.view.contentEl;
+      const boxes = () => [...el.querySelectorAll(".wi-hub-tab")];
+      const names = () => boxes().map((e) => e.textContent).join();
+      const box = (name) => boxes().find((e) => e.textContent === name);
+      const active = () => el.querySelector(".wi-hub-tab.is-active")?.textContent;
+      const FIXED = "Início,Tabela,Quadro,Cronograma,Calendário";
+      try {
+        plugin.hub = null;
+        await toggle(".wi-hub-tabs");
+        const h = leaf.view.tab.controller;
+        const { menu } = h.viewMenu.toolbarItem;
+        const form = () => menu.pageStack.at(-1);
+        const rename = (name) => {
+          const input = form().formEl.querySelector("input");
+          input.value = name;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          form().saveEdits();
+        };
+        assert(names() === FIXED && !el.querySelector(".wi-hub-tabs-line"), names());
+        assert(!picker(el).offsetParent, "o seletor continua à vista");
+        for (const [name, sel] of [["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Tabela", ".wi-bases-title"]]) {
+          box(name).querySelector("button").click();
+          await until(name, () => active() === name && h.viewContainerEl.querySelector(sel));
+        }
+        for (const name of ["Aba A", "Aba B"]) {
+          el.querySelector(".wi-hub-tabs > .clickable-icon").click();
+          assert(form().formEl.querySelector(".combobox-button"), "a nova não deixa escolher o layout");
+          rename(name);
+          await until(name, () => active() === name);
+          assert(menu.parentEl === box(name), "o formulário não acompanhou a aba nova");
+          await sleep(20);
+          assert(menu.menuEl.getBoundingClientRect().width > 0, "o formulário sumiu");
+          menu.setOpen(false);
+        }
+        assert(names() === `${FIXED},Aba A,Aba B` && el.querySelector(".wi-hub-tabs-line"), names());
+        const [a, b] = [box("Aba A"), box("Aba B")];
+        const fire = (target, type, x) => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, dataTransfer: new DataTransfer() }));
+        const left = a.getBoundingClientRect().left + 2;
+        fire(b, "dragstart", 0);
+        fire(a, "dragover", left);
+        fire(a, "drop", left);
+        await until("reordenou", () => names() === `${FIXED},Aba B,Aba A`);
+        // o direito em outra aba, com um formulário aberto, troca de formulário
+        box("Aba B").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        box("Aba A").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        assert(menu._isOpen && form().view.name === "Aba A" && active() === "Aba A", "não abriu a configuração da outra aba");
+        const tab = box("Aba A");
+        rename("Aba C");
+        assert(tab.isConnected && active() === "Aba C", "renomear refez as abas");
+        const act = (icon) => {
+          const items = [];
+          const actions = { items, addSections() {}, addItem(run) {
+            const item = { iconEl: document.createElement("div") };
+            for (const m of ["setTitle", "setSection", "setChecked", "setWarning"]) item[m] = () => item;
+            item.setIcon = (name) => ((item.icon = name), item);
+            item.onClick = (click) => ((item.click = click), item);
+            run(item);
+            items.push(item);
+            return actions;
+          } };
+          form().addActions(actions);
+          items.find((i) => i.icon === icon).click();
+        };
+        act("lucide-files");
+        await sleep(20);
+        assert(menu._isOpen && form().renderForm, "duplicar não abriu o formulário da cópia");
+        rename("Cópia");
+        await until("duplicou", () => active() === "Cópia");
+        act("lucide-trash-2");
+        await until("excluiu e fechou", () => names() === `${FIXED},Aba B,Aba C` && !menu._isOpen);
+        const bases = app.internalPlugins.getPluginById("bases");
+        try {
+          bases.disable();
+          await until("abas sem o Bases", () => leaf.view.offline && names() === `${FIXED},Aba B,Aba C`);
+          box("Quadro").querySelector("button").click();
+          await until("quadro sem o Bases", () => active() === "Quadro" && el.querySelector(".wi-kanban"));
+          assert(!el.querySelector(".wi-hub-tabs > .clickable-icon"), "oferece criar sem o Bases");
+        } finally {
+          await bases.enable();
+        }
+        await until("Bases de volta", () => leaf.view.tab?.controller.view && active() === "Quadro");
+        await toggle(".bases-toolbar-views-menu");
+        assert(!el.querySelector(".wi-hub-tabs") && picker(el).textContent === "Quadro", "não voltou ao seletor na mesma visualização");
+      } finally {
+        plugin.settings.hubViews = "menu";
+        plugin.hub = kept;
+        leaf.view.mount();
+      }
     });
     await check("hub antigo continua abrindo", async () => {
       await leaf.setViewState({ type: "work-items-hub", active: true });
@@ -1071,6 +1252,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     plugin.hub = real.hub;
     for (const l of app.workspace.getLeavesOfType("work-items-hub-base")) l.view.reload?.();
     plugin.settings.dataFolder = real.folder;
+    plugin.settings.hubViews = real.hubViews;
     await plugin.switchDataFolder();
     delete plugin.saveData;
     Element.prototype.setPointerCapture = real.capture;
