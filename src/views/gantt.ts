@@ -234,7 +234,7 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
 const days = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
 
 /** O que o título da barra diz do planejado dentro. */
-function planTip(item: Item, plan: Inside): string {
+export function planTip(item: Item, plan: Inside): string {
   const lines: string[] = [];
   if (plan.start && plan.end) {
     lines.push(`Planejado dentro: ${fmtDate(plan.start)} → ${fmtDate(plan.end)}`);

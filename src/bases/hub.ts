@@ -1,14 +1,14 @@
 // Hub: a tela de uma base de itens numa aba própria, sem arquivo. A configuração fica nas configurações do plugin.
 // Essa tela é do Bases, e o Obsidian não a carrega com ele desligado: aí entra `OfflineHub`, com a mesma aparência.
-import { Component, ItemView, Notice, TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { Component, ItemView, Notice, TFile, parseYaml, stringifyYaml, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { OfflineHub, type OfflineReason } from "./hub-offline";
 import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
 import { atHubHome, basesEnabled, borrowBaseTab, enableBases, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import type { WorkItemsSettings } from "../settings";
-import { TYPES_KEY, hiddenTypes } from "./scope";
-import { HOME_TYPE, hubBase } from "./templates";
+import { TYPES_KEY, hiddenTypes, savedTypes } from "./scope";
+import { HOME_TYPE, hubBase, inHubOrder } from "./templates";
 
 export const HUB_VIEW = "work-items-hub-base";
 
@@ -23,7 +23,14 @@ export interface HubMemory {
 export function hubMemory(raw: unknown): HubMemory | null {
   if (!raw || typeof raw !== "object") return null;
   const { config, view, project } = raw as Record<string, unknown>;
-  return typeof config === "string" && config.trim() ? { config, view: typeof view === "string" ? view : "", project: typeof project === "string" ? project : null } : null;
+  return typeof config === "string" && config.trim() ? { config: reordered(config), view: typeof view === "string" ? view : "", project: typeof project === "string" ? project : null } : null;
+}
+
+function reordered(config: string): string {
+  const base = parseYaml(config) as { views?: Record<string, unknown>[] } | null;
+  if (!Array.isArray(base?.views)) return config;
+  const views = inHubOrder(base.views);
+  return views.every((v, i) => v === base.views?.[i]) ? config : stringifyYaml({ ...base, views });
 }
 
 export class HubView extends ItemView {
@@ -136,12 +143,12 @@ export class HubView extends ItemView {
     }
     const view = () => c.query?.views.find((v) => v.name === c.viewName);
     // no Início, os tipos e os status já são os cartões
-    const hidden = () => (view()?.type === HOME_TYPE ? null : hiddenTypes(view()?.get(TYPES_KEY)));
+    const hidden = () => (view()?.type === HOME_TYPE ? null : hiddenTypes(view()?.get(TYPES_KEY), view()?.type));
     c.hubScope = () => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
     const count = c.viewHeaderEl.querySelector<HTMLElement>(".bases-toolbar-result-count");
     // "Itens" fica com os outros botões que mudam o que se vê
     const sort = c.viewHeaderEl.querySelector<HTMLElement>(".bases-toolbar-sort-menu");
-    if (count) this.scopeBar = content.addChild(new HubScopeBar(this.plugin, (item, which) => (which === "types" ? (sort ?? count) : count).before(item), { hidden, show: (types) => view()?.set(TYPES_KEY, types) }));
+    if (count) this.scopeBar = content.addChild(new HubScopeBar(this.plugin, (item, which) => (which === "types" ? (sort ?? count) : count).before(item), { hidden, show: (types) => view()?.set(TYPES_KEY, savedTypes(types, view()?.type ?? "")) }));
     c.hubBlocked = (blocked) => this.scopeBar?.warn(blocked);
     content.addChild(c);
     this.reload();

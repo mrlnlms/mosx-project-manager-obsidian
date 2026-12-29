@@ -562,6 +562,31 @@
   font-weight: var(--bases-group-heading-value-weight);
 }
 
+/* calendário numa aba própria: as semanas dividem a altura que sobra */
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-calendar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-calendar > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-main {
+  flex: 1;
+  align-items: stretch;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-main > .wi-cal {
+  display: flex;
+  flex-direction: column;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-week {
+  flex: 1 0 0;
+  min-height: 8.5em;
+}
+
 /* quadro em faixas, numa aba própria: quem rola é ele, para o nome das colunas ficar */
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-view-kanban:has(.wi-kanban-lanes),
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-view-kanban > div:has(> .wi-kanban-lanes) {

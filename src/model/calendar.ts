@@ -1,5 +1,6 @@
 // Posicionamento de itens no calendário e no Gantt. Puro.
 import { addDays, dayOf, diffDays, formatDate, parseDate } from "./dates";
+import type { PlanPart } from "./plan";
 import type { Item } from "./types";
 
 export type DateField = "start" | "end" | "span";
@@ -173,8 +174,19 @@ export function calendarDrag(item: Item, mode: DragMode, days: number): { start:
   return { start: s0, end: e };
 }
 
+/** Um trecho da faixa de um item: as datas dele ou a diferença para o que está planejado dentro. */
+export interface WeekPiece {
+  kind: "own" | PlanPart["kind"];
+  from: number;
+  to: number;
+  /** Continua antes/depois desta semana. */
+  before: boolean;
+  after: boolean;
+}
+
 export interface WeekSegment {
   item: Item;
+  pieces: WeekPiece[];
   /** Colunas da semana (0–6), inclusive. */
   from: number;
   to: number;
@@ -186,37 +198,43 @@ export interface WeekSegment {
 
 /**
  * Barras de uma semana do calendário: cada item vira um segmento contínuo entre o primeiro
- * e o último dia em que aparece na semana, em faixas sem sobreposição. As primeiras faixas vão
- * para o que é do dia a dia (reuniões, depois tarefas); atividades e projetos, que costumam
- * cobrir semanas inteiras, ficam por último. Dentro do tipo: quem começa antes, mais longo,
- * reunião por horário, título.
+ * e o último dia em que aparece na semana, em faixas sem sobreposição. O mais longo fica em cima,
+ * pelo período inteiro (com o que passa do prazo) e não só o da semana: assim a ordem é a mesma em
+ * todas. Na mesma duração: tipo, quem começa antes, reunião por horário, título.
  */
-export function weekSegments(week: string[], items: Item[], field: DateField): WeekSegment[] {
+export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => PlanPart[] = () => []): WeekSegment[] {
   const first = week[0];
   const last = week[week.length - 1];
-  const segs: Omit<WeekSegment, "lane">[] = [];
+  const segs: (Omit<WeekSegment, "lane"> & { start: string; length: number })[] = [];
   for (const item of items) {
     const days = calendarDays(item, field);
-    if (!days.length) continue;
-    const a = days[0];
-    const z = days[days.length - 1];
-    if (z < first || a > last) continue;
+    const own = days.length ? [{ kind: "own" as const, from: days[0], to: days[days.length - 1] }] : [];
+    const all = [...own, ...partsOf(item)];
+    const pieces = all.flatMap(({ kind, from: a, to: z }): WeekPiece[] =>
+      z < first || a > last
+        ? []
+        : [{ kind, from: a < first ? 0 : diffDays(first, a), to: z > last ? week.length - 1 : diffDays(first, z), before: a < first, after: z > last }],
+    );
+    if (!pieces.length) continue;
+    const start = all.reduce((d, p) => (p.from < d ? p.from : d), all[0].from);
+    const end = all.reduce((d, p) => (p.to > d ? p.to : d), all[0].to);
     segs.push({
       item,
-      from: a < first ? 0 : diffDays(first, a),
-      to: z > last ? week.length - 1 : diffDays(first, z),
-      before: a < first,
-      after: z > last,
+      start,
+      length: diffDays(start, end),
+      pieces,
+      from: Math.min(...pieces.map((p) => p.from)),
+      to: Math.max(...pieces.map((p) => p.to)),
+      before: pieces.some((p) => p.before),
+      after: pieces.some((p) => p.after),
     });
   }
   segs.sort((x, y) => {
+    if (x.length !== y.length) return y.length - x.length;
     const rx = TYPE_RANK[x.item.type];
     const ry = TYPE_RANK[y.item.type];
     if (rx !== ry) return rx - ry;
-    if (x.from !== y.from) return x.from - y.from;
-    const lx = x.to - x.from;
-    const ly = y.to - y.from;
-    if (lx !== ly) return ly - lx;
+    if (x.start !== y.start) return x.start < y.start ? -1 : 1;
     const tx = x.item.type === "meeting" ? (x.item.start ?? "") : "";
     const ty = y.item.type === "meeting" ? (y.item.start ?? "") : "";
     return tx !== ty ? (tx < ty ? -1 : 1) : x.item.title.localeCompare(y.item.title, "pt");
@@ -237,8 +255,8 @@ export function weekSegments(week: string[], items: Item[], field: DateField): W
   });
 }
 
-/** Prioridade de faixa no calendário (menor = mais acima). */
-const TYPE_RANK: Record<Item["type"], number> = { meeting: 0, task: 1, activity: 2, project: 3 };
+/** Quem fica acima no calendário quando a duração é a mesma. */
+const TYPE_RANK: Record<Item["type"], number> = { project: 0, activity: 1, meeting: 2, task: 3 };
 
 /** Seta de dependência em conflito: o dependente começa antes de o pré-requisito terminar. */
 export function dependencyConflict(pre: Item, dep: Item): boolean {

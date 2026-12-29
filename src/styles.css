@@ -813,9 +813,9 @@
   border-right: 1px solid var(--background-modifier-border);
   border-bottom: 1px solid var(--background-modifier-border);
 }
-/* linha 1 = número do dia; 2..4 = faixas de barras; 5 = "+N" */
+/* número do dia, faixas de barras e "+N"; as alturas estão também em views/calendar.ts */
 .wi-cal-week {
-  grid-template-rows: 1.5em repeat(3, 1.5em) minmax(1.2em, auto);
+  grid-template-rows: 1.5em repeat(var(--wi-lanes, 3), 1.5em) minmax(1.2em, 1fr);
   row-gap: 2px;
   min-height: 6.5em;
 }
@@ -854,8 +854,9 @@
   line-height: 1.45;
   padding: 0 6px;
   border-radius: var(--radius-s);
-  background: var(--background-modifier-hover);
-  border-inline-start: 3px solid var(--text-faint);
+  /* a cor é sempre o status; a intensidade separa projeto e atividade do resto */
+  background: color-mix(in srgb, var(--wi-bar) var(--wi-tone, 16%), var(--background-primary));
+  border-inline-start: 3px solid var(--wi-bar);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -863,8 +864,11 @@
   touch-action: none;
   min-width: 0;
 }
+.wi-cal-bar:is(.wi-type-project, .wi-type-activity) {
+  --wi-tone: 38%;
+}
 .wi-cal-bar:hover {
-  background: var(--background-modifier-active-hover);
+  background: color-mix(in srgb, var(--wi-bar) calc(var(--wi-tone, 16%) + 10%), var(--background-primary));
 }
 .wi-cal-bar.wi-cont-before {
   margin-inline-start: 0;
@@ -877,14 +881,8 @@
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
-.wi-cal-bar.wi-status-doing { border-inline-start-color: var(--color-blue); }
-.wi-cal-bar.wi-status-blocked { border-inline-start-color: var(--color-red); }
-.wi-cal-bar.wi-status-paused { border-inline-start-color: var(--color-orange); }
-.wi-cal-bar.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
+.wi-cal-bar.wi-status-done { color: var(--text-muted); }
 .wi-cal-bar.wi-status-cancelled { text-decoration: line-through; color: var(--text-faint); }
-.wi-cal-bar.wi-type-meeting {
-  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
-}
 .wi-cal-bar.wi-dragging {
   opacity: 0.3;
 }
@@ -904,6 +902,50 @@
 .wi-drag-active .wi-cal * {
   cursor: grabbing;
 }
+/* prazo × planejado dentro, como no Cronograma */
+.wi-cal-bar > span {
+  position: relative; /* acima da folga */
+}
+.wi-cal-slack {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--background-primary) 65%, transparent);
+  pointer-events: none;
+}
+.wi-cal-plan {
+  z-index: 1;
+  align-self: center;
+  box-sizing: border-box;
+  height: calc(1.45 * var(--font-ui-smaller));
+  margin: 0 3px;
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: var(--cursor-link);
+}
+.wi-cal-plan.mod-over {
+  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text-error) 45%, transparent) 0 3px, color-mix(in srgb, var(--text-error) 12%, transparent) 3px 7px);
+}
+.wi-cal-plan.mod-only {
+  border: 1px dashed var(--wi-bar);
+  line-height: 1.25;
+}
+.wi-cal-plan.wi-cont-before {
+  margin-inline-start: 0;
+}
+.wi-cal-plan.wi-cont-after {
+  margin-inline-end: 0;
+}
+
+/* na linha do "+N", que é mais alta */
+.wi-cal-week > .mod-last {
+  align-self: start;
+}
+
 .wi-cal-handle {
   position: absolute;
   top: 0;

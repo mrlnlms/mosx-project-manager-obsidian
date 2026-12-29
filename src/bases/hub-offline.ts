@@ -8,7 +8,7 @@ import { allFields } from "./fields";
 import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
 import { savedBase, type SavedBase, type SavedView } from "./offline";
-import { TYPES_KEY, enterScope, hiddenTypes, inScope, scopeRoot, type HubScope } from "./scope";
+import { TYPES_KEY, enterScope, hiddenTypes, inScope, savedTypes, scopeRoot, type HubScope } from "./scope";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
 import { FIXED, HOME_TYPE, hubBase, isHubHome } from "./templates";
@@ -87,9 +87,9 @@ export class OfflineHub extends Component {
       );
     const picker = textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-views-menu" }), iconOf(view), view.name, (el) => this.openPicker(el));
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
-    const hidden = () => (view.type === HOME_TYPE ? null : hiddenTypes(view.options[TYPES_KEY]));
+    const hidden = () => (view.type === HOME_TYPE ? null : hiddenTypes(view.options[TYPES_KEY], view.type));
     const scope = (): HubScope => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
-    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.saveTypes(view, types) }));
+    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.saveTypes(view, savedTypes(types, view.type)) }));
     const partial = board && !view.exact;
     // no Início não há botões a substituir
     if (partial || !isHubHome(view.type, view.options[FIXED])) this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);

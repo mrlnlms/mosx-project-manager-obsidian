@@ -12,6 +12,7 @@ export function isHubHome(type: string, fixed: unknown): boolean {
 }
 
 export const GANTT_TYPE = "work-items-gantt";
+export const CALENDAR_TYPE = "work-items-calendar";
 const KANBAN_TYPE = "work-items-kanban";
 
 const TABLE_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
@@ -84,7 +85,15 @@ export function newBase(): string {
 /** O hub: as visualizações fixas, com tudo e sem filtro. */
 export function hubBase(): string {
   const fixed = `    ${FIXED}: true\n`;
-  return `${PROPERTIES}views:\n${board("dashboard", "Início", fixed)}${table("Tabela", fixed)}${board("kanban", "Quadro", fixed)}${board("gantt", "Cronograma", fixed)}${board("calendar", "Calendário", fixed)}`;
+  return `${PROPERTIES}views:\n${board("dashboard", "Início", fixed)}${table("Tabela", fixed)}${board("gantt", "Cronograma", fixed)}${board("calendar", "Calendário", fixed)}${board("kanban", "Quadro", fixed)}`;
+}
+
+const FIXED_ORDER = [HOME_TYPE, "work-items-table", GANTT_TYPE, CALENDAR_TYPE, KANBAN_TYPE];
+
+/** As fixas na ordem do hub, também em configuração salva com outra; as do usuário depois, como estavam. */
+export function inHubOrder<T extends Record<string, unknown>>(views: T[]): T[] {
+  const rank = (v: T) => (v[FIXED] === true ? FIXED_ORDER.indexOf(String(v.type)) : FIXED_ORDER.length);
+  return [...views].sort((a, b) => rank(a) - rank(b));
 }
 
 /** Bloco para a nota de um projeto: só o que está dentro dele. */

@@ -1,22 +1,43 @@
 // Calendário mensal, com barras de vários dias e arrastar como nos apps de calendário.
 import { setIcon } from "obsidian";
-import { calendarDays, calendarDrag, monthGrid, placeOnCalendar, weekSegments, type DragMode } from "../model/calendar";
+import { calendarDays, calendarDrag, monthGrid, placeOnCalendar, weekSegments, type DragMode, type WeekPiece } from "../model/calendar";
 import { diffDays, timeOf } from "../model/dates";
+import { planOf, planParts } from "../model/plan";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
 import { DayListModal } from "../ui/day-list";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
+import { planTip, undatedLabel } from "./gantt";
 import { creatableTypes, fmtDate, fmtRange, guard, shortPath, typeIcon, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-/** Faixas de barras visíveis por semana; o resto vai para "+N". */
-const MAX_LANES = 3;
+/** Faixas de barras por semana, no mínimo. Numa aba própria, quantas couberem; o resto vai para "+N". */
+const MIN_LANES = 3;
+/** Numa nota a página rola, e a semana cresce com o que tem, até aqui. */
+const NOTE_LANES = 8;
+/** Onde as semanas dividem a altura da janela (bases.css). */
+const FILLS = '.workspace-leaf-content[data-type="bases"] .bases-view';
+/** Alturas do CSS: cada faixa, e o número do dia mais o "+N"; em em, com 2 px entre elas. */
+const LANE_EM = 1.5;
+const EDGES_EM = 3;
+const LANE_GAP = 2;
 const DRAG_THRESHOLD = 3;
 
 interface Week {
   el: HTMLElement;
   days: string[];
+}
+
+function lanesFor(week: HTMLElement): number {
+  const em = parseFloat(getComputedStyle(week).fontSize) || 13;
+  return Math.max(MIN_LANES, Math.floor((week.clientHeight - EDGES_EM * em - LANE_GAP) / (LANE_EM * em + LANE_GAP)));
+}
+
+/** A altura das semanas pede outro número de faixas? */
+export function calendarOutgrown(el: HTMLElement): boolean {
+  const week = el.querySelector<HTMLElement>(".wi-cal-week");
+  return !!week?.clientHeight && !!week.closest(FILLS) && String(lanesFor(week)) !== week.dataset.lanes;
 }
 
 export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
@@ -94,6 +115,18 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
       cell.addEventListener("mousedown", (e) => e.preventDefault());
       cell.addEventListener("click", () => openDraft(day));
     });
+  }
+
+  // com a grade pronta dá para saber quantas faixas cabem; as semanas têm todas a mesma altura
+  const fit = el.closest(FILLS) ? lanesFor(weeks[0].el) : null;
+  // a diferença só se vê quando a barra é o período inteiro; na tarefa com subitens, a cor pesaria no meio das outras
+  const planned = (item: Item) => (field === "span" && (item.type === "project" || item.type === "activity") ? planOf(plugin.store.index, item) : null);
+  for (const { el: row, days } of weeks) {
+    const segments = weekSegments(days, items, field, (i) => planParts(i, planned(i)));
+    const needed = segments.reduce((n, sg) => Math.max(n, sg.lane + 1), MIN_LANES);
+    const maxLanes = fit ?? Math.min(needed, NOTE_LANES);
+    row.dataset.lanes = String(maxLanes);
+    row.style.setProperty("--wi-lanes", String(maxLanes));
     const at = state.draft?.day ? days.indexOf(state.draft.day) : -1;
     if (state.draft && at >= 0) {
       const box = row.createDiv({ cls: "wi-cal-draft wi-draft" });
@@ -107,39 +140,63 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
     }
 
     const hidden = new Array<number>(7).fill(0);
-    for (const sg of weekSegments(days, items, field)) {
-      if (sg.lane >= MAX_LANES) {
-        for (let c = sg.from; c <= sg.to; c++) hidden[c]++;
+    // se falta só uma faixa, ela entra no lugar do "+1"
+    const lanes = segments.every((sg) => sg.lane <= maxLanes) ? maxLanes + 1 : maxLanes;
+    for (const { item, pieces, lane } of segments) {
+      if (lane >= lanes) {
+        for (let c = 0; c < 7; c++) if (covers(pieces, c)) hidden[c]++;
         continue;
       }
-      const bar = row.createDiv({
-        cls: `wi-cal-bar wi-status-${sg.item.status} wi-type-${sg.item.type}`,
-        attr: { "data-id": sg.item.id },
+      const plan = planned(item);
+      const tip = [plugin.store.index.pathOf(item.id).text, fmtRange(item), plan && planTip(item, plan)].filter(Boolean).join("\n");
+      const own = pieces.find((p) => p.kind === "own");
+      const note = plan?.undated ? ` · ${undatedLabel(plan)}` : "";
+      const place = (piece: WeekPiece, cls: string) => {
+        const part = row.createDiv({ cls, attr: { "data-id": item.id } });
+        part.style.gridColumn = `${piece.from + 1} / ${piece.to + 2}`;
+        part.style.gridRow = String(lane + 2);
+        part.toggleClass("mod-last", lane === maxLanes);
+        part.toggleClass("wi-cont-before", piece.before);
+        part.toggleClass("wi-cont-after", piece.after);
+        part.title = tip;
+        return part;
+      };
+      pieces.filter((p) => p.kind === "over" || p.kind === "only").forEach((piece, i) => {
+        const part = place(piece, `wi-cal-plan mod-${piece.kind} wi-bar-${item.status}`);
+        // o nome fica na barra; sem ela nesta semana, no primeiro trecho
+        if (!own && !i) part.createSpan({ cls: "wi-chip-title", text: item.title + note });
+        part.addEventListener("click", () => void editItem(plugin, item));
       });
-      bar.style.gridColumn = `${sg.from + 1} / ${sg.to + 2}`;
-      bar.style.gridRow = String(sg.lane + 2);
-      if (sg.before) bar.addClass("wi-cont-before");
-      if (sg.after) bar.addClass("wi-cont-after");
-      const t = sg.item.type === "meeting" && sg.item.start && !sg.before ? timeOf(sg.item.start) : null;
+      if (!own) continue;
+      const bar = place(own, `wi-cal-bar wi-bar-${item.status} wi-status-${item.status} wi-type-${item.type}`);
+      if (plan?.start) {
+        const width = own.to - own.from + 1;
+        for (const p of pieces)
+          if (p.kind === "slack") bar.createDiv({ cls: "wi-cal-slack" }).setCssStyles({ left: `${((p.from - own.from) / width) * 100}%`, width: `${((p.to - p.from + 1) / width) * 100}%` });
+      }
+      const t = item.type === "meeting" && item.start && !own.before ? timeOf(item.start) : null;
       if (t) bar.createSpan({ cls: "wi-chip-time", text: t });
-      bar.createSpan({ cls: "wi-chip-title", text: sg.item.title });
-      bar.title = `${ctx.plugin.store.index.pathOf(sg.item.id).text}\n${fmtRange(sg.item)}`;
+      bar.createSpan({ cls: "wi-chip-title", text: item.title });
+      if (note) bar.createSpan({ cls: "wi-chip-time", text: note });
       // esticar pelas bordas só faz sentido quando o calendário mostra o intervalo inteiro
       if (field === "span") {
-        if (!sg.before) bar.createDiv({ cls: "wi-cal-handle wi-handle-start", attr: { "data-mode": "start" } });
-        if (!sg.after) bar.createDiv({ cls: "wi-cal-handle wi-handle-end", attr: { "data-mode": "end" } });
+        if (!own.before) bar.createDiv({ cls: "wi-cal-handle wi-handle-start", attr: { "data-mode": "start" } });
+        if (!own.after) bar.createDiv({ cls: "wi-cal-handle wi-handle-end", attr: { "data-mode": "end" } });
       }
-      bar.addEventListener("pointerdown", (e) => startDrag(e, bar, sg.item, weeks, ctx));
+      bar.addEventListener("pointerdown", (e) => startDrag(e, bar, item, weeks, ctx));
     }
     hidden.forEach((n, c) => {
       if (!n) return;
       const day = days[c];
       const more = row.createEl("button", { cls: "wi-cal-more", text: `+${n}` });
       more.style.gridColumn = String(c + 1);
-      more.style.gridRow = String(MAX_LANES + 2);
+      more.style.gridRow = String(maxLanes + 2);
       more.addEventListener("click", () => {
         const [yy, mm, dd] = day.split("-");
-        new DayListModal(plugin.app, plugin, `${dd}/${mm}/${yy}`, byDay.get(day) ?? []).open();
+        // o que passa do prazo não está entre as datas do próprio item
+        const own = byDay.get(day) ?? [];
+        const listed = [...own, ...segments.filter((sg) => covers(sg.pieces, c) && !own.includes(sg.item)).map((sg) => sg.item)];
+        new DayListModal(plugin.app, plugin, `${dd}/${mm}/${yy}`, listed).open();
       });
     });
   }
@@ -160,6 +217,8 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   }
 }
 
+const covers = (pieces: WeekPiece[], column: number) => pieces.some((p) => p.from <= column && column <= p.to);
+
 /** Dia sob o ponto, o mais próximo se estiver fora da grade. */
 function dayAt(weeks: Week[], x: number, y: number): string {
   const w = weeks.find((wk) => y < wk.el.getBoundingClientRect().bottom) ?? weeks[weeks.length - 1];
@@ -174,7 +233,7 @@ function drawPreview(weeks: Week[], next: Item, ctx: ViewContext, gridRow: strin
   for (const wk of weeks) {
     const cols = wk.days.map((d, i) => (days.includes(d) ? i : -1)).filter((i) => i >= 0);
     if (!cols.length) continue;
-    const p = wk.el.createDiv({ cls: `wi-cal-bar wi-cal-preview wi-status-${next.status} wi-type-${next.type}` });
+    const p = wk.el.createDiv({ cls: `wi-cal-bar wi-cal-preview wi-bar-${next.status} wi-status-${next.status} wi-type-${next.type}` });
     p.style.gridColumn = `${cols[0] + 1} / ${cols[cols.length - 1] + 2}`;
     p.style.gridRow = gridRow;
     if (wk.days[0] > days[0]) p.addClass("wi-cont-before");

@@ -104,7 +104,7 @@ Dá para marcar as datas na tabela ou direto no Cronograma e no Calendário.
 - **Em aberto:** preencha início e fim nas colunas de data; status pelo seletor. Item "Feito" sai desta aba.
 - **Quadro:** arraste cartões entre colunas para mudar o status (tarefas e reuniões).
 - **Cronograma:** arraste o meio da barra para mover; as bordas mudam só início ou só fim; clique abre o painel lateral. Em item sem data, clique na linha dele para marcar um dia, ou arraste para marcar o período.
-- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique na barra abre o painel lateral; clique num dia cria um item nele. "+N" lista o que não coube, e "N sem data" abre uma lista para arrastar até um dia.
+- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique na barra abre o painel lateral; clique num dia cria um item nele. A cor é o status, como no Cronograma: forte em projeto e atividade, clara em tarefa e reunião. Quem dura mais fica em cima (na mesma duração, projeto, atividade, reunião e tarefa, nessa ordem). A semana cresce com o que tem, até 8 linhas; "+N" lista o que não coube, e "N sem data" abre uma lista para arrastar até um dia.
 
 Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depende de `Assinar contrato`:
 
@@ -155,7 +155,7 @@ Os dois se somam ao **Filter**: com um projeto escolhido e o filtro em "Fazendo"
 
 O seletor com o nome da visualização tem duas partes:
 
-- **Em cima, as fixas:** Início, Tabela, Quadro, Cronograma e Calendário. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só o **Projeto**, a contagem e o **New**.
+- **Em cima, as fixas:** Início, Tabela, Cronograma, Calendário e Quadro. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só o **Projeto**, a contagem e o **New**.
 - **Abaixo da linha, as suas:** o que você criar em **Add view**, com o layout e os filtros que quiser. Dá para arrastar pelo ícone para reordenar, duplicar e excluir.
 
 As mesmas visualizações podem aparecer como **abas**, acima da barra: `Cmd+P` → **Work Items: Hub: alternar entre abas e seletor**, ou a opção **Visualizações do hub** nas configurações do plugin. A seta na aba aberta (ou o botão direito em qualquer uma, menos o Início) abre a configuração, o **+** cria e as suas podem ser arrastadas. Com o Bases desligado, só dá para trocar de aba.
@@ -172,6 +172,7 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Separada das outras bases:** uma base de itens só oferece as visualizações de itens (Tabela, Início, Quadro, Calendário e Gantt), e as bases de notas não mostram nada do plugin. Por isso a base de itens nasce pelos comandos acima.
 - **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
 - **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
+- **Calendário:** no hub, começa só com reuniões e tarefas, porque projetos e atividades tomariam uma linha de cada dia; mude em **Itens**. Numa aba própria, as semanas ocupam a altura da janela e mostram quantos itens couberem; o **+N** abre a lista do dia. Com projetos e atividades à vista, a barra deles mostra a diferença para o planejado, como no Cronograma: folga apagada, estouro listrado em vermelho, contorno tracejado em quem não tem as duas datas. Isso vale com **Posicionar por** em "Início até fim", que é o padrão.
 - **Group no quadro:** divide em faixas, uma por projeto, tipo ou o que você escolher; as colunas continuam sendo os status. Clique no título da faixa para recolher. Arraste entre as colunas da mesma faixa: soltar em outra não é aceito, porque não mudaria o projeto do item. Por projeto ou tipo, o que você adiciona numa faixa nasce nela; nos outros agrupamentos, o **+ Adicionar** fica no alto das colunas.
 - **Gantt (Cronograma):** à esquerda, a mesma tabela, com o que ela faz: editar nas células, arrastar, agrupar, recolher. Só as caixas de seleção não aparecem: para mexer em vários itens de uma vez, use a Tabela. À direita, as datas das mesmas linhas, com as barras e as dependências. Os dois lados rolam juntos para baixo, e cada um rola sozinho para o lado.
   - **Properties** cria colunas na tabela. Começa só com o nome.

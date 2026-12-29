@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calendarDrag, placeName, weekSegments, withMargin } from "../src/model/calendar";
 import { parseItem } from "../src/model/validate";
+import type { PlanPart } from "../src/model/plan";
 import type { Item } from "../src/model/types";
 
 const mk = (id: string, type: string, start: string | null, end: string | null, title = id): Item =>
@@ -60,14 +61,20 @@ describe("barras da semana", () => {
     expect(lane).toEqual({ a: 0, b: 1, c: 0 });
   });
 
-  it("reuniões e tarefas ficam nas primeiras faixas; atividade longa vai para baixo", () => {
+  it("o mais longo fica em cima, pelo período inteiro; no empate, o projeto antes da atividade", () => {
+    const ids = (items: Item[]) => weekSegments(week, items, "span").map((s) => s.item.id);
+    expect(ids([mk("act", "activity", "2026-12-01", "2026-12-20"), mk("p", "project", "2026-11-01", "2026-12-02"), mk("t", "task", "2026-11-30", "2026-12-06")])).toEqual(["p", "act", "t"]);
+    expect(ids([mk("act", "activity", "2026-12-01", "2026-12-05"), mk("p", "project", "2026-12-01", "2026-12-05")])).toEqual(["p", "act"]);
+  });
+
+  it("no mesmo dia, reunião por horário e depois tarefa, abaixo da atividade longa", () => {
     const segs = weekSegments(
       week,
       [mk("act", "activity", "2026-11-01", "2026-12-31"), mk("t", "task", "2026-12-02", "2026-12-02"), mk("m", "meeting", "2026-12-03T10:00", "2026-12-03T11:00")],
       "span",
     );
     const lane = Object.fromEntries(segs.map((s) => [s.item.id, s.lane]));
-    expect(lane).toEqual({ m: 0, t: 0, act: 1 });
+    expect(lane).toEqual({ act: 0, m: 1, t: 1 });
   });
 
   it("date_field end: tarefa só no prazo", () => {
@@ -88,6 +95,23 @@ describe("folga do eixo do Gantt", () => {
   });
   it("três dias na escala de dias", () => {
     expect(withMargin("2026-12-30", "2026-12-30", "day")).toEqual({ from: "2026-12-27", to: "2027-01-02" });
+  });
+});
+
+describe("prazo e planejado na semana", () => {
+  const week = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+  const show = (item: Item, parts: PlanPart[], others: Item[] = []) =>
+    weekSegments(week, [item, ...others], "span", (i) => (i === item ? parts : [])).map((s) => [s.item.id, s.lane, ...s.pieces.map((p) => `${p.kind} ${p.from}-${p.to}${p.before ? " <" : ""}${p.after ? " >" : ""}`)]);
+  it("o estouro ocupa a mesma faixa da barra, e nada entra por cima dele", () => {
+    const p = mk("p", "task", "2026-12-01", "2026-12-02");
+    expect(show(p, [{ kind: "over", from: "2026-12-03", to: "2026-12-10" }], [mk("t", "task", "2026-12-04", "2026-12-04")])).toEqual([
+      ["p", 0, "own 1-2", "over 3-6 >"],
+      ["t", 1, "own 4-4"],
+    ]);
+  });
+  it("sem data própria ou com a barra em outra semana, o trecho aparece sozinho", () => {
+    expect(show(mk("p", "project", null, null), [{ kind: "only", from: "2026-11-20", to: "2026-12-01" }])).toEqual([["p", 0, "only 0-1 <"]]);
+    expect(show(mk("p", "project", "2026-11-01", "2026-11-20"), [{ kind: "over", from: "2026-11-21", to: "2026-12-01" }])).toEqual([["p", 0, "over 0-1 <"]]);
   });
 });
 

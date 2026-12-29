@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { arrangeTree, foldRows } from "../src/bases/arrange";
 import { FIELD_TYPES, allFields, editableFields, fieldValues, toChange, type Labels } from "../src/bases/fields";
 import { NO_PROJECT } from "../src/blocks/hub-config";
-import { hiddenTypes, inScope } from "../src/bases/scope";
+import { hiddenTypes, inScope, savedTypes } from "../src/bases/scope";
 import type { ItemType } from "../src/model/types";
 import { savedBase, simpleFilter } from "../src/bases/offline";
-import { FIXED, hubBase, newBase, projectBase } from "../src/bases/templates";
+import { FIXED, hubBase, inHubOrder, newBase, projectBase } from "../src/bases/templates";
 import { parse } from "yaml";
 import { makeStore } from "./helpers";
 
@@ -140,8 +140,16 @@ describe("base sem o Bases", () => {
   });
   it("o hub nasce com as visualizações fixas, sem filtro", () => {
     const { views } = savedBase(parse(hubBase()));
-    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Quadro", "Cronograma", "Calendário"]);
+    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Cronograma", "Calendário", "Quadro"]);
     expect(views.every((v) => v.options[FIXED] === true && v.options.filters === undefined)).toBe(true);
+  });
+});
+
+describe("ordem das visualizações do hub", () => {
+  it("põe as fixas salvas noutra ordem no lugar, e as do usuário depois, como estavam", () => {
+    const view = (kind: string, name: string, fixed?: boolean) => ({ type: `work-items-${kind}`, name, fixed });
+    const saved = [view("dashboard", "Início", true), view("table", "Tabela", true), view("kanban", "Meu nome", true), view("gantt", "Cronograma", true), view("calendar", "Calendário", true), view("table", "Z"), view("kanban", "A")];
+    expect(inHubOrder(saved).map((v) => v.name)).toEqual(["Início", "Tabela", "Cronograma", "Calendário", "Meu nome", "Z", "A"]);
   });
 });
 
@@ -157,5 +165,13 @@ describe("recorte do hub", () => {
     expect(show(p.id, ["project", "activity"])).toEqual(["A", "B", "P"]);
     expect(show(NO_PROJECT)).toEqual([loose.title]);
     expect(show(other.id, ["task"])).toEqual([]);
+  });
+  it("o calendário começa com reuniões e tarefas; escolher tudo nele fica escrito", () => {
+    const calendar = "work-items-calendar";
+    expect([...hiddenTypes(undefined, calendar)]).toEqual(["project", "activity"]);
+    expect(hiddenTypes(undefined, "work-items-kanban").size).toBe(0);
+    expect(hiddenTypes(savedTypes(null, calendar), calendar).size).toBe(0);
+    expect(savedTypes(null, "work-items-kanban")).toBeNull();
+    expect(savedTypes(["project"], calendar)).toEqual(["project"]);
   });
 });

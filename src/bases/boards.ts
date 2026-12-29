@@ -7,7 +7,7 @@ import { formatDate } from "../model/dates";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import { STATUSES, STOPPED, type Item, type Status } from "../model/types";
-import { renderCalendar } from "../views/calendar";
+import { calendarOutgrown, renderCalendar } from "../views/calendar";
 import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
 import { renderKanban } from "../views/kanban";
@@ -273,6 +273,16 @@ export class BoardBlock extends LiveBlock {
     private readonly drawBoard: (el: HTMLElement) => void,
   ) {
     super(el, plugin, "", null);
+  }
+
+  override onload(): void {
+    super.onload();
+    // a altura mudou: no calendário cabem mais ou menos itens por dia
+    const size = new ResizeObserver(() => {
+      if (calendarOutgrown(this.containerEl)) this.schedule();
+    });
+    size.observe(this.containerEl);
+    this.register(() => size.disconnect());
   }
 
   protected draw(el: HTMLElement): void {

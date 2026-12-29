@@ -435,6 +435,31 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(store.get(id).start === old.start, "o início mudou");
     });
 
+    await check("calendário: na nota a semana cresce com o que tem, com o mais longo em cima", async () => {
+      await show("calendar");
+      const weeks = [...root.querySelectorAll(".wi-cal-week")];
+      const lanes = weeks.map((w) => Number(w.dataset.lanes));
+      assert(Math.max(...lanes) > 3 && lanes.every((n) => n >= 3 && n <= 8), `faixas: ${lanes}`);
+      const full = weeks.find((w) => Number(w.dataset.lanes) === Math.max(...lanes));
+      const bars = [...full.querySelectorAll(".wi-cal-bar")];
+      const bottom = full.getBoundingClientRect().bottom;
+      assert(bars.every((b) => b.getBoundingClientRect().bottom <= bottom + 1), "barra fora da semana");
+      const length = (b) => {
+        const i = store.get(b.dataset.id);
+        return Date.parse((i.end ?? i.start).slice(0, 10)) - Date.parse((i.start ?? i.end).slice(0, 10));
+      };
+      // a cor é o status, também na semana em que o item só continua; projeto e atividade, mais fortes
+      const looks = new Map();
+      for (const b of root.querySelectorAll(".wi-cal-bar")) {
+        const { type, status } = store.get(b.dataset.id);
+        const key = `${status} ${["project", "activity"].includes(type) ? "forte" : "claro"}`;
+        looks.set(key, (looks.get(key) ?? new Set()).add(getComputedStyle(b).backgroundColor));
+      }
+      const colors = [...looks.values()].map((c) => [...c].join());
+      assert([...looks.values()].every((c) => c.size === 1) && new Set(colors).size === colors.length, `cores: ${[...looks.keys()].join()} = ${colors.join(" | ")}`);
+      const top = bars.filter((b) => b.style.gridRow.startsWith("2"));
+      assert(top.some((b) => length(b) === Math.max(...bars.map(length))), "o mais longo não está em cima");
+    });
     await check("calendário: arrastar a barra muda o dia", async () => {
       await show("calendar");
       const bar = root.querySelector('.wi-cal-bar.wi-type-task:not(.wi-cont-before):not(.wi-cont-after)');
@@ -1289,7 +1314,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     await check("hub: abre sem arquivo, com as visualizações da base e o estilo da aba do Bases", async () => {
       const files = app.vault.getFiles().length;
       const h = await openHub();
-      assert(h.getQueryViewNames().join() === "Início,Tabela,Quadro,Cronograma,Calendário", h.getQueryViewNames().join());
+      assert(h.getQueryViewNames().join() === "Início,Tabela,Cronograma,Calendário,Quadro", h.getQueryViewNames().join());
       await until("cartões", () => leaf.view.contentEl.querySelector(".wi-view-dashboard")?.childElementCount);
       for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
         h.selectView(name);
@@ -1343,7 +1368,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     await check("hub: as fixas ficam acima da linha, sem layout, duplicar, padrão nem excluir; as criadas entram embaixo", async () => {
       const h = leaf.view.tab.controller;
       const { menu } = h.viewMenu.toolbarItem;
-      const FIXED = "Início,Tabela,Quadro,Cronograma,Calendário";
+      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
       const page = () => menu.pageStack.at(-1);
       const open = () => {
         menu.setOpen(false);
@@ -1533,7 +1558,8 @@ async function inApp(DIR, VIEWS, PROJECT) {
         await project(store.get(PROJECT).title);
         for (const v of h.getQueryViewNames()) {
           h.selectView(v);
-          await shows(inside.length, v);
+          // o calendário começa só com o que é do dia a dia
+          await shows(v === "Calendário" ? inside.filter((i) => ["task", "meeting"].includes(i.type)).length : inside.length, v);
           assert(button("project").textContent === store.get(PROJECT).title && button("project").offsetParent, `${v}: botão`);
           assert(!!button("types").offsetParent === (v !== "Início"), `${v}: botão Itens`);
         }
@@ -1797,6 +1823,64 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const { names } = await layouts(h);
       assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
     });
+    await check("hub: o calendário ocupa a altura e, com os projetos à vista, mostra folga, estouro e o planejado", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const today = new Date();
+      const day = (n) => `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(n).padStart(2, "0")}`;
+      const p = store.create({ type: "project", title: "Projeto do mês", start: day(8), end: day(20) });
+      const t = store.create({ type: "task", title: "Dentro", parent_id: p.id, start: day(10), end: day(14) });
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        const h = leaf.view.tab.controller;
+        plugin.saveHub({ project: p.id });
+        plugin.emitChange();
+        h.selectView("Calendário");
+        const bars = (id, sel = ".wi-cal-bar") => [...el.querySelectorAll(`.wi-cal ${sel}[data-id="${id}"]`)];
+        await until("só a tarefa", () => bars(t.id).length && !bars(p.id).length);
+        const weeks = [...el.querySelectorAll(".wi-cal-week")];
+        const view = h.viewContainerEl.querySelector(".bases-view") ?? h.viewContainerEl;
+        const gap = view.getBoundingClientRect().bottom - weeks.at(-1).getBoundingClientRect().bottom;
+        assert(gap < 30, `sobram ${gap} px embaixo do calendário`);
+        const fits = Number(weeks[0].dataset.lanes);
+        assert(weeks[0].scrollHeight <= weeks[0].clientHeight + 1 && fits >= 3, "as faixas não cabem na semana");
+        el.style.height = "420px";
+        await until("menos altura, menos faixas", () => Number(el.querySelector(".wi-cal-week").dataset.lanes) === 3);
+        el.style.height = "";
+        await until("altura de volta", () => Number(el.querySelector(".wi-cal-week").dataset.lanes) === fits);
+
+        const twins = Array.from({ length: fits + 2 }, (_, i) => store.create({ type: "task", title: `Mesmo dia ${i}`, parent_id: p.id, start: day(25), end: day(25) }).id);
+        const more = () => [...el.querySelectorAll(".wi-cal-more")].map((x) => x.textContent).join();
+        await until("+N", () => more() === "+2");
+        store.remove(twins.pop());
+        await until("o último entra no lugar do +1", () => more() === "" && twins.every((id) => bars(id).length));
+        const last = bars(twins.at(-1))[0];
+        const box = last.closest(".wi-cal-week").getBoundingClientRect();
+        assert([...twins].every((id) => bars(id)[0].getBoundingClientRect().bottom <= box.bottom), "a última faixa saiu da semana");
+        for (const id of twins) store.remove(id);
+
+        el.querySelector(".wi-hub-scope:not(.wi-hub-project) .text-icon-button").click();
+        const pop = await until("tipos", () => document.querySelector(".wi-hub-pop"));
+        for (const type of ["project", "activity"]) pop.querySelector(`[data-type="${type}"]`).click();
+        await until("projeto à vista", () => bars(p.id).length);
+        assert(plugin.hub.config.includes("- project"), "todos os tipos não ficou guardado");
+        const days = (els) => els.reduce((n, x) => n + Math.round(x.getBoundingClientRect().width / (x.closest(".wi-cal-week").clientWidth / 7)), 0);
+        const slack = () => bars(p.id).flatMap((b) => [...b.querySelectorAll(".wi-cal-slack")]);
+        assert(days(slack()) === 8, `${days(slack())} dias de folga`);
+        store.update(t.id, { start: day(8), end: day(23) });
+        await until("estouro", () => !slack().length && days(bars(p.id, ".wi-cal-plan.mod-over")) === 3);
+        store.update(p.id, { start: null, end: null });
+        await until("só o planejado", () => !bars(p.id).length && days(bars(p.id, ".wi-cal-plan.mod-only")) === 16);
+        assert(bars(p.id, ".wi-cal-plan")[0].textContent === "Projeto do mês", "sem o nome");
+      } finally {
+        el.style.height = "";
+        document.querySelector(".wi-hub-pop")?.remove();
+        store.remove(p.id);
+        plugin.hub = kept;
+        leaf.view.reload();
+      }
+    });
     await check("hub com abas: trocar, criar, renomear, reordenar, duplicar e excluir; o comando volta ao seletor", async () => {
       const kept = plugin.hub;
       const toggle = async (sel) => {
@@ -1808,7 +1892,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const names = () => boxes().map((e) => e.textContent).join();
       const box = (name) => boxes().find((e) => e.textContent === name);
       const active = () => el.querySelector(".wi-hub-tab.is-active")?.textContent;
-      const FIXED = "Início,Tabela,Quadro,Cronograma,Calendário";
+      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
       try {
         plugin.hub = null;
         await toggle(".wi-hub-tabs");
