@@ -1024,6 +1024,10 @@
   height: 22px;
   cursor: default;
 }
+/* a data junto da borda não alarga o eixo */
+.wi-gantt-axis .wi-gantt-track {
+  overflow: hidden;
+}
 .wi-gantt-tick {
   position: absolute;
   top: 0;

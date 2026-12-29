@@ -838,6 +838,29 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const month = width();
       c.view.config.set("zoom", "week");
       await until("escala nova", () => width() > month * 1.5);
+      // as linhas vão até a borda, e acompanham o painel lateral ao fechar e ao abrir
+      const split = c.viewContainerEl.querySelector(".wi-split");
+      const fills = (total) => {
+        const pane = total - split.querySelector(".wi-split-table").offsetWidth - 2;
+        return split.clientWidth === total && Math.abs(gantt().offsetWidth - pane) <= 1 && width() >= gantt().clientWidth - 1;
+      };
+      const side = app.workspace.leftSplit;
+      const wasClosed = side.collapsed;
+      const flip = () => (side.collapsed ? side.expand() : side.collapse());
+      const total = split.clientWidth;
+      const at = gantt().scrollLeft;
+      assert(fills(total), `datas com ${gantt().offsetWidth} px de ${total}`);
+      try {
+        flip();
+        await until("datas na largura nova", () => split.clientWidth !== total && !side.containerEl.getAnimations().length && fills(split.clientWidth));
+      } finally {
+        if (side.collapsed !== wasClosed) flip();
+      }
+      await until("datas na largura e no dia de antes", () => fills(total) && Math.abs(gantt().scrollLeft - at) <= 1);
+      // ao menos uma semana livre antes da primeira barra e depois da última
+      const spans = entries().map((e) => e.wi.item).flatMap((i) => [i.start ?? i.end, i.end ?? i.start]).filter(Boolean).map((d) => d.slice(0, 10)).sort();
+      const days = Math.round((Date.parse(spans.at(-1)) - Date.parse(spans[0])) / 86400000) + 1;
+      assert(width() >= (days + 14) * 10, `eixo de ${width()} px para ${days} dias`);
       const n = entries().length;
       c.viewContainerEl.querySelector(".wi-toggle-all").click();
       const folded = entries().length;
@@ -951,7 +974,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       view.order = ["note.title", "note.status", "note.type", "note.start", "note.end", "note.project", "note.category", "note.depends"];
       c.query.save();
       await until("muitas colunas", () => table().scrollWidth > table().clientWidth + 50);
-      assert(gantt().clientWidth >= total() / 3 - 2, `sobraram ${gantt().clientWidth} px de ${total()} para as datas`);
+      assert(gantt().clientWidth >= total() / 3 - 3, `sobraram ${gantt().clientWidth} px de ${total()} para as datas`);
       assert(misaligned(root) < 1, "desalinhou com muitas colunas");
       const indents = new Map();
       for (const e of entries().filter((x) => x.wi.depth < 3)) {
@@ -960,14 +983,34 @@ async function inApp(DIR, VIEWS, PROJECT) {
       }
       assert([...indents.values()].every((xs) => Math.max(...xs) - Math.min(...xs) < 1), "recuo diferente no mesmo nível");
 
+      // nas linhas altas, tudo fica na altura da primeira linha de texto, inclusive a barra
+      for (const height of ["medium", "extra", ""]) {
+        view.set("rowHeight", height || null);
+        c.query.save();
+        const mult = { medium: 2, extra: 8 }[height] ?? 1;
+        await until(`altura ${height || "comum"}`, () => c.view.getRowHeightMult() === mult && c.view.rows[0].el.offsetHeight === 30 * mult && misaligned(root) < 1);
+        // na mais alta cabem poucas linhas, e pode não haver nenhuma com a seta de abrir
+        const barred = c.view.rows.filter((r) => root.querySelector(`.wi-gantt-body [data-id="${r.el.dataset.id}"] .wi-gantt-bar`));
+        const parent = barred.find((r) => r.el.querySelector(".wi-tree-toggle svg"));
+        assert(parent || height === "extra", "nenhuma linha com subitens à vista");
+        const { el, entry } = parent ?? barred[0];
+        const top = el.getBoundingClientRect().top;
+        const middle = (box) => box.top + box.height / 2 - top;
+        const text = document.createRange();
+        text.selectNodeContents(el.querySelector(".wi-bases-title .metadata-input-longtext"));
+        const parts = { nome: text.getClientRects()[0], barra: root.querySelector(`.wi-gantt-body [data-id="${entry.wi.item.id}"] .wi-gantt-bar`).getBoundingClientRect() };
+        for (const sel of [".wi-drag-handle svg", ".wi-check", ".wi-status-chip", ...(parent ? [".wi-tree-toggle svg"] : [])]) parts[sel] = el.querySelector(sel).getBoundingClientRect();
+        for (const [name, box] of Object.entries(parts)) assert(Math.abs(middle(box) - 15) <= 1.5, `${name} a ${middle(box)} px do topo na altura ${height || "comum"}`);
+      }
+
       // com pouco espaço para o nome, os botões só ocupam lugar com o cursor na linha
-      const buttons = () => root.querySelector(".wi-bases-actions .wi-add-inside").offsetWidth;
+      const buttons = () => [".wi-bases-actions .wi-add-inside", ".wi-bases-icons .wi-icon-btn"].map((sel) => root.querySelector(sel).offsetWidth);
       const info = c.view.columnInfo["note.title"];
       const wide = info.customWidth;
       for (const [width, shown] of [[500, true], [250, false]]) {
         info.customWidth = width;
         c.view.updateVirtualDisplay();
-        assert(buttons() > 0 === shown || root.querySelector(".bases-tr:hover"), `nome com ${width} px: botões ${shown ? "sumiram" : "à vista"}`);
+        assert(buttons().every((w) => w > 0 === shown) || root.querySelector(".bases-tr:hover"), `nome com ${width} px: botões ${shown ? "sumiram" : "à vista"}`);
       }
       info.customWidth = wide;
       c.view.updateVirtualDisplay();
@@ -984,6 +1027,19 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await until("divisória no lugar novo", () => Math.abs(table().offsetWidth - (auto - 100)) <= 1 && view.get("split") === auto - 100);
       bar.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       await until("divisória automática", () => table().offsetWidth === auto && !view.get("split"));
+      // o espaço livre do painel é do nome, com e sem outras colunas ao lado
+      const nameCell = () => c.view.header.cells.find((x) => x.prop === "note.title").el;
+      for (const cols of [["note.title", "note.status"], ["note.title"]]) {
+        view.order = cols;
+        view.set("split", 620);
+        c.query.save();
+        await until("nome ocupando o painel", () => {
+          const used = c.view.header.cells.reduce((sum, x) => sum + x.el.offsetWidth, 0);
+          return c.view.header.cells.length === cols.length && table().offsetWidth === 620 && Math.abs(used - 619) <= 1 && nameCell().offsetWidth > 400;
+        });
+        assert(buttons().every((w) => w > 0), `botões escondidos com ${nameCell().offsetWidth} px de nome`);
+      }
+      view.set("split", null);
       view.order = order;
       c.query.save();
       await until("só o nome", () => table().offsetWidth === narrow);

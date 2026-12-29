@@ -1,7 +1,7 @@
 // Gantt, com arrastar datas e desenhar dependências.
 import { Menu, setIcon } from "obsidian";
 import type { Zoom } from "../blocks/config";
-import { dependencyConflict, dragDates, drawnDates, ganttSpan, type DragMode } from "../model/calendar";
+import { dependencyConflict, dragDates, drawnDates, ganttSpan, withMargin, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
 import { keepOrder } from "../model/query";
 import type { Item, ItemType } from "../model/types";
@@ -13,7 +13,6 @@ import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
 const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-const PAD_DAYS = 3;
 /** Altura de cada linha (igual ao CSS .wi-gantt-row). */
 const ROW_H = 24;
 const rowHeight = (ctx: ViewContext) => ctx.nameColumn?.rowHeight ?? ROW_H;
@@ -57,9 +56,9 @@ export function timeRange(spans: ReturnType<typeof ganttSpan>[], today: string, 
   // para marcar datas é preciso ter o hoje à mão
   if (!dates.length || spans.some((s) => s.shape === "none")) dates.push(today);
   dates.sort();
-  const from = addDays(dates[0], -PAD_DAYS);
+  const { from, to } = withMargin(dates[0], dates[dates.length - 1], zoom);
   // completa o painel: sobra espaço para marcar períodos à frente
-  const days = Math.max(diffDays(from, dates[dates.length - 1]) + 1 + PAD_DAYS, Math.floor(room / px));
+  const days = Math.max(diffDays(from, to) + 1, Math.floor(room / px));
   return { from, to: addDays(from, days - 1), px, width: Math.max(Math.round(days * px), Math.floor(room)), x: (day) => diffDays(from, day) * px };
 }
 

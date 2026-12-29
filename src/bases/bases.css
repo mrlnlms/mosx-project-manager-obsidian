@@ -58,7 +58,7 @@
 }
 /* nome estreito: em repouso fica só o que informa, a nota que existe */
 @media (hover: hover) {
-  .wi-narrow-name .bases-tr:not(:hover, :focus-within) .wi-bases-actions .wi-icon-btn:not(.wi-note-open) {
+  .wi-narrow-name .bases-tr:not(:hover, :focus-within) :is(.wi-bases-icons, .wi-bases-actions) .wi-icon-btn:not(.wi-note-open) {
     display: none;
   }
 }
@@ -100,6 +100,32 @@
 }
 .wi-draft-row .wi-bases-draft .dropdown {
   width: auto;
+}
+
+/* linhas altas (Row height): tudo fica na primeira linha, à mesma distância do topo que numa linha comum */
+.wi-bases-table.mod-multiline {
+  --wi-line: var(--bases-table-row-height); /* a comum: dentro das linhas, o Bases troca pela altura escolhida */
+}
+.wi-bases-table.mod-multiline .bases-tbody :is(.metadata-input-longtext, .date-input, .wi-bases-text) {
+  padding-block-start: calc((var(--wi-line) - 1lh) / 2);
+}
+.wi-bases-table.mod-multiline .bases-tbody .wi-bases-title > .bases-metadata-value {
+  align-items: start;
+}
+.wi-bases-table.mod-multiline .bases-tbody .wi-bases-lead > :not(.wi-check, .wi-drag-handle),
+.wi-bases-table.mod-multiline .bases-tbody :is(.wi-bases-icons, .wi-bases-actions, .wi-bases-draft) {
+  align-items: center;
+  height: var(--wi-line);
+}
+.wi-bases-table.mod-multiline .bases-tbody .wi-check {
+  margin-block-start: calc((var(--wi-line) - var(--checkbox-size)) / 2);
+}
+.wi-bases-table.mod-multiline .bases-tbody .wi-drag-handle {
+  align-items: start;
+  padding-block: 0;
+}
+.wi-bases-table.mod-multiline .bases-tbody .wi-drag-handle > svg {
+  height: var(--wi-line);
 }
 
 /* status, tipo e colunas só de leitura */
@@ -339,7 +365,7 @@
   flex-direction: column;
   height: 100%;
 }
-.workspace-leaf-content[data-type="bases"] .bases-view .wi-gantt {
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-gantt .wi-gantt {
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
@@ -394,11 +420,9 @@
   background: linear-gradient(to right, var(--background-modifier-box-shadow), transparent);
   pointer-events: none;
 }
-.wi-split-bar:hover::before {
+/* a área de pegar é maior que a linha, mas só a linha acende */
+.wi-split-bar:is(:hover, .is-active) {
   background: var(--divider-color-hover);
-}
-.wi-split-bar.is-active::before {
-  background: var(--color-accent);
 }
 .wi-split-dates {
   isolation: isolate; /* o cabeçalho das datas fica sob a sombra */
@@ -428,10 +452,10 @@
   position: absolute;
 }
 .bases-view .wi-split-dates :is(.wi-gantt-bar, .wi-gantt-draw) {
-  top: calc(var(--wi-time-row) / 2 - 8px);
+  top: calc(var(--wi-time-line) / 2 - 8px);
 }
 .bases-view .wi-split-dates :is(.wi-gantt-milestone, .wi-gantt-point, .wi-gantt-link) {
-  top: calc(var(--wi-time-row) / 2 - 5px);
+  top: calc(var(--wi-time-line) / 2 - 5px);
 }
 .wi-split-dates .wi-gantt-row.wi-selected .wi-gantt-track {
   background: var(--bases-table-cell-background-selected);

@@ -16,7 +16,7 @@ import {
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { editableFields, toChange, type Fields } from "./fields";
-import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
+import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTable, type NativeTableClass } from "./internals";
 import { tableColumnSize } from "./boards";
 import { Timeline } from "./timeline";
 import type { PlacedRow } from "../views/gantt";
@@ -62,6 +62,10 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private lastChecked: string | null = null;
     private dragging = false;
     private overlay: HTMLElement | null = null;
+    /** Cronograma: o que as colunas deixam livre no painel da tabela, e fica com o nome. */
+    private spare = 0;
+    /** A coluna que já soma `spare` à própria largura. */
+    private stretched: NativeTable["columnInfo"][string];
     private readonly foot = createDiv({ cls: "wi-bases-foot" });
     private readonly bulk = createDiv({ cls: "wi-bulk" });
     private readonly undatedNote = createSpan({ cls: "wi-muted wi-gantt-note" });
@@ -79,6 +83,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         : null;
       super(controller, dates?.table ?? el);
       this.dates = dates;
+      this.containerEl.addClass("wi-bases-table");
       this.app = this.itemsApp();
       this.source = new ItemSource(plugin, controller, states, () => this.openDraft("first"));
       this.ctx = this.makeContext([], null, false);
@@ -276,8 +281,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     override updateVirtualDisplay(): void {
       super.updateVirtualDisplay();
       if (!this.data) return;
-      const wider = this.fitName();
-      if (this.dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY)) || wider) super.updateVirtualDisplay();
+      if (this.fitName()) super.updateVirtualDisplay();
       for (const { el, entry } of this.rows) {
         const { item, context, draft } = entry.wi;
         const cls = draft ? "wi-draft-row" : [`wi-status-${item.status}`, context && "wi-context", isOverdue(item, this.ctx.today) && "wi-overdue"].filter(Boolean).join(" ");
@@ -289,7 +293,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         el.dataset.id = draft ? "" : item.id;
       }
       const title = this.header.cells.find((c) => c.prop === "note.title")?.el;
-      // pela largura na tela: sendo a última coluna, ela estica até a borda
+      // pela largura na tela: ela pode esticar até a borda
       this.scrollEl.toggleClass("wi-narrow-name", !!title && title.offsetWidth < NARROW_NAME_PX);
       const name = title?.querySelector(".bases-table-header");
       if (name && this.headBox.parentElement !== name) name.prepend(this.headBox);
@@ -299,17 +303,26 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       this.drawDates();
     }
 
-    /** Largura da coluna do nome quando ninguém a ajustou. Devolve se mudou. */
+    /** Largura da coluna do nome e, no Cronograma, a da tabela. Devolve se algo mudou. */
     private fitName(): boolean {
       const name = this.columnInfo["note.title"];
-      if (!name) return false;
+      if (!name) return this.dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY)) ?? false;
+      if (this.dates && name !== this.stretched) {
+        this.stretched = name;
+        const own = name.getWidth.bind(name);
+        name.getWidth = (min, max) => own(min, max) + this.spare;
+      }
       const before = name.getWidth(this.minColWidth, this.maxColWidth);
+      this.spare = 0;
       if (!name.customWidth) {
         if (this.dates) name.customWidth = tableColumnSize(this.queryController.query?.views.find((v) => v.type === TABLE_VIEW)?.get("columnSize"));
         // a tabela nativa só mede o texto
         else if (name.contentWidth && name.contentWidth !== this.nameWidth) this.nameWidth = name.contentWidth += NAME_EXTRAS_PX;
       }
-      return name.getWidth(this.minColWidth, this.maxColWidth) !== before;
+      const moved = this.dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY)) ?? false;
+      // o pixel a menos é o mesmo que a tabela nativa deixa ao esticar a última coluna
+      if (this.dates) this.spare = Math.max(0, this.dates.table.clientWidth - 1 - this.columnsWidth());
+      return name.getWidth(this.minColWidth, this.maxColWidth) !== before || moved;
     }
 
     // ---------- datas (Cronograma) ----------
@@ -317,6 +330,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
     private drawDates(): void {
       if (!this.dates || !this.containerEl.isShown()) return;
       const h = this.rowHeight();
+      const line = this.getRowBaseHeight();
       const { top: origin, height } = this.containerEl.getBoundingClientRect();
       const rows: PlacedRow[] = [];
       const bands: { top: number; height: number }[] = [];
@@ -326,7 +340,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         const entries = g.entries as ItemEntry[];
         bands.push({ top, height: entries.length * h });
         entries.forEach(({ wi }, n) => {
-          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + (n + 0.5) * h });
+          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + n * h + line / 2 });
         });
       });
       const { zoom } = parseConfig({ view: "gantt", zoom: this.config.get("zoom") ?? undefined });
@@ -338,6 +352,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         bands,
         items: this.all.map((r) => r.item),
         rowHeight: h,
+        line,
         height,
         zoom,
         ctx: this.ctx,

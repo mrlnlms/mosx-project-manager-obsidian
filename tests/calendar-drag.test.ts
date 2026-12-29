@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarDrag, weekSegments } from "../src/model/calendar";
+import { calendarDrag, weekSegments, withMargin } from "../src/model/calendar";
 import { parseItem } from "../src/model/validate";
 import type { Item } from "../src/model/types";
 
@@ -73,5 +73,20 @@ describe("barras da semana", () => {
   it("date_field end: tarefa só no prazo", () => {
     const segs = weekSegments(week, [mk("a", "task", "2026-12-01", "2026-12-03")], "end");
     expect(segs.map((s) => [s.from, s.to])).toEqual([[3, 3]]);
+  });
+});
+
+describe("folga do eixo do Gantt", () => {
+  it("semanas completas, com uma livre de cada lado", () => {
+    // quinta 1/10 a sexta 25/12
+    expect(withMargin("2026-10-01", "2026-12-25", "week")).toEqual({ from: "2026-09-21", to: "2027-01-03" });
+    // segunda e domingo já são as pontas
+    expect(withMargin("2026-12-14", "2026-12-20", "week")).toEqual({ from: "2026-12-07", to: "2026-12-27" });
+  });
+  it("meses completos, com um livre de cada lado", () => {
+    expect(withMargin("2027-01-15", "2027-12-31", "month")).toEqual({ from: "2026-12-01", to: "2028-01-31" });
+  });
+  it("três dias na escala de dias", () => {
+    expect(withMargin("2026-12-30", "2026-12-30", "day")).toEqual({ from: "2026-12-27", to: "2027-01-02" });
   });
 });

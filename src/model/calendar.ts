@@ -1,5 +1,5 @@
 // Posicionamento de itens no calendário e no Gantt. Puro.
-import { addDays, dayOf, diffDays, formatDate } from "./dates";
+import { addDays, dayOf, diffDays, formatDate, parseDate } from "./dates";
 import type { Item } from "./types";
 
 export type DateField = "start" | "end" | "span";
@@ -81,6 +81,19 @@ export function ganttSpan(item: Item): { shape: GanttShape; from: string | null;
   if (end) return { shape: "milestone", from: dayOf(end), to: dayOf(end) };
   if (start) return { shape: "point", from: dayOf(start), to: dayOf(start) };
   return { shape: "none", from: null, to: null };
+}
+
+/**
+ * Período do eixo do Gantt: semanas ou meses completos, com mais um livre de cada lado para
+ * puxar as barras. Na escala de dias, três de cada lado.
+ */
+export function withMargin(first: string, last: string, zoom: "day" | "week" | "month"): { from: string; to: string } {
+  const a = parseDate(first);
+  const b = parseDate(last);
+  if (zoom === "month") return { from: formatDate(new Date(a.getFullYear(), a.getMonth() - 1, 1)), to: formatDate(new Date(b.getFullYear(), b.getMonth() + 2, 0)) };
+  if (zoom === "day") return { from: addDays(first, -3), to: addDays(last, 3) };
+  const sinceMonday = (d: Date) => (d.getDay() + 6) % 7;
+  return { from: addDays(first, -sinceMonday(a) - 7), to: addDays(last, 13 - sinceMonday(b)) };
 }
 
 /**

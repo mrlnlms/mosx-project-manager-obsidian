@@ -175,10 +175,12 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Group no quadro:** divide em faixas, uma por projeto, tipo ou o que você escolher; as colunas continuam sendo os status. Clique no título da faixa para recolher. Arraste entre as colunas da mesma faixa: soltar em outra não é aceito, porque não mudaria o projeto do item. Por projeto ou tipo, o que você adiciona numa faixa nasce nela; nos outros agrupamentos, o **+ Adicionar** fica no alto das colunas.
 - **Gantt (Cronograma):** à esquerda, a mesma tabela, com tudo o que ela faz: editar nas células, arrastar, selecionar, agrupar, recolher. À direita, as datas das mesmas linhas, com as barras e as dependências. Os dois lados rolam juntos para baixo, e cada um rola sozinho para o lado.
   - **Properties** cria colunas na tabela. Começa só com o nome.
-  - **Botões da linha** (nota, adicionar dentro e **⋯**): ficam no fim da coluna do nome, aqui e na tabela. Com a coluna estreita, aparecem ao passar o mouse.
-  - **Espaço de cada lado:** arraste a divisória entre os dois; dois cliques nela voltam ao automático, em que a tabela ocupa o que as colunas pedem e as datas ficam com pelo menos um terço. As larguras das colunas se ajustam no cabeçalho, como na tabela, e cada visualização guarda as suas.
+  - **Botões da linha** (nota, adicionar dentro e **⋯**): ficam no fim da coluna do nome, aqui e na tabela. Com a coluna estreita, eles e a setinha de abrir no painel só aparecem ao passar o mouse.
+  - **Espaço de cada lado:** arraste a divisória entre os dois; dois cliques nela voltam ao automático, em que a tabela ocupa o que as colunas pedem e as datas ficam com pelo menos um terço. O que sobrar no lado da tabela fica com a coluna do nome. As larguras das colunas se ajustam no cabeçalho, como na tabela, e cada visualização guarda as suas.
+  - **Folga nas datas:** antes do primeiro item e depois do último há sempre uma semana livre (um mês, na escala de meses; três dias, na de dias), para puxar as barras. As linhas vão até a borda do painel e acompanham a largura da janela e dos painéis laterais.
   - **Itens sem data ocultos:** a quantidade aparece ao lado do **New**.
   - No hub com o Bases desligado, só o nome aparece ao lado das datas.
+- **Row height** (na configuração da tabela e do Gantt): nas linhas mais altas, nomes e textos longos quebram em mais linhas. O resto fica na altura da primeira, inclusive a barra das datas.
 - **Abrir e fechar todos os grupos:** na tabela e no Gantt, pelo primeiro ícone do cabeçalho; o segundo é o dos itens. No quadro, por **Recolher tudo**, acima das colunas.
 - **Properties no quadro:** escolhe o que o cartão mostra além do nome. Começa com caminho, início e fim.
 - **Botões apagados:** ficam no lugar, mas inativos, quando não mudam nada na visualização aberta: **Sort**, **Group** e **Properties** no calendário e no início. Passe o mouse para ver o motivo.
