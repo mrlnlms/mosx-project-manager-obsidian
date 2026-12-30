@@ -28,6 +28,10 @@ export interface BoardLayout {
   /** Colunas desmarcadas, com quantos itens há em cada uma. */
   hidden: { column: BoardGroup; count: number }[];
   lanes: BoardGroup[] | null;
+  /** As propriedades das colunas e das faixas: o cartão não as repete. */
+  axes: string[];
+  /** A cor na borda do cartão. */
+  colorBy: "status" | "project";
   /** Largura de cada coluna, em px. */
   width: number;
   fold: (group: BoardGroup, folded: boolean) => void;

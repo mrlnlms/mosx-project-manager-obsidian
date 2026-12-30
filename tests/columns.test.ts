@@ -8,6 +8,7 @@ import { canReach, isThere } from "../src/model/board";
 import { STATUSES, allStatuses, isOpenStatus } from "../src/model/types";
 import { parseConfig } from "../src/blocks/config";
 import { projectFromFrontmatter } from "../src/model/project";
+import { shortRange } from "../src/model/dates";
 import { isOverdue, query } from "../src/model/query";
 import { serializeItem } from "../src/model/validate";
 import { makeStore } from "./helpers";
@@ -142,4 +143,11 @@ it("hub salvo antes do quadro novo o recebe uma vez, sem mexer no resto", () => 
   expect(views.slice(0, old.length)).toEqual(old);
   expect(views.slice(old.length).map((v) => [v.type, v.name, v[FIXED]])).toEqual([[COLUMNS_TYPE, "Quadro novo 2", true]]);
   expect(withNewFixed(views, all)).toHaveLength(views.length);
+});
+
+it("datas curtas do cartão: mês uma vez só, ano só quando está longe", () => {
+  const at = (start: string | null, end: string | null) => shortRange(start, end, "2026-12-18");
+  expect([at("2027-01-04", "2027-01-13"), at("2026-11-27", "2027-01-13"), at("2026-12-10", "2026-12-18")]).toEqual(["4 → 13 jan", "27 nov → 13 jan", "10 dez → hoje"]);
+  expect([at(null, "2026-12-25"), at("2027-01-04", null), at("2025-12-01", "2025-12-05"), at(null, null)]).toEqual(["até 25 dez", "início 4 jan", "1 → 5 dez 2025", ""]);
+  expect([at("2026-12-19T09:00", "2026-12-19T10:00"), at("2026-12-17", "2026-12-17"), at("2027-01-04T09:00", "2027-01-05T10:00")]).toEqual(["amanhã 09:00–10:00", "ontem", "4 jan 09:00 → 5 jan 10:00"]);
 });

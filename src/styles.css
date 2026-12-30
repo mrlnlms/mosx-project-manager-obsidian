@@ -657,6 +657,107 @@
   margin: var(--size-4-2) 0 0;
 }
 
+/* cartão do quadro novo: título em destaque, o resto discreto, botões ao passar o mouse */
+.wi-board .wi-card:not(.wi-draft) {
+  position: relative;
+  padding: var(--size-4-2);
+  cursor: var(--cursor);
+}
+.wi-board .wi-card:not(.wi-draft):hover {
+  border-color: var(--background-modifier-border-hover);
+}
+.wi-board .wi-card:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: -1px;
+}
+.wi-board .wi-card.wi-overdue {
+  box-shadow: none;
+}
+.wi-board .wi-card.wi-card-strip {
+  border-inline-start: 3px solid var(--wi-bar);
+  /* o texto fica alinhado com o dos cartões sem cor */
+  padding-inline-start: calc(var(--size-4-2) - 2px);
+}
+.wi-board .wi-card-title {
+  font-weight: var(--font-medium);
+  line-height: var(--line-height-tight);
+}
+.wi-board .wi-card-top .wi-type-icon {
+  margin-top: 1px;
+}
+.wi-board .wi-card.wi-status-cancelled .wi-card-title {
+  text-decoration: line-through;
+}
+.wi-board .wi-card-path {
+  margin-top: var(--size-2-1);
+  overflow: hidden;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wi-board .wi-card-foot {
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-board .wi-card-foot:empty {
+  display: none;
+}
+.wi-board .wi-card-dates {
+  white-space: nowrap;
+}
+.wi-board .wi-card-dates.wi-late {
+  color: var(--text-error);
+}
+.wi-board .wi-card-actions {
+  position: absolute;
+  top: var(--size-2-2);
+  inset-inline-end: var(--size-2-2);
+  display: flex;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  opacity: 0;
+}
+.wi-board .wi-card:is(:hover, :focus-visible) .wi-card-actions,
+.wi-board .wi-card-actions:focus-within {
+  opacity: 1;
+}
+/* no toque não há como passar o mouse: os botões ficam à vista, ao lado do título */
+@media (hover: none) {
+  .wi-board .wi-card-actions {
+    position: static;
+    opacity: 1;
+  }
+}
+.wi-card-progress,
+.wi-card-waiting {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+/* o ícone da nota não deixa o cartão mais alto */
+.wi-board .wi-card-foot > .wi-note-btn {
+  margin-block: -2px;
+}
+.wi-card-waiting svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.wi-card-meter {
+  width: 32px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--background-modifier-border);
+}
+.wi-card-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--color-green);
+}
+
 .wi-board-hidden {
   display: flex;
   flex: none;

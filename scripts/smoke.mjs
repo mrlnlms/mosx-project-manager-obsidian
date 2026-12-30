@@ -2160,6 +2160,30 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await until("status novo", () => store.get(id).status === "blocked" && col("Bloqueado").contains(card(id)));
         assert(Math.abs(col("A fazer").querySelector(".wi-board-list").scrollTop - scrolled) < 400 && !el.querySelector(".wi-drag-active"), "perdeu a rolagem, ou ficou em arraste");
 
+        // o cartão abre no painel pelo clique e pelo Enter; os botões dele, não
+        const panel = () => app.workspace.getLeavesOfType("work-items-item")[0]?.view.getState().item;
+        const task = store.index.all().find((i) => i.type === "task" && i.end && i.id !== id && !i.note && card(i.id)?.querySelector(".wi-card-foot")).id;
+        card(id).click();
+        await until("clique abre o painel", () => panel() === id);
+        await sleep(200); // o Obsidian ignora outra troca enquanto termina esta
+        card(task).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        await until("Enter abre o painel", () => panel() === task);
+        card(id).querySelector(".wi-menu-btn").click();
+        await sleep(100);
+        assert(panel() === task, "o botão do cartão abriu o painel");
+        document.querySelectorAll(".menu").forEach((m) => m.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        const late = [...el.querySelectorAll(".wi-board .wi-card.wi-overdue")].find((c) => c.querySelector(".wi-card-foot"));
+        assert(late.querySelector(".wi-card-dates.wi-late")?.title.startsWith("Atrasado"), "atraso sem sinal na data");
+
+        // cor: a do projeto; por status, só quando ele não é a coluna
+        const hue = store.get(PROJECT).color;
+        store.update(PROJECT, { color: "pink" });
+        await until("cor do projeto", () => card(id).matches(".wi-card-strip.wi-bar-pink"));
+        view().set("color_by", "status");
+        await until("sem repetir o status", () => el.querySelector(".wi-board .wi-card") && !el.querySelector(".wi-card-strip"));
+        view().set("color_by", null);
+        store.update(PROJECT, { color: hue });
+
         // esconder, soltar na escondida e trazer de volta ao lugar
         const menu = async (key, title) => {
           col(key).querySelector('[aria-label="Opções da coluna"]').click();
@@ -2258,6 +2282,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const title = store.get(PROJECT).title;
         const cell = (lane, key) => col(key, `.wi-board-row[data-lane="${lane}"]`);
         await until("faixas", () => cell(title, "A fazer")?.contains(card(id)));
+        assert(!card(id).querySelector(".wi-card-path")?.textContent.includes(title), "o caminho repete o projeto da faixa");
         const heads = [...el.querySelectorAll(".wi-board-heads .wi-board-count")].reduce((n, e) => n + Number(e.textContent), 0);
         assert(heads === el.querySelectorAll(".wi-board .wi-card").length, "faixas com cartão repetido ou faltando");
         const other = store.index.all().find((i) => i.type === "project" && i.id !== PROJECT && el.querySelector(`.wi-board-row[data-lane="${i.title}"]`));

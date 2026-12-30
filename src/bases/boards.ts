@@ -1,5 +1,5 @@
 // Início, quadro, calendário e Gantt como visualizações do Bases: os mesmos desenhos dos blocos `items`, com filtro, ordem e busca do Bases.
-import { BasesView, type Component, type BasesAllOptions, type BasesPropertyId, type IconName, type QueryController } from "obsidian";
+import { BasesView, type Component, type BasesAllOptions, type BasesDropdownOption, type BasesPropertyId, type IconName, type QueryController } from "obsidian";
 import { DAYS, parseConfig, type BlockConfig, type CalendarMode } from "../blocks/config";
 import { LiveBlock } from "../blocks/items-block";
 import type WorkItemsPlugin from "../main";
@@ -42,7 +42,7 @@ const FOLDED_KEY = "folded";
 /** Propriedade das faixas, escolhida no menu Group. */
 const LANES_KEY = "lanes";
 
-const COLOR_OPTION: BasesAllOptions = { type: "dropdown", key: "color_by", displayName: "Cor por", default: "status", options: { status: "Status", project: "Projeto" } };
+const COLOR_OPTION: BasesDropdownOption = { type: "dropdown", key: "color_by", displayName: "Cor por", default: "status", options: { status: "Status", project: "Projeto" } };
 
 export const BOARDS: Board[] = [
   { kind: "dashboard", type: "work-items-dashboard", name: "Início", icon: "layout-dashboard", render: renderDashboard, options: [], inert: { buttons: ["sortMenu", "groupMenu", "propertyMenu"], why: "O Início já é organizado em cartões" } },
@@ -54,6 +54,8 @@ export const BOARDS: Board[] = [
     icon: "square-kanban",
     render: renderColumns,
     options: [
+      // o status quase sempre já é a coluna
+      { ...COLOR_OPTION, default: "project" },
       { type: "slider", key: "columnWidth", displayName: "Largura das colunas", default: COLUMN_WIDTH, min: 200, max: 500, step: 10 },
     ],
   },
@@ -173,6 +175,8 @@ function columnsLayout({ plugin, columns, option, save }: BoardContext, rows: Ro
     columns: shown.map((g) => group(property, g)),
     hidden: hidden.map((g) => ({ column: { ...group(property, g), rows: [] }, count: g.ids.length })),
     lanes: lanesBy ? groupByValue(items, lanesBy, index, labels).map((g) => group(lanesBy, g)) : null,
+    axes: lanesBy ? [property, lanesBy] : [property],
+    colorBy: option("color_by") === "status" ? "status" : "project",
     width: Number(option("columnWidth")) || COLUMN_WIDTH,
     fold: ({ id }: BoardGroup, fold) => save(FOLDED_KEY, fold ? [...folded, id] : [...folded].filter((f) => f !== id)),
     toggle: setOrder && (({ key }, show) => write(show ? withColumn(keys, key, allValues(property, labels)) : keys.filter((k) => k !== key))),

@@ -4,11 +4,14 @@ import { createIn, type BoardGroup } from "../bases/columns";
 import { canReach, isThere, type Target } from "../model/board";
 import { isOverdue, type Row } from "../model/query";
 import { siblingOrder } from "../model/tree";
-import { isBuiltIn, type Item, type ItemType } from "../model/types";
+import { PROJECT_COLORS, isBuiltIn, isOpenStatus, type Item, type ItemType } from "../model/types";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
-import { DRAG_TYPE, fillCard } from "./kanban";
+import { shortRange } from "../model/dates";
+import { planOf } from "../model/plan";
+import { editItem } from "../ui/actions";
+import { DRAG_TYPE } from "./kanban";
 import { LazyRows } from "./lazy";
-import { attachContextMenu, creatableTypes, emptyState, guard, type BoardLayout, type ViewContext, statusKey } from "./shared";
+import { attachContextMenu, creatableTypes, emptyState, fmtRange, guard, menuButton, noteButton, orphanMark, statusKey, typeIcon, type BoardLayout, type CardFields, type ViewContext } from "./shared";
 
 /** Onde dá para soltar e criar: uma coluna, ou o cruzamento dela com uma faixa. */
 interface Cell {
@@ -188,10 +191,66 @@ class Board {
       const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(item.status)}`, attr: { draggable: "true", "data-id": item.id } });
       if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
       const menu = (m: Menu) => this.cardMenu(m, item);
-      lazy.add(card, item.id, () => fillCard(card, item, ctx, menu));
+      const color = this.colorOf(item);
+      if (color) card.addClass("wi-card-strip", color);
+      card.tabIndex = 0;
+      card.setAttr("data-wi-key", `card:${item.id}`);
+      card.addEventListener("click", () => void editItem(ctx.plugin, item));
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target === card) void editItem(ctx.plugin, item);
+      });
+      lazy.add(card, item.id, () => this.fillCard(card, item, menu));
       attachContextMenu(card, item, ctx, menu);
       this.drag(card, item);
     }
+  }
+
+  /** Classe da cor da borda; null = sem cor, ou é o status e ele já está nas colunas ou faixas. */
+  private colorOf(item: Item): string | null {
+    const { axes, colorBy } = this.board;
+    if (colorBy === "status") return axes.includes("status") ? null : `wi-bar-${statusKey(item.status)}`;
+    const color = PROJECT_COLORS.find((c) => c === this.ctx.plugin.store.index.projectOf(item.id)?.color);
+    return color ? `wi-bar-${color}` : null;
+  }
+
+  private fillCard(card: HTMLElement, item: Item, menu: (m: Menu) => void): void {
+    const { ctx } = this;
+    const { index } = ctx.plugin.store;
+    const show: Partial<CardFields> = ctx.card ?? { path: true, start: true, end: true };
+
+    const top = card.createDiv({ cls: "wi-card-top" });
+    typeIcon(top, item.type);
+    top.createSpan({ cls: "wi-card-title", text: item.title });
+    orphanMark(top, index, item);
+    const actions = top.createDiv({ cls: "wi-card-actions" });
+    if (!item.note) noteButton(actions, item, ctx);
+    menuButton(actions, item, ctx, menu);
+
+    // o projeto já é a coluna ou a faixa
+    const above = index.pathOf(item.id).ancestors.filter((a) => a.type !== "project" || !this.board.axes.includes("project"));
+    const path = show.path && above.slice(-2).map((a) => a.title).join(" / ");
+    if (path) card.createDiv({ cls: "wi-card-path", text: path, title: index.pathOf(item.id).text });
+    for (const { label, text } of show.others?.(item) ?? []) card.createDiv({ cls: "wi-card-field", text: `${label}: ${text}` });
+
+    const foot = card.createDiv({ cls: "wi-card-foot" });
+    const dates = shortRange(show.start ? item.start : null, show.end ? item.end : null, ctx.today);
+    if (dates) {
+      const late = isOverdue(item, ctx.today);
+      foot.createSpan({ cls: `wi-card-dates${late ? " wi-late" : ""}`, text: dates, title: `${late ? "Atrasado: " : ""}${fmtRange(item)}` });
+    }
+    const plan = item.type === "project" || item.type === "activity" ? planOf(index, item) : null;
+    if (plan) {
+      const box = foot.createSpan({ cls: "wi-card-progress", title: `${plan.done} de ${plan.total} feitos` });
+      box.createSpan({ cls: "wi-card-meter" }).createSpan().style.width = `${(plan.done / plan.total) * 100}%`;
+      box.createSpan({ text: `${plan.done}/${plan.total}` });
+    }
+    const waiting = isOpenStatus(item.status) ? index.dependencies(item.id).filter((d) => d.status !== "done" && d.status !== "cancelled") : [];
+    if (waiting.length) {
+      const box = foot.createSpan({ cls: "wi-card-waiting", title: `Depende de: ${waiting.map((d) => d.title).join(", ")}` });
+      setIcon(box, "link");
+      box.createSpan({ text: String(waiting.length) });
+    }
+    if (item.note) noteButton(foot, item, ctx);
   }
 
   /** Mudar de coluna sem arrastar. Entre projetos já existe "Mover para…". */
