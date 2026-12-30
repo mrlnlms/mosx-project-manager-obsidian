@@ -1,12 +1,14 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { registerBases } from "./bases";
 import { HUB_VIEW, HubView, addColumnToHub, dropColumnFromHub, hubMemory, openHub, renameInHub, setHubViews, type HubMemory } from "./bases/hub";
+import type { HubScreen } from "./bases/hub-screen";
 import { hubBase } from "./bases/templates";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
 import { ITEM_VIEW, editItem, openNote, openPanel } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
+import { PanelWidth } from "./ui/panel-width";
 import { bindUndoKeys } from "./ui/undo";
 import { guard } from "./views/shared";
 import { ItemsBlock } from "./blocks/items-block";
@@ -55,6 +57,10 @@ export default class WorkItemsPlugin extends Plugin {
   private tables: Record<string, unknown> = {};
   /** Configuração do hub; null enquanto for a de fábrica. Gravada junto das configurações. */
   hub: HubMemory | null = null;
+  /** Telas do hub montadas: abas dele e painéis de projeto. */
+  readonly hubScreens = new Set<HubScreen>();
+  /** Largura própria do painel lateral. */
+  readonly panelWidth = new PanelWidth(this);
   /** Filtros de cada visualização do hub antigo, gravados junto das configurações. */
   hubFilters: unknown = null;
   private tabSaveTimer: number | null = null;
@@ -100,6 +106,7 @@ export default class WorkItemsPlugin extends Plugin {
     this.registerView(HUB_VIEW, (leaf) => new HubView(leaf, this));
     this.registerView(OLD_HUB_VIEW, (leaf) => new OldHubView(leaf, this));
     this.registerView(ITEM_VIEW, (leaf) => new ItemPanelView(leaf, this));
+    this.addChild(this.panelWidth);
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
     this.addRibbonIcon("history", "Hub antigo", () => void openOldHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
@@ -390,9 +397,9 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   saveHub(patch: Partial<HubMemory>): void {
-    const { config = hubBase(), view = "", project = null } = this.hub ?? {};
-    const next = { config, view, project, ...patch };
-    if (this.hub && next.config === config && next.view === view && next.project === project) return;
+    const { config = hubBase(), view = "", project = null, panel = "" } = this.hub ?? {};
+    const next = { config, view, project, panel, ...patch };
+    if (this.hub && next.config === config && next.view === view && next.project === project && next.panel === panel) return;
     this.hub = next;
     this.persistSoon();
   }

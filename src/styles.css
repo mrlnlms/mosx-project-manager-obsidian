@@ -2121,6 +2121,29 @@
   text-decoration: underline;
 }
 
+/* no painel de um projeto, as visualizações do hub vão de borda a borda */
+.wi-item-view > .wi-hub-tabs {
+  margin: 0 calc(-1 * var(--size-4-3)) var(--size-4-3);
+  padding-inline: var(--size-4-3);
+}
+.workspace-leaf-content[data-type="bases"] .wi-item-view > .wi-hub-tabs {
+  margin: 0;
+}
+.workspace-leaf-content[data-type="bases"] .wi-item-view > div:has(> .wi-panel-path) {
+  flex: none;
+  padding: var(--size-4-3) var(--size-4-3) 0;
+}
+.wi-panel-project {
+  color: var(--text-normal);
+}
+.wi-panel-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* tela inicial do painel */
 .wi-home-group {
   margin-top: 0;

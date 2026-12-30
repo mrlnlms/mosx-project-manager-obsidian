@@ -256,7 +256,7 @@ class Board {
     menuButton(actions, item, ctx, menu);
 
     // o projeto já é a coluna ou a faixa
-    const above = index.pathOf(item.id).ancestors.filter((a) => a.type !== "project" || !this.board.axes.includes("project"));
+    const above = index.pathOf(item.id).ancestors.filter((a) => a.id !== this.ctx.rootId && (a.type !== "project" || !this.board.axes.includes("project")));
     const path = show.path && above.slice(-2).map((a) => a.title).join(" / ");
     if (path) card.createDiv({ cls: "wi-card-path", text: path, title: index.pathOf(item.id).text });
     for (const { label, text } of show.others?.(item) ?? []) card.createDiv({ cls: "wi-card-field", text: `${label}: ${text}` });

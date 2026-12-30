@@ -3,13 +3,15 @@ import { setIcon } from "obsidian";
 
 export interface HubTab {
   name: string;
+  /** Na tela, quando não é o nome. */
+  label?: string;
   icon: string;
   fixed: boolean;
   /** Sem nada para configurar. */
   plain: boolean;
 }
 
-interface HubTabsActions {
+export interface HubTabsActions {
   select(name: string): void;
   /** Ausentes sem o Bases, que é quem configura e cria. */
   edit?: {
@@ -21,7 +23,7 @@ interface HubTabsActions {
 }
 
 export class HubTabs {
-  private readonly el = createDiv({ cls: "wi-hub-tabs", attr: { role: "tablist" } });
+  readonly el = createDiv({ cls: "wi-hub-tabs", attr: { role: "tablist" } });
   private drawn: { tabs: HubTab[]; active: string } | null = null;
   /** Onde o formulário da visualização aberta se prende. */
   active: HTMLElement | null = null;
@@ -34,17 +36,17 @@ export class HubTabs {
   }
 
   draw(tabs: HubTab[], active: string): void {
+    const { el, actions } = this;
     // salvar a largura de uma coluna, por exemplo, não muda as abas
-    const shape = (d: { tabs: HubTab[]; active: string }) => JSON.stringify([d.tabs.map((t) => [t.icon, t.fixed]), d.tabs.findIndex((t) => t.name === d.active)]);
+    const shape = (d: { tabs: HubTab[]; active: string }) => JSON.stringify([!!actions.edit, d.tabs.map((t) => [t.icon, t.fixed]), d.tabs.findIndex((t) => t.name === d.active)]);
     const now = { tabs: [...tabs.filter((t) => t.fixed), ...tabs.filter((t) => !t.fixed)], active };
     const same = this.drawn && shape(this.drawn) === shape(now);
     this.drawn = now;
-    const { el, actions } = this;
     if (same) {
       // só nomes: o clique que tirou o foco do campo do nome ainda precisa achar a aba no lugar
       el.querySelectorAll<HTMLElement>(".wi-hub-tab").forEach((box, i) => {
         box.dataset.name = now.tabs[i].name;
-        box.querySelector(".wi-hub-tab-name > span:last-child")?.setText(now.tabs[i].name);
+        box.querySelector(".wi-hub-tab-name > span:last-child")?.setText(now.tabs[i].label ?? now.tabs[i].name);
       });
       return;
     }
@@ -73,16 +75,15 @@ export class HubTabs {
     const box = this.el.createDiv({ cls: `wi-hub-tab${on ? " is-active" : ""}`, attr: { "data-name": t.name } });
     const b = box.createEl("button", { cls: "wi-hub-tab-name", attr: { role: "tab", "aria-selected": String(on) } });
     setIcon(b.createSpan(), t.icon);
-    b.createSpan({ text: t.name });
+    b.createSpan({ text: t.label ?? t.name });
     const select = () => actions.select(box.dataset.name ?? "");
     b.addEventListener("click", select);
     if (on) this.active = box;
-    const { edit } = actions;
-    if (!edit || t.plain) return box;
+    if (!actions.edit || t.plain) return box;
     const configure = () => {
       select();
       // selecionar redesenha as abas
-      if (this.active) edit.configure(this.active);
+      if (this.active) actions.edit?.configure(this.active);
     };
     box.addEventListener("contextmenu", (e) => {
       e.preventDefault();

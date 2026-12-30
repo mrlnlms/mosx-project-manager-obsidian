@@ -61,6 +61,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - O Ano conta prazos e reuniões do dia, nunca o período inteiro, que pintaria tudo.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
 - O painel lateral sem item é a tela inicial (`views/item-home.ts`): projetos e itens sem projeto. Todo caminho no painel começa nela.
+- No painel, um projeto tem a aba **Detalhes** e as visualizações do hub, só com o que é dele. A configuração é a do hub, uma só para os dois; a última aba usada fica em `hubBase.panel`.
+- A largura do painel é dele (`ui/panel-width.ts`), guardada no aparelho; as outras abas da barra lateral voltam à delas.
 - Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início e nos modos Ano e Lista do calendário, que abrem uma janela (`ui/new-item.ts`).
 - Fora do escopo: sincronização própria, recorrência, anexos, multiusuário.
 
@@ -83,7 +85,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 
 ## Bases (experimental, `src/bases/`)
 
-- **O hub oficial é `src/bases/hub.ts`**: a tela da base de itens numa aba sem arquivo, com a configuração em `data.json` (`hubBase`). Usa uma aba nativa que nunca é aberta (`borrowBaseTab`). O plugin tem que funcionar com o Bases desligado: aí entra o `OfflineHub` (`hub-offline.ts`), com a mesma aparência e os mesmos desenhos (`drawBoard`); tabela e botões da barra viram aviso com "Ligar o Bases", e `onBasesToggle` troca na hora. `offline.ts` só entende filtros simples. As visualizações fixas do hub (`hubBase`) levam `fixed: true` na configuração, e `pinFixedViews` as separa das criadas pelo usuário no seletor. `hubViews` nas configurações escolhe entre o seletor e as abas (`hub-tabs.ts`), em teste: manter os dois até o usuário decidir. O anterior é o "Hub antigo" (`src/views/old-hub.ts`, tipo `work-items-hub`). Ele e as demais opções ficam até o usuário pedir para tirar, uma a uma.
+- **O hub oficial é `src/bases/hub.ts`**: a tela da base de itens (`HubScreen`, em `hub-screen.ts`, que o painel de um projeto também monta) numa aba sem arquivo, com a configuração em `data.json` (`hubBase`). As telas montadas ficam em `plugin.hubScreens`: mudou a configuração, todas a releem. Usa uma aba nativa que nunca é aberta (`borrowBaseTab`). O plugin tem que funcionar com o Bases desligado: aí entra o `OfflineHub` (`hub-offline.ts`), com a mesma aparência e os mesmos desenhos (`drawBoard`); tabela e botões da barra viram aviso com "Ligar o Bases", e `onBasesToggle` troca na hora. `offline.ts` só entende filtros simples. As visualizações fixas do hub (`hubBase`) levam `fixed: true` na configuração, e `pinFixedViews` as separa das criadas pelo usuário no seletor. `hubViews` nas configurações escolhe entre o seletor e as abas (`hub-tabs.ts`), em teste: manter os dois até o usuário decidir. O anterior é o "Hub antigo" (`src/views/old-hub.ts`, tipo `work-items-hub`). Ele e as demais opções ficam até o usuário pedir para tirar, uma a uma.
 - Isolado: blocos `items`, hub antigo e store não dependem dele. A tabela herda da nativa, sem alterar as outras bases.
 - Usa API interna. Tudo o que é interno fica em `internals.ts`; se algo sumir num update, `missingInTable` e `missingInController` acusam e a view mostra um aviso.
 - Aparência é a do Bases: usar editores, menus e classes nativos. `bases.css` só tem o que o Bases não tem.
@@ -97,6 +99,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Botão da barra sem efeito numa visualização fica inativo, não some (`inert` em `BOARDS`).
 - Quadro (`COLUMNS_TYPE`, `views/columns.ts`; substituiu o antigo no hub e nas bases, e `withOneBoard` converte o hub já salvo). O dos blocos `items` e do hub antigo é outro, `views/kanban.ts`, só por status. O Group nativo escolhe as **colunas** (`groupBy` e `groupOrder`), e as faixas são uma parte nossa no mesmo menu (`lanes`, `extendGroupMenu`). Os dois eixos nunca têm a mesma propriedade: escolher nas colunas a das faixas troca os dois de lugar. `bases/columns.ts` monta colunas e faixas, `model/board.ts` diz o que soltar muda, `views/columns.ts` desenha. Trocar a propriedade em ordem manual esvazia o `groupOrder`: `followColumns` marca todas, e nunca grava só por abrir a base. Colunas e faixas só por projeto, tipo e status (`AXES`): poucos valores, e soltar muda o item. Fixa nova no hub chega às configurações já salvas por `withNewFixed`.
 - Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
+- Método de uma view nossa não pode ter nome da classe `View` (`open`, `close`…): o TypeScript não acusa, porque são internos.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 
 ## Inspecionar o app: CLI `obsidian`

@@ -94,6 +94,14 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   const folds = app.loadLocalStorage(FOLDS);
   app.saveLocalStorage(FOLDS, null);
   const back = app.workspace.activeLeaf;
+  // com a barra lateral larga, as tabelas do teste não teriam lugar para todas as colunas
+  const WIDTH = "work-items-panel-width";
+  const side = { dock: app.workspace.rightSplit, size: app.workspace.rightSplit.size, saved: app.loadLocalStorage(WIDTH) };
+  const setSide = (size) => {
+    side.dock.setSize(size);
+    if (plugin.panelWidth.shown) plugin.panelWidth.shown.size = size;
+  };
+  setSide(Math.min(side.size, 300));
   let leaf = null;
   let root = null;
   const show = async (view) => {
@@ -1622,7 +1630,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     const HUB = "work-items-hub-base";
     const openHub = async () => {
       await leaf.setViewState({ type: HUB, active: true });
-      return until("hub", () => leaf.view.tab?.controller.view && leaf.view.tab.controller);
+      return until("hub", () => leaf.view.screen?.tab?.controller.view && leaf.view.screen?.tab.controller);
     };
     await check("hub: abre sem arquivo, com as visualizações da base e o estilo da aba do Bases", async () => {
       const files = app.vault.getFiles().length;
@@ -1642,12 +1650,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: Cmd+F abre a busca", async () => {
       app.workspace.setActiveLeaf(leaf, { focus: true });
       app.commands.executeCommandById("editor:open-search");
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       await until("busca", () => leaf.view.contentEl.querySelector(".bases-search-row")?.isShown());
       h.searchMenu.close();
     });
     await check("hub: colunas, visualização aberta e grupos recolhidos voltam ao reabrir", async () => {
-      let h = leaf.view.tab.controller;
+      let h = leaf.view.screen?.tab.controller;
       const key = "bases-smoke";
       h.getViewConfig().setOrder(["note.title", "note.status"]);
       h.getViewConfig().setGroupBy({ property: "note.status", direction: "ASC" });
@@ -1667,19 +1675,19 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const second = app.workspace.getLeaf("tab");
       try {
         await second.setViewState({ type: HUB, active: true });
-        const other = await until("segunda aba", () => second.view.tab?.controller);
-        leaf.view.tab.controller.getViewConfig().setOrder(["note.title"]);
+        const other = await until("segunda aba", () => second.view.screen?.tab?.controller);
+        leaf.view.screen?.tab.controller.getViewConfig().setOrder(["note.title"]);
         await until("mesma configuração", () => other.getViewConfig().getOrder().join() === "note.title");
       } finally {
         second.detach();
       }
     });
     await check("hub: o seletor só oferece as nossas visualizações", async () => {
-      const { names } = await layouts(leaf.view.tab.controller);
+      const { names } = await layouts(leaf.view.screen?.tab.controller);
       assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
     });
     await check("hub: as fixas ficam acima da linha, sem layout, duplicar, padrão nem excluir; as criadas entram embaixo", async () => {
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const { menu } = h.viewMenu.toolbarItem;
       const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
       const page = () => menu.pageStack.at(-1);
@@ -1709,7 +1717,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       try {
         // abrir e fechar "Add view", como no cenário anterior, já cria uma
         plugin.hub = null;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         open();
         assert(names("wi-fixed") === FIXED && !group("views").length, `${names("wi-fixed")} | ${names("views")}`);
         assert(!group("wi-fixed")[0].querySelector(".bases-toolbar-menu-item-icon"), "Início com seta de configurar");
@@ -1763,12 +1771,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       } finally {
         menu.setOpen(false);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Tabela");
       }
     });
     await check("filtro: oferece as propriedades dos itens e sugere os nomes dos projetos; na base de notas, nada muda", async () => {
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const kept = plugin.hub;
       app.workspace.setActiveLeaf(leaf, { focus: true });
       h.selectView("Tabela");
@@ -1804,7 +1812,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       } finally {
         menu.setOpen(false);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Tabela");
       }
       const other = app.workspace.getLeaf("tab");
@@ -1825,7 +1833,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       }
     });
     await check("hub: no Início, a barra só tem o projeto, a contagem e o New; a busca não vem junto", async () => {
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const bar = () => [...h.viewHeaderEl.querySelectorAll(".bases-toolbar-item")].filter((e) => e.offsetParent).map((e) => e.className.match(/bases-toolbar-(views-menu|result-count|new-item-menu)|wi-hub-(project)/)?.slice(1).find(Boolean) ?? e.className).join();
       h.selectView("Tabela");
       assert(bar().includes("sort"), "a Tabela perdeu a barra");
@@ -1846,7 +1854,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: Projeto vale em todas as visualizações e os tipos, no popover da contagem, só na aberta, junto com o filtro; o item novo nasce no projeto", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const all = store.index.all();
       const inside = all.filter((i) => store.index.projectOf(i.id)?.id === PROJECT);
       const pop = () => document.querySelector(".wi-hub-pop");
@@ -1873,7 +1881,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const shows = (n, what) => until(`${what}: ${n} itens`, () => h.results.size === n).catch((e) => { throw new Error(`${e.message}, há ${h.results.size}`); });
       try {
         plugin.hub = null;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Tabela");
         await shows(all.length, "sem recorte");
         await project(store.get(PROJECT).title);
@@ -1894,10 +1902,10 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         assert(!blocked(), "aviso sem motivo");
         plugin.hub = { ...plugin.hub, config: `filters:\n  and:\n    - project == "Nenhum"\n${plugin.hub.config}` };
         const plain = plugin.hub.config.replace(/^filters:[^]*?(?=properties:)/, "");
-        leaf.view.reload();
+        leaf.view.screen.reload();
         await until("aviso de filtro", () => h.results.size === 0 && blocked());
         plugin.hub = { ...plugin.hub, config: plain };
-        leaf.view.reload();
+        leaf.view.screen.reload();
         await until("aviso some", () => h.results.size === inside.length && !blocked());
         h.selectView("Início");
         await until("cartão de atividades", () => el.querySelector(".wi-dash-wide")?.textContent.startsWith("Atividades"));
@@ -1940,7 +1948,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const bases = app.internalPlugins.getPluginById("bases");
         try {
           bases.disable();
-          await until("quadro sem o Bases", () => leaf.view.offline && el.querySelector(".wi-board [data-id]"));
+          await until("quadro sem o Bases", () => leaf.view.screen?.offline && el.querySelector(".wi-board [data-id]"));
           await project(store.get(PROJECT).title);
           button("types").click();
           type("meeting");
@@ -1951,13 +1959,13 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         } finally {
           await bases.enable();
         }
-        const back = await until("Bases de volta", () => leaf.view.tab?.controller.view && leaf.view.tab.controller);
+        const back = await until("Bases de volta", () => leaf.view.screen?.tab?.controller.view && leaf.view.screen?.tab.controller);
         await until("lembrou o recorte", () => back.viewName === "Quadro" && back.results.size === inside.filter((i) => i.type === "task").length);
       } finally {
         pop()?.remove();
         plugin.hub = kept;
-        leaf.view.mount();
-        leaf.view.tab?.controller.selectView("Tabela");
+        leaf.view.screen.mount();
+        leaf.view.screen?.tab?.controller.selectView("Tabela");
         plugin.emitChange();
         await sleep(100);
       }
@@ -1965,7 +1973,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: Group divide o Cronograma e a Tabela em blocos; Properties muda o cartão do Quadro; botão sem efeito fica inativo", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const view = (name) => h.query.views.find((v) => v.name === name);
       const change = (name, patch) => {
         Object.assign(view(name), patch);
@@ -1980,7 +1988,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const inert = (which) => el.querySelector(`.bases-toolbar-${which}-menu .text-icon-button`).matches(".is-disabled");
       try {
         plugin.hub = null;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         await show("Quadro", ".wi-card");
         assert(!inert("sort") && !inert("group") && !inert("properties"), "o Quadro já nasceu diferente");
         const id = store.index.all().find((x) => x.type === "task" && x.status === "todo" && store.index.projectOf(x.id)?.id === PROJECT).id;
@@ -2058,7 +2066,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         assert(orders === "title,type,status,start,end title,path,start,end title,type,status,start,end" && own === "title", `${orders} | ${own}`);
       } finally {
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Tabela");
         plugin.emitChange();
         await sleep(100);
@@ -2067,7 +2075,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: Início soma os status e põe os projetos com problema primeiro; a janela de status cria, renomeia, muda a cor e o que conta como feito", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const [A, B] = ["Smoke entregue", "Smoke publicado"];
       const task = store.create({ type: "task", title: "Tarefa do status", end: "2020-01-01" });
       const modal = () => document.querySelector(".wi-statuses");
@@ -2078,7 +2086,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       };
       try {
         plugin.hub = null;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Início");
         const legend = (s) => el.querySelector(`.wi-dash-status[data-status="${s}"]`);
         await until("contagem por status", () => legend("todo"));
@@ -2124,7 +2132,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           delete plugin.settings.statusLooks[s];
         }
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Tabela");
         await sleep(100);
       }
@@ -2132,7 +2140,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: Quadro, com colunas pelo Group, ocultas, recolhidas, faixas e arraste entre projetos", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
-      const h = leaf.view.tab.controller;
+      const h = leaf.view.screen?.tab.controller;
       const view = () => h.query.views.find((v) => v.name === "Quadro");
       const names = () => [...el.querySelectorAll(".wi-board > .wi-board-col")].map((c) => c.dataset.column).join();
       const col = (key, inside = ".wi-board") => el.querySelector(`${inside} > .wi-board-col[data-column="${key}"]`);
@@ -2155,7 +2163,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const made = [];
       try {
         plugin.hub = null;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Quadro");
         await until("colunas", () => names() === ALL && el.querySelector(".wi-card"));
         const show = (name, sel) => {
@@ -2416,7 +2424,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         if (plugin.settings.statuses.includes(OWN)) plugin.removeStatus(OWN);
         for (const x of made) store.remove(x);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         h.selectView("Tabela");
         plugin.emitChange();
         await sleep(100);
@@ -2432,7 +2440,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       try {
         bases.disable();
         const el = leaf.view.contentEl;
-        const hub = await until("hub sem o Bases", () => leaf.view.offline);
+        const hub = await until("hub sem o Bases", () => leaf.view.screen?.offline);
         assert(!command() && !el.querySelector(".bases-toolbar-filter-menu"), "sobrou algo do Bases");
         for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-board [data-id]"]]) {
           hub.select(name);
@@ -2461,7 +2469,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       } finally {
         if (!bases.enabled) await bases.enable();
       }
-      const h = await until("tela do Bases de volta", () => leaf.view.tab?.controller.view?.type.startsWith("work-items-") && leaf.view.tab.controller);
+      const h = await until("tela do Bases de volta", () => leaf.view.screen?.tab?.controller.view?.type.startsWith("work-items-") && leaf.view.screen?.tab.controller);
       assert(h.viewName === "Tabela", `voltou em ${h.viewName}`);
       await until("itens", () => h.results.size === store.index.all().length);
       assert(!leaf.view.contentEl.querySelector(".wi-hub-off-bar") && command(), "não voltou por inteiro");
@@ -2478,8 +2486,8 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const t = store.create({ type: "task", title: "Dentro", parent_id: p.id, start: day(10), end: day(14) });
       try {
         plugin.hub = null;
-        leaf.view.reload();
-        const h = leaf.view.tab.controller;
+        leaf.view.screen.reload();
+        const h = leaf.view.screen?.tab.controller;
         plugin.saveHub({ project: p.id });
         plugin.emitChange();
         h.selectView("Calendário");
@@ -2530,7 +2538,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         document.querySelector(".wi-hub-pop")?.remove();
         store.remove(p.id);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
       }
     });
     await check("hub: datas pela metade ou apagadas continuam à vista; Delete na barra marcada apaga e Desfazer devolve", async () => {
@@ -2552,8 +2560,8 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const shown = panel?.getViewState();
       try {
         plugin.hub = null;
-        leaf.view.reload();
-        const h = leaf.view.tab.controller;
+        leaf.view.screen.reload();
+        const h = leaf.view.screen?.tab.controller;
         plugin.saveHub({ project: p.id });
         plugin.emitChange();
         for (const name of ["Calendário", "Cronograma"]) h.query.views.find((v) => v.name === name).set("types", ["project", "activity", "meeting", "task"]);
@@ -2642,7 +2650,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         document.querySelectorAll(".notice").forEach((n) => n.remove());
         store.remove(p.id);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
       }
     });
     await check("painel: digitar a data grava só ao terminar; data pela metade volta a que estava", async () => {
@@ -2687,17 +2695,17 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const t = store.create({ type: "task", title: "Viajante", parent_id: p.id, start, end: start });
       try {
         plugin.hub = null;
-        leaf.view.reload();
+        leaf.view.screen.reload();
         plugin.saveHub({ project: p.id });
         plugin.emitChange();
-        leaf.view.tab.controller.selectView("Calendário");
+        leaf.view.screen?.tab.controller.selectView("Calendário");
         const view = () => el.querySelector(".wi-cal-scroll");
         const title = () => el.querySelector(".wi-cal-title").textContent;
         const bar = () => el.querySelector(`.wi-cal-bar[data-id="${t.id}"]:not(.wi-cal-preview)`);
         // já falhou sem causa conhecida: o estado diz se foi a altura, o mês ou o recorte
         await until("calendário", () => view() && bar()).catch((e) => {
           const days = [...el.querySelectorAll(".wi-cal-day")].map((d) => d.dataset.day).sort();
-          throw new Error(`${e.message}: ${el.querySelector(".wi-cal-title")?.textContent}, ${days[0]} a ${days.at(-1)}, ${el.clientHeight}px, ${leaf.view.tab.controller.results.size} itens, à vista: ${el.isShown()}`);
+          throw new Error(`${e.message}: ${el.querySelector(".wi-cal-title")?.textContent}, ${days[0]} a ${days.at(-1)}, ${el.clientHeight}px, ${leaf.view.screen?.tab.controller.results.size} itens, à vista: ${el.isShown()}`);
         });
         assert(title() === name(0), `abriu em ${title()}`);
         const row = el.querySelector(".wi-cal-week").offsetHeight;
@@ -2763,7 +2771,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await until("de volta a hoje", () => el.querySelector(".wi-cal-title")?.textContent === name(0));
         store.remove(p.id);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
       }
     });
     await check("hub: cor por projeto no Calendário e no Cronograma, escolhida no painel; o ícone do tipo tem a cor do nome e, com a tabela à vista, não se repete na barra", async () => {
@@ -2778,8 +2786,8 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const side = panel ?? app.workspace.getRightLeaf(false);
       try {
         plugin.hub = null;
-        leaf.view.reload();
-        const h = leaf.view.tab.controller;
+        leaf.view.screen.reload();
+        const h = leaf.view.screen?.tab.controller;
         plugin.saveHub({ project: p.id });
         plugin.emitChange();
         const change = (name, key, value) => h.query.views.find((v) => v.name === name).set(key, value);
@@ -2822,14 +2830,14 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         else side.detach();
         store.remove(p.id);
         plugin.hub = kept;
-        leaf.view.reload();
+        leaf.view.screen.reload();
       }
     });
     await check("hub com abas: trocar, criar, renomear, reordenar, duplicar e excluir; o comando volta ao seletor", async () => {
       const kept = plugin.hub;
       const toggle = async (sel) => {
         app.commands.executeCommandById("work-items:toggle-hub-tabs");
-        await until(sel, () => leaf.view.contentEl.querySelector(sel)?.offsetParent && leaf.view.tab?.controller.view);
+        await until(sel, () => leaf.view.contentEl.querySelector(sel)?.offsetParent && leaf.view.screen?.tab?.controller.view);
       };
       const el = leaf.view.contentEl;
       const boxes = () => [...el.querySelectorAll(".wi-hub-tab")];
@@ -2840,7 +2848,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       try {
         plugin.hub = null;
         await toggle(".wi-hub-tabs");
-        const h = leaf.view.tab.controller;
+        const h = leaf.view.screen?.tab.controller;
         const { menu } = h.viewMenu.toolbarItem;
         const form = () => menu.pageStack.at(-1);
         const rename = (name) => {
@@ -2907,20 +2915,20 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const bases = app.internalPlugins.getPluginById("bases");
         try {
           bases.disable();
-          await until("abas sem o Bases", () => leaf.view.offline && names() === `${FIXED},Aba B,Aba C`);
+          await until("abas sem o Bases", () => leaf.view.screen?.offline && names() === `${FIXED},Aba B,Aba C`);
           box("Quadro").querySelector("button").click();
           await until("quadro sem o Bases", () => active() === "Quadro" && el.querySelector(".wi-board"));
           assert(!el.querySelector(".wi-hub-tabs > .clickable-icon"), "oferece criar sem o Bases");
         } finally {
           await bases.enable();
         }
-        await until("Bases de volta", () => leaf.view.tab?.controller.view && active() === "Quadro");
+        await until("Bases de volta", () => leaf.view.screen?.tab?.controller.view && active() === "Quadro");
         await toggle(".bases-toolbar-views-menu");
         assert(!el.querySelector(".wi-hub-tabs") && picker(el).textContent === "Quadro", "não voltou ao seletor na mesma visualização");
       } finally {
         plugin.settings.hubViews = "menu";
         plugin.hub = kept;
-        leaf.view.mount();
+        leaf.view.screen.mount();
       }
     });
     await check("hub antigo continua abrindo", async () => {
@@ -3057,6 +3065,119 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         if (kept) await panel.setViewState(kept);
       }
     });
+    await check("painel, visualizações: as do hub, só com o que é do projeto; o cartão abre o item e o caminho volta à mesma aba; valem sem o Bases", async () => {
+      const kept = plugin.hub;
+      const panel = app.workspace.getLeavesOfType("work-items-item")[0] ?? leaf;
+      const before = panel.getViewState();
+      const bases = app.internalPlugins.getPluginById("bases");
+      const other = store.create({ type: "project", title: "Smoke outro projeto" });
+      const inside = store.create({ type: "task", title: "Smoke dentro do outro", parent_id: other.id });
+      const go = async (item) => {
+        await panel.setViewState({ type: "work-items-item", active: true, state: { item } });
+        await app.workspace.revealLeaf(panel);
+      };
+      try {
+        plugin.hub = null;
+        for (const screen of plugin.hubScreens) screen.reload();
+        await go(PROJECT);
+        const el = panel.view.contentEl;
+        const tab = (text) => [...el.querySelectorAll(".wi-hub-tab-name")].find((b) => b.textContent === text);
+        const names = () => [...el.querySelectorAll(".wi-hub-tab-name")].map((b) => b.textContent).join();
+        await until("abas", () => names() === "Detalhes,Tabela,Cronograma,Calendário,Quadro");
+        assert(el.querySelector(".wi-item-title").isShown() && !el.querySelector(".wi-hub-tabs > .clickable-icon"), "não abriu em Detalhes");
+        const c = () => panel.view.screen.tab.controller;
+        const mine = (id) => id === PROJECT || store.index.isDescendant(id, PROJECT);
+        for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-cal-bar"], ["Quadro", ".wi-board [data-id]"]]) {
+          tab(name).click();
+          await until(`painel: ${name}`, () => c().viewName === name && el.querySelector(`.wi-panel-screen ${sel}`)?.isShown());
+          const ids = [...c().results.values()].map((e) => e.wi.item.id);
+          assert(ids.length && ids.every(mine), `${name}: item de fora do projeto`);
+          assert(!el.querySelector(".wi-item-title").isShown() && el.querySelector(".wi-panel-project").textContent === store.get(PROJECT).title, `${name}: os campos ou o nome do projeto`);
+        }
+        assert(!el.querySelector(".wi-hub-project") && plugin.hub.project === null && plugin.hub.view === "", "mexeu no recorte ou na visualização do hub");
+        const view = el.querySelector(".wi-panel-screen .bases-view").getBoundingClientRect();
+        assert(el.getBoundingClientRect().bottom - view.bottom < 2, "a visualização não vai até embaixo");
+        const card = el.querySelector(".wi-board [data-id]");
+        const id = card.dataset.id;
+        card.click();
+        await until("item aberto", () => !panel.working && el.querySelector(".wi-item-title")?.isShown() && el.querySelector(".wi-item-title").value === store.get(id).title);
+        assert(!el.querySelector(".wi-hub-tabs").isShown() && !el.querySelector(".wi-panel-screen").isShown(), "as abas ficaram num item que não é projeto");
+        el.querySelectorAll(".wi-panel-path a")[1].click();
+        await until("de volta ao quadro", () => !panel.working && el.querySelector(".wi-board [data-id]")?.isShown());
+
+        await go(other.id);
+        await until("outro projeto", () => c().results.size === 1 && el.querySelector(`.wi-board [data-id="${inside.id}"]`) && !el.querySelector(`.wi-board [data-id="${id}"]`));
+        assert(!el.querySelector(`.wi-board [data-id="${inside.id}"] .wi-card-path`), "o cartão repete o nome do projeto");
+        const hadBases = bases.enabled;
+        try {
+          await bases.disable(true);
+          await until("quadro sem o Bases", () => panel.view.screen.offline && el.querySelector(`.wi-board [data-id="${inside.id}"]`));
+          assert(!el.querySelector(".wi-hub-project") && names().startsWith("Detalhes,"), "sem o Bases, sobrou o botão Projeto ou sumiram as abas");
+          tab("Calendário").click();
+          await until("calendário sem o Bases", () => el.querySelector(".wi-panel-screen .wi-cal")?.isShown() && plugin.hub.panel === "Calendário");
+        } finally {
+          if (hadBases) await bases.enable(true);
+        }
+        await until("Bases de volta", () => c()?.viewName === "Calendário");
+        tab("Detalhes").click();
+        await until("Detalhes", () => el.querySelector(".wi-item-title")?.isShown() && plugin.hub.panel === "" && panel.view.containerEl.dataset.type === "work-items-item");
+      } finally {
+        plugin.hub = kept;
+        for (const screen of plugin.hubScreens) screen.reload();
+        store.remove(other.id);
+        if (panel !== leaf) await panel.setViewState(before);
+      }
+    });
+    await check("painel, largura: a dele volta ao abrir, e as outras abas da barra ficam com a delas", async () => {
+      const kept = app.loadLocalStorage(WIDTH);
+      const { workspace } = app;
+      const dock = workspace.rightSplit;
+      const was = { size: dock.size, collapsed: dock.collapsed };
+      const found = workspace.getLeavesOfType("work-items-item").find((l) => l.getRoot() === dock);
+      // outra aba na mesma barra
+      const mine = workspace.getRightLeaf(false);
+      await mine.setViewState({ type: "outline" });
+      const opened = [];
+      const width = plugin.panelWidth;
+      // só o painel da barra conta neste teste
+      const list = workspace.getLeavesOfType;
+      try {
+        workspace.getLeavesOfType = (type) => list.call(workspace, type).filter((l) => type !== "work-items-item" || l.getRoot() === dock);
+        await workspace.revealLeaf(mine);
+        await until("sem o painel", () => !width.shown);
+        app.saveLocalStorage(WIDTH, null);
+        dock.setSize(320);
+        const openPanel = async () => {
+          app.commands.executeCommandById("work-items:open-panel");
+          await until("painel à vista", () => width.shown);
+        };
+        await openPanel();
+        if (!found) opened.push(workspace.getLeavesOfType("work-items-item")[0]);
+        assert(dock.size === 320, "mudou de tamanho antes de alguém escolher um");
+        dock.setSize(640); // o que arrastar a borda faz
+        workspace.trigger("resize");
+        await workspace.revealLeaf(mine);
+        await until("a largura das outras", () => dock.size === 320);
+        await openPanel();
+        assert(dock.size === 640 && dock.containerEl.style.width === "640px", `abriu com ${dock.size}`);
+        await workspace.revealLeaf(mine);
+        await until("de novo a das outras", () => dock.size === 320);
+        dock.collapse();
+        await sleep(400);
+        await openPanel();
+        await sleep(400);
+        assert(dock.size === 640 && Math.abs(dock.containerEl.offsetWidth - 640) <= 1, `da barra recolhida, abriu com ${dock.containerEl.offsetWidth}`);
+      } finally {
+        delete workspace.getLeavesOfType;
+        for (const l of opened) l.detach();
+        mine.detach();
+        if (found) await workspace.revealLeaf(found);
+        await sleep(200);
+        app.saveLocalStorage(WIDTH, kept);
+        setSide(was.size);
+        if (was.collapsed) dock.collapse();
+      }
+    });
     await check("descrição: editor Markdown grava ao sair, sem redesenhar enquanto se digita", async () => {
       await leaf.setViewState({ type: "work-items-item", active: true, state: { item: act } });
       const editor = () => leaf.view.containerEl.querySelector(".wi-desc-editor .cm-content");
@@ -3090,7 +3211,9 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     plugin.hub = real.hub;
     plugin.settings.hubViews = real.hubViews;
     app.saveLocalStorage(FOLDS, folds);
-    for (const l of app.workspace.getLeavesOfType("work-items-hub-base")) l.view.mount?.();
+    setSide(side.size);
+    app.saveLocalStorage(WIDTH, side.saved);
+    for (const screen of plugin.hubScreens) screen.mount();
     await useData(real.folder);
     delete plugin.saveData;
     Element.prototype.setPointerCapture = real.capture;

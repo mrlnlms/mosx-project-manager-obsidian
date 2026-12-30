@@ -5,7 +5,8 @@ import type { Item } from "../model/types";
 import { newViewState, type ViewState } from "../views/shared";
 import { BOARDS, BoardBlock, cardFields, clickAdd, drawBoard, nameColumn, tableColumnSize } from "./boards";
 import { allFields } from "./fields";
-import { HubScopeBar, hubProject } from "./hub-scope";
+import type { HubHost } from "./hub-screen";
+import { HubScopeBar } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
 import { savedBase, savedGroups, type SavedBase, type SavedView } from "./offline";
 import { TYPES_KEY, enterScope, hiddenTypes, inProject, noCounts, savedTypes, scopeRoot, type HubScope } from "./scope";
@@ -16,8 +17,8 @@ import { FIXED, HOME_TYPE, hubBase, isHubHome } from "./templates";
 /** O mesmo das tabelas de itens no seletor do Bases. */
 const TABLE_ICON = "folder-kanban";
 
-const iconOf = (v: SavedView) => BOARDS.find((b) => b.type === v.type)?.icon ?? TABLE_ICON;
-const isFixed = (v: SavedView) => v.options[FIXED] === true;
+export const iconOf = (v: SavedView) => BOARDS.find((b) => b.type === v.type)?.icon ?? TABLE_ICON;
+export const isFixed = (v: SavedView) => v.options[FIXED] === true;
 
 export interface OfflineReason {
   text: string;
@@ -50,14 +51,14 @@ export class OfflineHub extends Component {
     private readonly plugin: WorkItemsPlugin,
     private readonly parent: HTMLElement,
     private readonly reason: OfflineReason,
-    private readonly onSelect: (name: string) => void,
+    private readonly host: HubHost,
   ) {
     super();
     this.base = savedBase(parseYaml(plugin.hub?.config ?? hubBase()));
   }
 
   override onload(): void {
-    const first = this.base.views.find((v) => v.name === this.plugin.hub?.view) ?? this.base.views[0];
+    const first = this.base.views.find((v) => v.name === this.host.view()) ?? this.base.views[0];
     if (first) this.show(first);
   }
 
@@ -65,7 +66,8 @@ export class OfflineHub extends Component {
     const view = this.base.views.find((v) => v.name === name);
     if (!view || name === this.viewName) return;
     this.show(view);
-    this.onSelect(name);
+    this.host.save(name);
+    this.host.changed?.();
   }
 
   private show(view: SavedView): void {
@@ -78,8 +80,9 @@ export class OfflineHub extends Component {
     const bar = this.parent.createDiv({ cls: "bases-header" }).createDiv({ cls: "bases-toolbar" });
     const body = this.parent.createDiv({ cls: "bases-view", attr: { "data-view-type": view.type, "data-view-name": view.name } });
 
-    const asTabs = this.plugin.settings.hubViews === "tabs";
-    this.parent.toggleClass("wi-hub-with-tabs", asTabs);
+    const { inPanel } = this.host;
+    const asTabs = !inPanel && this.plugin.settings.hubViews === "tabs";
+    this.parent.toggleClass("wi-hub-with-tabs", asTabs || inPanel);
     if (asTabs && bar.parentElement)
       new HubTabs(bar.parentElement, { select: (name) => this.select(name) }).draw(
         this.base.views.map((v) => ({ name: v.name, icon: iconOf(v), fixed: isFixed(v), plain: isHubHome(v.type, v.options[FIXED]) })),
@@ -88,8 +91,8 @@ export class OfflineHub extends Component {
     const picker = textButton(bar.createDiv({ cls: "bases-toolbar-item bases-toolbar-views-menu" }), iconOf(view), view.name, (el) => this.openPicker(el));
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
     const hidden = () => (view.type === HOME_TYPE ? null : hiddenTypes(view.options[TYPES_KEY], view.type));
-    const scope = (): HubScope => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
-    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.save(view, TYPES_KEY, savedTypes(types, view.type)) }, true));
+    const scope = (): HubScope => ({ project: this.host.project(), hidden: hidden() ?? new Set() });
+    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item, which) => (which === "project" && inPanel ? undefined : bar.append(item)), { hidden, show: (types) => this.save(view, TYPES_KEY, savedTypes(types, view.type)) }, true));
     const partial = board && !view.exact;
     // no Início não há botões a substituir
     if (partial || !isHubHome(view.type, view.options[FIXED])) this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);

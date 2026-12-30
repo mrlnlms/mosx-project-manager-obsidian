@@ -294,6 +294,11 @@ export function atHubHome(c: NativeController): boolean {
   return !!c.query?.views.some((v) => v.name === c.viewName && isHome(v));
 }
 
+/** O nome do Início fixo, que o painel de um projeto não mostra. */
+export function homeName(c: NativeController | undefined): string | undefined {
+  return c?.query?.views.find(isHome)?.name;
+}
+
 /** As visualizações da base, para desenhar as abas do hub. */
 export function hubTabs(app: App, c: NativeController): { name: string; icon: string; fixed: boolean; plain: boolean }[] {
   const bases = basesPlugin(app);

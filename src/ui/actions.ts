@@ -20,6 +20,7 @@ export async function openPanel(plugin: WorkItemsPlugin, id: string | null): Pro
   const leaf = workspace.getLeavesOfType(ITEM_VIEW)[0] ?? workspace.getRightLeaf(false);
   if (!leaf) return;
   await leaf.setViewState({ type: ITEM_VIEW, state: { item: id } });
+  plugin.panelWidth.sync(leaf);
   await workspace.revealLeaf(leaf);
 }
 
