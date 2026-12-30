@@ -4,7 +4,7 @@ import { arrangeRows, type TableRow } from "../blocks/table-layout";
 import { isOverdue, siblingsAsSeen } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import type { Item, ItemType } from "../model/types";
-import { ITEM_VIEW, confirmDeleteMany, editItem, moveItem } from "../ui/actions";
+import { ITEM_VIEW, confirmDeleteMany, editItem, moveItem, openSide } from "../ui/actions";
 import { dateInput } from "../ui/date-input";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
@@ -428,7 +428,7 @@ function renderTitle(
   icons.addEventListener("click", () => text.querySelector("textarea")?.blur(), { capture: true });
   // com a coluna Nota, o ícone aqui repetiria a mesma ação
   if (!ctx.config.columns.includes("note")) noteButton(icons, item, ctx);
-  const open = icons.createEl("button", { cls: "wi-icon-btn clickable-icon wi-open-panel", attr: { "aria-label": "Abrir no painel" } });
+  const open = icons.createEl("button", { cls: "wi-icon-btn clickable-icon wi-open-panel", attr: { "aria-label": "Abrir" } });
   setIcon(open, "arrow-up-right");
   open.addEventListener("click", () => void editItem(ctx.plugin, item));
   text.style.setProperty("--wi-title-icons", String(icons.childElementCount));
@@ -763,7 +763,7 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
         }
         // virar ou deixar de ser projeto troca o id: o painel aberto acompanha
         const panel = ctx.plugin.app.workspace.getLeavesOfType(ITEM_VIEW)[0]?.getViewState().state;
-        if (next.id !== item.id && panel?.item === item.id) void editItem(ctx.plugin, next);
+        if (next.id !== item.id && panel?.item === item.id) void openSide(ctx.plugin, next.id);
         if (next.type === "meeting") new Notice(`"${next.title}" virou reunião: ${fmtRange(next)}. Ajuste o horário nas colunas de data.`);
       });
       return;

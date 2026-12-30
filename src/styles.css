@@ -2036,6 +2036,10 @@
   border: 1px dashed var(--wi-bar);
   pointer-events: none;
 }
+.wi-gantt .wi-gantt-plan.mod-slot {
+  pointer-events: auto;
+  cursor: pointer;
+}
 .wi-gantt-undated {
   position: absolute;
   top: 0;
@@ -2144,6 +2148,20 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+}
+/* a página de um item no espaço do hub */
+.wi-hub-main,
+.view-content > .wi-hub-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.wi-hub-main {
+  overflow: hidden;
+}
+.view-content > .wi-hub-page {
+  overflow-y: auto;
 }
 /* recolhidas, as propriedades viram uma linha */
 .wi-summary-head[aria-expanded="true"] .wi-props-brief {

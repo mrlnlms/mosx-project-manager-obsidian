@@ -13,6 +13,8 @@ export interface WorkItemsSettings {
   showCancelled: boolean;
   /** Onde o hub mostra as visualizações: no seletor da barra ou em abas acima dela. */
   hubViews: "menu" | "tabs";
+  /** Onde abre o item clicado no hub: no lugar do próprio hub ou no painel lateral. */
+  itemPages: "panel" | "hub";
   /** Status criados pelo usuário, na ordem em que nasceram. */
   statuses: string[];
   /** Cor e o que conta como feito, por nome. Quem não está aqui é roxo e em aberto. */
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: WorkItemsSettings = {
   weekStart: 1,
   showCancelled: false,
   hubViews: "menu",
+  itemPages: "panel",
   statuses: [],
   statusLooks: {},
 };
@@ -89,6 +92,17 @@ export class WorkItemsSettingTab extends PluginSettingTab {
         .addOption("tabs", "Abas")
         .setValue(s.hubViews)
         .onChange((v) => setHubViews(this.plugin, v === "tabs" ? "tabs" : "menu")),
+    );
+
+    new Setting(containerEl).setName("Itens clicados no hub").setDesc("Onde abre a página do item.").addDropdown((d) =>
+      d
+        .addOption("panel", "No painel lateral")
+        .addOption("hub", "No próprio hub")
+        .setValue(s.itemPages)
+        .onChange(async (v) => {
+          s.itemPages = v === "hub" ? "hub" : "panel";
+          await this.plugin.saveSettings();
+        }),
     );
 
     new Setting(containerEl)

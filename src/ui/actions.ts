@@ -9,13 +9,13 @@ import { ConfirmModal, ItemSuggestModal, PromptModal, moveChoices } from "./moda
 /** Tipo da view do painel lateral de edição (views/item-panel.ts). */
 export const ITEM_VIEW = "work-items-item";
 
-/** Mostra o item no painel lateral, reaproveitando o que já estiver aberto. */
+/** Abre a página do item: no hub, se o clique foi nele e essa for a escolha nas configurações; senão, no painel lateral. */
 export function editItem(plugin: WorkItemsPlugin, item: Item): Promise<void> {
-  return openPanel(plugin, item.id);
+  return plugin.activeHub()?.openItem(item.id) ?? openSide(plugin, item.id);
 }
 
 /** Painel lateral num item; null: na tela inicial, com os projetos. */
-export async function openPanel(plugin: WorkItemsPlugin, id: string | null): Promise<void> {
+export async function openSide(plugin: WorkItemsPlugin, id: string | null): Promise<void> {
   const { workspace } = plugin.app;
   const leaf = workspace.getLeavesOfType(ITEM_VIEW)[0] ?? workspace.getRightLeaf(false);
   if (!leaf) return;

@@ -5,6 +5,7 @@ import { axisDates, dependencyConflict, dragDates, drawnDates, ganttSpan, withMa
 import { addDays, diffDays, parseDate } from "../model/dates";
 import { planOf, planParts, slackDays } from "../model/plan";
 import { keepOrder, rememberOrder } from "../model/query";
+import { slotDays } from "../model/slots";
 import type { Inside } from "../model/tree";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
@@ -58,7 +59,7 @@ export interface PlacedRow {
 export function rowSpans(items: Item[], { plugin }: ViewContext): ReturnType<typeof ganttSpan>[] {
   return items.flatMap((i) => {
     const plan = planOf(plugin.store.index, i);
-    return [ganttSpan(i), ...(plan?.start ? [{ shape: "bar" as const, from: plan.start, to: plan.end }] : [])];
+    return [ganttSpan(i), ...slotDays(i).map((d) => ({ shape: "bar" as const, ...d })), ...(plan?.start ? [{ shape: "bar" as const, from: plan.start, to: plan.end }] : [])];
   });
 }
 
@@ -92,7 +93,7 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   rememberOrder(kept, state.ganttOrder);
   const minDepth = kept.reduce((m, r) => Math.min(m, r.depth), Infinity);
   const all: GanttRow[] = kept.map((r) => ({ item: r.item, depth: r.depth - minDepth, span: ganttSpan(r.item), collapsed: null }));
-  const dated = all.filter((r) => r.span.shape !== "none" || state.filtered.fresh.has(r.item.id));
+  const dated = all.filter((r) => r.span.shape !== "none" || slotDays(r.item).length || state.filtered.fresh.has(r.item.id));
   const rows = showUndated ? all : dated;
   const hidden = all.length - rows.length;
 
@@ -227,7 +228,7 @@ function fillRow(line: HTMLElement, body: HTMLElement, svg: SVGSVGElement, r: Ga
   label.createSpan({ cls: "wi-gantt-title", text: item.title });
   if (ctx.nameColumn) {
     // o clique é o da própria célula, que já abre o painel
-    setIcon(label.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Abrir no painel" } }), "arrow-up-right");
+    setIcon(label.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Abrir" } }), "arrow-up-right");
   }
   label.addEventListener("click", () => void editItem(ctx.plugin, item));
   fillTrack(line.createDiv({ cls: "wi-gantt-track" }), body, svg, item, span, ctx, geo);
@@ -268,6 +269,15 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
       markBar(el);
       void editItem(ctx.plugin, item);
     });
+  }
+  // sem início nem fim, a tarefa aparece nos dias em que tem horário
+  for (const d of slotDays(item)) {
+    const el = track.createDiv({ cls: `wi-gantt-plan mod-only mod-slot ${barColor(ctx, item)}` });
+    el.setCssStyles({ left: `${geo.x(d.from)}px`, width: `${(diffDays(d.from, d.to) + 1) * geo.px}px` });
+    el.title = [item.title, ...item.slots.map((s) => `Horário: ${fmtDate(s.start)} – ${s.end.slice(11, 16)}`)].join("\n");
+    // o resto da linha continua marcando o período
+    el.addEventListener("pointerdown", (e) => e.stopPropagation());
+    el.addEventListener("click", () => void editItem(ctx.plugin, item));
   }
   const tail = (x: number) => {
     if (!plan?.undated) return;

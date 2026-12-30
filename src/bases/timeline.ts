@@ -2,6 +2,7 @@
 import type { Zoom } from "../blocks/config";
 import { placeName } from "../model/calendar";
 import { planOf } from "../model/plan";
+import { slotDays } from "../model/slots";
 import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
@@ -209,8 +210,11 @@ export class Timeline {
     const plan = planOf(ctx.plugin.store.index, item);
     if (plan?.undated) el.createSpan({ cls: "wi-gantt-name-note", text: ` · ${undatedLabel(plan)}` });
     let bar = null;
-    // sem data própria, o nome vai no planejado
-    if (!span.from && plan?.start && plan.end) bar = { start: range.x(plan.start), end: range.x(plan.end) + range.px };
+    // sem data própria, o nome vai no planejado ou no horário reservado
+    if (!span.from) {
+      const spans = [...slotDays(item), ...(plan?.start && plan.end ? [{ from: plan.start, to: plan.end }] : [])];
+      if (spans.length) bar = { start: Math.min(...spans.map((s) => range.x(s.from))), end: Math.max(...spans.map((s) => range.x(s.to))) + range.px };
+    }
     if (span.from && span.to) {
       const start = range.x(span.from);
       const middle = start + range.px / 2;

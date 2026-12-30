@@ -1,6 +1,6 @@
 // Horários reservados das tarefas. Puro.
 import { addDays, DATETIME_RE, dayOf, formatDate } from "./dates";
-import type { Slot } from "./types";
+import type { Item, Slot } from "./types";
 
 /** Antes disto é ano digitado pela metade (0026). */
 export const MIN_DATE = "1900";
@@ -31,6 +31,24 @@ export function readSlots(raw: unknown): Slot[] {
     return typeof start === "string" && typeof end === "string" && !slotError({ start, end });
   };
   return sortSlots(raw.filter(isSlot));
+}
+
+/**
+ * Os dias reservados de uma tarefa sem início nem fim, em ordem e com os seguidos juntos: é onde ela aparece no
+ * Cronograma e no planejado de quem a contém. Vazio quando ela tem alguma data, que é a que vale.
+ */
+export function slotDays({ type, start, end, slots }: Item): { from: string; to: string }[] {
+  if (type !== "task" || start || end) return [];
+  const out: { from: string; to: string }[] = [];
+  for (const s of sortSlots(slots)) {
+    const from = dayOf(s.start);
+    // até a meia-noite ainda é o dia anterior
+    const to = s.end.endsWith("T00:00") ? addDays(dayOf(s.end), -1) : dayOf(s.end);
+    const last = out[out.length - 1];
+    if (last && from <= addDays(last.to, 1)) last.to = to > last.to ? to : last.to;
+    else out.push({ from, to });
+  }
+  return out;
 }
 
 /** No frontmatter, cada horário é um texto "início/fim": o Obsidian mostra e edita como lista. */

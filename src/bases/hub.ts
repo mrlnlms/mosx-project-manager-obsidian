@@ -3,6 +3,7 @@ import { ItemView, parseYaml, stringifyYaml, type ViewStateResult, type Workspac
 import type WorkItemsPlugin from "../main";
 import { hubProject } from "./hub-scope";
 import { HubScreen } from "./hub-screen";
+import { ItemPage } from "../views/item-page";
 import { atHubHome } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { allValues, withColumn } from "./columns";
@@ -41,6 +42,10 @@ function reordered(config: string): string {
 
 export class HubView extends ItemView {
   readonly screen: HubScreen;
+  /** O item aberto no lugar das visualizações. */
+  readonly page: ItemPage;
+  private readonly main: HTMLElement;
+  private readonly pageEl: HTMLElement;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -48,7 +53,10 @@ export class HubView extends ItemView {
   ) {
     super(leaf);
     this.navigation = true;
-    this.screen = new HubScreen(plugin, this.contentEl, {
+    this.main = this.contentEl.createDiv({ cls: "wi-hub-main" });
+    this.pageEl = this.contentEl.createDiv({ cls: "wi-hub-page wi-hidden" });
+    this.page = new ItemPage(this.pageEl, plugin, { leaf, home: "Hub", withHome: false, open: (id) => void this.openItem(id) });
+    this.screen = new HubScreen(plugin, this.main, {
       leaf,
       inPanel: false,
       project: () => hubProject(plugin),
@@ -75,15 +83,28 @@ export class HubView extends ItemView {
     // o estilo da aba do Bases é escolhido por este atributo
     this.containerEl.dataset.type = "bases";
     this.addChild(this.screen);
+    this.addChild(this.page);
+  }
+
+  /** null volta às visualizações. */
+  async openItem(id: string | null): Promise<void> {
+    await this.leaf.setViewState({ type: HUB_VIEW, active: true, state: { ...this.getState(), item: id } });
   }
 
   override getState(): Record<string, unknown> {
-    return { ...super.getState(), viewName: this.screen.viewName || undefined };
+    return { ...super.getState(), viewName: this.screen.viewName || undefined, item: this.page.item };
   }
 
   override async setState(state: unknown, result: ViewStateResult): Promise<void> {
     await super.setState(state, result);
-    this.screen.select((state as { viewName?: unknown } | null)?.viewName);
+    const { viewName, item } = (state ?? {}) as { viewName?: unknown; item?: unknown };
+    this.screen.select(viewName);
+    const next = typeof item === "string" ? item : null;
+    // as setas de voltar e avançar da aba passam pelos itens
+    if (next !== this.page.item) result.history = true;
+    this.main.toggleClass("wi-hidden", !!next);
+    this.pageEl.toggleClass("wi-hidden", !next);
+    this.page.show(next);
   }
 
   override getEphemeralState(): Record<string, unknown> {
@@ -92,12 +113,14 @@ export class HubView extends ItemView {
 
   override setEphemeralState(state: unknown): void {
     super.setEphemeralState(state);
+    if (this.page.item) return;
     if ((state as { focus?: boolean } | null)?.focus) this.screen.tab?.controller.view?.focus?.();
     this.screen.tab?.controller.setEphemeralState(state);
   }
 
   /** Chamado pelo comando nativo de busca (Cmd+F). */
   showSearch(): void {
+    if (this.page.item) return this.page.showSearch();
     const c = this.screen.tab?.controller;
     if (c && !atHubHome(c)) c.searchMenu?.open();
   }

@@ -57,11 +57,12 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Data de projeto e atividade é a que o usuário põe. O planejado (`model/plan.ts`) é calculado das tarefas e reuniões de dentro, aparece ao lado e nunca é gravado nem preenche a data.
 - Cor das barras (`barColor` em `views/shared.ts`): status, ou projeto com `color_by: project`, em teste. A cor é do projeto (`color`, opcional); vermelho não entra, porque marca o que passa do prazo.
-- Horário de tarefa (`slots`) é tempo reservado, separado do prazo: nunca muda `start`, `end`, planejado ou folga. Só tarefa mostra; outros tipos guardam, e o projeto com nota os leva no frontmatter, como textos `início/fim`. O horário inválido no arquivo é preservado (`extra.slots`).
+- Horário de tarefa (`slots`) é tempo reservado, separado do prazo: nunca muda `start` nem `end`. Sem nenhum dos dois, os dias do horário (`slotDays`) aparecem no Cronograma e entram no planejado e na folga de quem a contém; nada é gravado. Só tarefa mostra; outros tipos guardam, e o projeto com nota os leva no frontmatter, como textos `início/fim`. O horário inválido no arquivo é preservado (`extra.slots`).
 - O Ano conta prazos e reuniões do dia, nunca o período inteiro, que pintaria tudo.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
 - O painel lateral sem item é a tela inicial (`views/item-home.ts`): projetos e itens sem projeto. Todo caminho no painel começa nela.
 - No painel, todo item tem as visualizações do hub embaixo dos campos, só com o que está dentro dele; no projeto, com a linha dele (em teste; a versão com a aba Detalhes no lugar dos campos é o commit `58f77e0`). A configuração é própria, uma para todos os itens (`hubBase.panelConfig`), e a última aba usada fica em `hubBase.panel`; mudar status mexe nas duas configurações (`editHub`).
+- A página de um item é a `ItemPage` (`views/item-page.ts`), no painel e no espaço do hub (`HubView.openItem`). `settings.itemPages` diz onde abre o item clicado no hub, em teste: manter os dois até o usuário decidir. Todo clique passa por `editItem`; `openSide` é só o painel.
 - A largura do painel é dele (`ui/panel-width.ts`), guardada no aparelho; as outras abas da barra lateral voltam à delas.
 - Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início e nos modos Ano e Lista do calendário, que abrem uma janela (`ui/new-item.ts`).
 - Fora do escopo: sincronização própria, recorrência, anexos, multiusuário.

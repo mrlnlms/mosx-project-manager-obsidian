@@ -16,6 +16,7 @@ import { TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton
   statusLabel,
 } from "../views/shared";
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
+import { slotDays } from "../model/slots";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { CALCULATED, editableFields, toChange, type Fields } from "./fields";
 import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass, type Transaction } from "./internals";
@@ -225,7 +226,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         let ids = [...byId.keys()];
         if (undatedOff) {
           // o recém-criado nasce sem data, e sumiria ao ser gravado
-          ids = ids.filter((id) => this.state.filtered.fresh.has(id) || ganttSpan((byId.get(id) as ItemEntry).wi.item).shape !== "none");
+          ids = ids.filter((id) => this.state.filtered.fresh.has(id) || ganttSpan((byId.get(id) as ItemEntry).wi.item).shape !== "none" || slotDays((byId.get(id) as ItemEntry).wi.item).length > 0);
           this.undated += byId.size - ids.length;
         }
         let rows = arrangeTree(index, ids, { sorted, context: !this.grouped && !undatedOff, hidden: this.source.hidden });
@@ -489,7 +490,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         before.empty();
         after.empty();
         actions.empty();
-        this.iconButton(after, "arrow-up-right", "Abrir no painel", () => void editItem(plugin, item));
+        this.iconButton(after, "arrow-up-right", "Abrir", () => void editItem(plugin, item));
         this.drawActions(actions, item);
         this.drawLead(before, entry, folded);
       };

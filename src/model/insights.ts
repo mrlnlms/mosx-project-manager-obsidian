@@ -3,6 +3,7 @@ import { dependencyConflict } from "./calendar";
 import { addDays, dayOf, diffDays } from "./dates";
 import { planOf, slackDays } from "./plan";
 import { isOverdue } from "./query";
+import { slotDays } from "./slots";
 import { isWork, type ItemIndex } from "./tree";
 import type { Item } from "./types";
 
@@ -70,7 +71,7 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   const slack = slackDays(item, plan);
   if (plan.end && slack !== null) {
     if (slack < 0) {
-      const last = work.find((i) => dayOf(i.end ?? i.start ?? "") === plan.end);
+      const last = work.find((i) => dayOf(i.end ?? i.start ?? slotDays(i).pop()?.to ?? "") === plan.end);
       add("bad", `O planejado passa ${days(-slack)} do prazo${last ? ", por causa de " : ""}`, ...(last ? [last] : []), ".");
     } else if (!late) {
       if (slack) add("good", `Folga de ${days(slack)}: o planejado termina em ${date(plan.end)}.`);
@@ -115,7 +116,10 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
 
   // o que falta, de hoje em diante
   const ahead = left
-    .map((i) => ({ from: dayOf(i.start ?? i.end ?? ""), to: dayOf(i.end ?? i.start ?? "") }))
+    .flatMap((i) => {
+      const reserved = slotDays(i);
+      return reserved.length ? reserved : [{ from: dayOf(i.start ?? i.end ?? ""), to: dayOf(i.end ?? i.start ?? "") }];
+    })
     .filter(({ to }) => to && to >= today)
     .sort((a, b) => a.from.localeCompare(b.from));
   let free: { from: string; to: string; length: number } | null = null;

@@ -6,7 +6,7 @@ import { hubBase } from "./bases/templates";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
-import { ITEM_VIEW, editItem, openNote, openPanel } from "./ui/actions";
+import { ITEM_VIEW, editItem, openNote, openSide } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
 import { PanelWidth } from "./ui/panel-width";
 import { bindUndoKeys } from "./ui/undo";
@@ -110,11 +110,20 @@ export default class WorkItemsPlugin extends Plugin {
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
     this.addRibbonIcon("history", "Hub antigo", () => void openOldHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
-    this.addCommand({ id: "open-panel", name: "Abrir painel de projetos", callback: () => void openPanel(this, null) });
+    this.addCommand({ id: "open-panel", name: "Abrir painel de projetos", callback: () => void openSide(this, null) });
     this.addCommand({
       id: "toggle-hub-tabs",
       name: "Hub: alternar entre abas e seletor",
       callback: () => void setHubViews(this, this.settings.hubViews === "tabs" ? "menu" : "tabs"),
+    });
+    this.addCommand({
+      id: "toggle-item-pages",
+      name: "Hub: alternar entre abrir os itens nele e no painel lateral",
+      callback: () => {
+        this.settings.itemPages = this.settings.itemPages === "hub" ? "panel" : "hub";
+        void this.saveSettings();
+        new Notice(this.settings.itemPages === "hub" ? "Os itens clicados no hub abrem nele." : "Os itens clicados no hub abrem no painel lateral.");
+      },
     });
     this.addCommand({ id: "open-old-hub", name: "Abrir hub antigo", callback: () => void openOldHub(this) });
     this.addCommand({
@@ -370,6 +379,11 @@ export default class WorkItemsPlugin extends Plugin {
     dropColumnFromHub(this, name);
     void this.saveSettings();
     return true;
+  }
+
+  /** O hub em uso, se os itens abrem nele. */
+  activeHub(): HubView | null {
+    return this.settings.itemPages === "hub" ? this.app.workspace.getActiveViewOfType(HubView) : null;
   }
 
   emitChange(): void {

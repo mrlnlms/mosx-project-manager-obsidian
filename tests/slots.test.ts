@@ -1,6 +1,6 @@
 // Horários reservados das tarefas.
 import { describe, expect, it } from "vitest";
-import { moveSlot, suggestSlot } from "../src/model/slots";
+import { moveSlot, slotDays, suggestSlot } from "../src/model/slots";
 import type { Item } from "../src/model/types";
 import { parseItem, serializeItem } from "../src/model/validate";
 import { describeStep } from "../src/store/history";
@@ -19,6 +19,28 @@ const base = {
 const line = (more: object = {}) => JSON.stringify({ ...base, ...more });
 const parse = (raw: string) => parseItem(JSON.parse(raw)) as Item;
 const open = (more: object = {}) => makeStore(line(more) + "\n");
+
+describe("horário no lugar das datas", () => {
+  const none = { start: null, end: null };
+  const days = (more: object) => slotDays(parse(line(more))).map((d) => `${d.from.slice(8)}-${d.to.slice(8)}`).join();
+  it("só vale sem início nem fim; dias seguidos se juntam, os separados não", () => {
+    expect(days({ slots: [A] })).toBe("");
+    expect(days({ ...none, end: "2026-12-23", slots: [A] })).toBe("");
+    expect(days({ ...none, slots: [A] })).toBe("20-20");
+    expect(days({ ...none, slots: [B, A] })).toBe("20-21");
+    expect(days({ ...none, slots: [A, C] })).toBe("20-20,22-22");
+    expect(days({ ...none, slots: [{ start: "2026-12-20T23:00", end: "2026-12-21T00:00" }] })).toBe("20-20");
+  });
+  it("entra no planejado de quem a contém, sem contar como sem data nem gravar", async () => {
+    const { store } = await makeStore("");
+    const p = store.create({ type: "project", title: "P" });
+    const t = store.create({ type: "task", title: "T", parent_id: p.id });
+    expect(store.index.inside(p.id)).toMatchObject({ start: null, undated: 1 });
+    store.update(t.id, { slots: [A, C] });
+    expect(store.index.inside(p.id)).toMatchObject({ start: "2026-12-20", end: "2026-12-22", undated: 0 });
+    expect(store.get(t.id)).toMatchObject(none);
+  });
+});
 
 describe("horários no arquivo", () => {
   it("linha sem horários não muda; com horários, vai e volta igual", () => {

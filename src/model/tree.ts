@@ -1,5 +1,6 @@
 // Índices e regras de hierarquia. Puro.
 import { dayOf } from "./dates";
+import { slotDays } from "./slots";
 import { isBuiltIn, type Item, type ItemType, type Status } from "./types";
 
 /** O que está dentro de um item, em todos os níveis. */
@@ -221,7 +222,9 @@ export class ItemIndex {
       if (this.isDone(c.status)) sum.done++;
       const from = c.start ?? c.end;
       const to = c.end ?? c.start;
+      const reserved = slotDays(c);
       if (from && to) add(dayOf(from), dayOf(to));
+      else if (reserved.length) for (const d of reserved) add(d.from, d.to);
       else if (!this.isDone(c.status)) sum.undated++;
     }
     this.insideCache.set(id, sum);
