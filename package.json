@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "seed": "node scripts/seed-dev-vault.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "stress": "node scripts/stress.mjs"
+    "stress": "node scripts/stress.mjs",
+    "gif": "node scripts/gif.mjs"
   },
   "license": "MIT",
   "devDependencies": {

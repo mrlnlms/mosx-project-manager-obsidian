@@ -1,6 +1,6 @@
 # Work Items — plugin Obsidian
 
-Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniões e tarefas em `items.jsonl`, na pasta do plugin (`.obsidian/plugins/work-items/`), com views editáveis (início, tabela, quadro, árvore, calendário, Gantt) nos blocos `items` e `item` e num hub. Guia de uso e chaves dos blocos: `COMO-USAR.md`.
+Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniões e tarefas em `items.jsonl`, na pasta do plugin (`.obsidian/plugins/work-items/`), com views editáveis (início, tabela, quadro, árvore, calendário, Gantt) nos blocos `items` e `item` e num hub. Guia de uso e chaves dos blocos: `COMO-USAR.md`. Apresentação: `README.md`. Requisitos, modelo de dados e arquitetura para quem vai ler o código: `REQUISITOS.md`. O que cada tela faz, sem design nem plataforma, para implementar em outro lugar: `INTERACOES.md`.
 
 **Não há dados reais neste projeto.** Vault, amostras e notas existem só para testar o plugin. Não tratar o conteúdo deles como pessoal ou sensível, nem levantar isso como preocupação (privacidade, backup dos dados, repositório público). Pode rodar o seed e alterar os dados do vault à vontade.
 
@@ -11,6 +11,7 @@ Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniõe
 - `npm test`: vitest, com `samples/items.jsonl` (120 itens) como fixture.
 - `npm run smoke [-- texto]`: views no Obsidian real; com um texto, só os cenários que o têm no nome (os do hub dependem uns dos outros). Logo depois do build, esperar o hot-reload. Precisa do app aberto em `Vault/` e do build feito. Usa `Vault/_smoke/`, que apaga no fim.
 - `npm run stress [-- 500 2000 5000]`: tempo de cada view com bases grandes e 12 subníveis. Usa `Vault/_stress/`, que apaga no fim.
+- `npm run gif [-- painel semana]`: regrava os GIFs do README (`docs/*.gif`, um por caso de uso) no Obsidian real, com a janela inteira; com nomes, só esses, em cerca de 30 s cada. Usa `Vault/_gif/`, que apaga no fim. Os roteiros estão em `scenes`, em `scripts/gif.mjs`; mudou a aparência do que um mostra, regravar.
 - `npm run seed`: põe no vault (fora do git) os dados de demonstração de `scripts/demo.mjs`, com datas em torno de hoje. Sobrescreve o que gera, inclusive o `items.jsonl` em uso, e não apaga o resto.
 
 ## Verificação
@@ -22,6 +23,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - O que nada disso cobre (menus, toque, celular, aparência) é testado à mão ou relatado como não testado.
 - Mudou o desenho de uma view: comparar `npm run stress` antes e depois.
 - Mudou o que o usuário vê: atualizar o `COMO-USAR.md` no mesmo commit.
+- Mudou o que um gesto faz ou o que uma tela mostra: atualizar a regra no `INTERACOES.md`, sem falar de aparência nem de Obsidian. Os códigos (`T4`) não mudam nem são reaproveitados.
+- Mudou campo do item, requisito, versão mínima ou uso de API interna: atualizar o `REQUISITOS.md`.
 
 ## Arquitetura
 
@@ -130,7 +133,7 @@ Sempre com `vault=Vault`: `eval code="<expr>"`, `dev:errors`, `dev:console level
 
 - **Início** em teste (contagem por status e projetos por urgência): o usuário ainda vai dizer o que fica.
 - **Trocar o nome "Work Items".** Os repositórios já são `mosx-project-manager-obsidian` (este) e `mosx-project-manager-gdrive` (app do Google, em `~/Desktop/Work Items Drive`); o nome que aparece para o usuário ainda não foi definido. Falta trocar:
-  - Plugin: `id` e `name` no `manifest.json`, código, scripts, `COMO-USAR.md` e este arquivo. Mudar o `id` muda a pasta do plugin, os comandos e o tipo das visualizações nas bases já criadas.
+  - Plugin: `id` e `name` no `manifest.json`, código, scripts, `COMO-USAR.md`, `README.md` e este arquivo. Mudar o `id` muda a pasta do plugin, os comandos e o tipo das visualizações nas bases já criadas.
   - App do Google: título da página, código, e a pasta e a planilha no Drive. As que já existem são achadas pelo ID guardado: mudar o nome no código só vale para instalações novas.
   - Pastas dos dois projetos no Desktop.
-- **README** nos dois repositórios.
+- **README** do app do Google.
