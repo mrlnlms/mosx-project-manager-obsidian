@@ -11,7 +11,7 @@ import { formatDate } from "../model/dates";
 import type { Item } from "../model/types";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { addChildButtons, openNote } from "../ui/actions";
+import { openNote } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
 import { renderHome, type HomeState } from "./item-home";
 import { renderInsights } from "./item-insights";
@@ -45,6 +45,7 @@ class ItemBlock extends LiveBlock {
     return fold;
   };
   private readonly props = this.fold("props");
+  private readonly insights = this.fold("insights");
   private readonly summary: SummaryState = Object.assign(this.fold("items"), { open: new Map<string, boolean>() });
 
   readonly home: HomeState = { open: new Map(), closedShown: new Set(), draft: null };
@@ -81,7 +82,7 @@ class ItemBlock extends LiveBlock {
       },
       aboveDescription: (parent) => {
         const today = formatDate(new Date());
-        renderInsights(parent, item, this.plugin, today);
+        renderInsights(parent, item, this.plugin, today, this.insights);
         renderSummary(parent, item, this.menu, today, this.summary);
       },
     });
@@ -103,7 +104,6 @@ class ItemBlock extends LiveBlock {
       if (item.type === "project") button("link", "Vincular nota…", (i) => pickNote(this.plugin, i));
     }
     if (item.type === "project" && has) button("unlink", "Desvincular nota", (i) => void unlinkNote(this.plugin, i));
-    addChildButtons(actions, this.plugin, item);
   }
 }
 

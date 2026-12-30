@@ -103,7 +103,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   };
   setSide(Math.min(side.size, 300));
   // recolhidas, as partes do painel esconderiam os campos que o teste procura
-  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items" };
+  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights" };
   const folded = Object.fromEntries(Object.entries(FOLD).map(([part, key]) => [part, app.loadLocalStorage(key)]));
   const setFolds = (to) => {
     for (const [part, key] of Object.entries(FOLD)) {
@@ -2820,6 +2820,13 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await until("marcada", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"][aria-pressed="true"]'));
         const reading = () => side.view.contentEl.querySelector(".wi-insights")?.textContent ?? "";
         assert(reading().includes("está bloqueado"), `leitura do cronograma: ${reading()}`);
+        const callout = () => side.view.contentEl.querySelector(".callout.wi-insights");
+        const lines = () => callout().querySelector(".wi-insight").isShown();
+        assert(lines(), "o callout começou recolhido");
+        callout().querySelector(".callout-title").click();
+        assert(!lines() && callout().querySelector(".wi-insights-count").isShown(), "o callout não recolheu");
+        callout().querySelector(".callout-title").click();
+        assert(lines(), "o callout não abriu");
         store.update(t.id, { end: day(24) });
         await until("a leitura acompanha as datas", () => reading().includes("O planejado passa 4 dias do prazo, por causa de Dentro."));
         store.update(t.id, { end: day(14) });
@@ -3117,6 +3124,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         assert(project?.type === "project" && !project.note, "não criou o projeto");
         await until("projeto aberto", () => !panel.working && top.querySelector(".wi-item-title")?.value === project.title);
         const action = (text) => [...top.querySelectorAll(".wi-item-actions button")].find((b) => b.textContent === text);
+        assert(!action("Atividade") && !action("Tarefa"), "os botões de criar continuam na página");
         assert(action("Criar nota") && action("Vincular nota…"), "faltam os botões de nota");
         // a nota abre numa aba própria do teste, e não por cima da que está em uso
         const { projectFolder } = plugin.settings;

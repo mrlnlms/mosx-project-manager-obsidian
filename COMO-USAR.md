@@ -45,11 +45,11 @@ Esse texto não precisa ser tocado. No modo de leitura ou Live Preview ele vira:
 
 - **Abas** (bloco `items`): Em aberto, Quadro, Cronograma, Calendário, com os filhos deste projeto.
 
-Os campos do próprio projeto (status, datas, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre o painel lateral com os botões **+ Atividade** e **+ Tarefa**.
+Os campos do próprio projeto (status, datas, "Depende de", descrição) não aparecem na nota: ficam no botão **Editar projeto** (ícone de quadro) no canto superior direito da aba, que abre o painel lateral, com a tabela do que há no projeto embaixo deles.
 
 ## 2. Adicionar atividades
 
-1. Na nota do projeto, clique em **Editar projeto** (canto superior direito da aba) → **+ Atividade**.
+1. Na nota do projeto, clique em **Editar projeto** (canto superior direito da aba) e, na **Tabela** do painel, em **New**. Escolha o tipo **Atividade**.
 2. Digite `Escolher apartamento` → Enter. Repita com `Fazer a mudança`.
 3. As duas aparecem na aba **Em aberto**.
 
@@ -60,7 +60,7 @@ Para dar nota própria a uma atividade (com painel de campos no topo e as mesmas
 | Onde você está | Como criar | A tarefa fica dentro de |
 |---|---|---|
 | Nota do projeto, linha da atividade | ícones no canto direito da linha (adicionar no fim ou no início) | da atividade |
-| Nota da atividade | **+ Adicionar** na tabela, ou **+ Tarefa** no painel | da atividade |
+| Nota da atividade | **+ Adicionar** na tabela, ou **New** na tabela do painel | da atividade |
 | Nota do projeto, tabela | **+ Adicionar** (em cima: entra no início; embaixo: no fim) | do projeto (sem atividade) |
 | Linha de uma tarefa | ícones no canto direito da linha | da tarefa (subtarefa) |
 | Aba Quadro | **+ Adicionar** no pé de uma coluna | do item da nota, já com o status da coluna |
@@ -230,7 +230,7 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Editar:** título e datas na célula; status e tipo abrem um menu. `Cmd+Z` desfaz (ver "Desfazer", acima).
 - **Na linha:** alça para arrastar (⋮⋮, sempre à vista), caixa de seleção, seta de recolher, painel e, no fim, nota, adicionar dentro e **⋯**. No cabeçalho, selecionar tudo e recolher tudo. Com itens marcados, o rodapé muda o status, move ou exclui. **Tab** e **Shift+Tab** no nome mudam o recuo. Levar o último item de um grupo reto para baixo tira ele do grupo. Arrastar só funciona sem ordem nem grupo escolhidos.
 - **New**, em cima e logo abaixo da tabela, cria um item, não uma nota. No Gantt também.
-- **Leitura do cronograma:** no painel do item, o que o Cronograma mostra, escrito, do mais urgente ao que é só informação. Clique num nome citado para abrir aquele item. Nada disso é gravado. Aparece só o que se aplica:
+- **Leitura do cronograma:** na página do item, no quadro **Cronograma**, o que ele mostra, escrito, do mais urgente ao que é só informação. Clique num nome citado para abrir aquele item. Nada disso é gravado. Aparece só o que se aplica:
   - **Prazo:** folga, sem folga, quanto o planejado passa do prazo e por causa de qual item, começo antes do início marcado, sem prazo, prazo vencido.
   - **Buracos e acúmulo:** uma semana ou mais sem nada marcado, de hoje em diante; metade ou mais do que falta terminando na última semana.
   - **Atrasos e bloqueios dentro:** atrasados, bloqueados, os que já deviam ter começado e os sem data.
@@ -244,7 +244,7 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
   - **+ Novo projeto:** escreva o nome e Enter; o projeto abre ali mesmo, para pôr datas, atividades e tarefas. Ele nasce sem nota; para ter uma, use **Criar nota** ou, se ela já existe, **Vincular nota…**.
   - **+ Tarefa**, em **Sem projeto**, cria uma tarefa solta, e Enter deixa o campo pronto para outra. Esc descarta.
 - **O que há dentro, no painel:** em qualquer item, embaixo dos campos e dos botões, ficam em abas as visualizações (Tabela, Cronograma, Calendário, Quadro e as que você criar ali), só com o que está dentro dele. Num projeto, a linha dele também aparece. O que for criado nelas nasce no item aberto: numa tarefa sem nada dentro, **New** cria a primeira subtarefa. O Início não aparece.
-  - **Propriedades** e **Itens** se recolhem pelo título, para dar lugar à visualização. Recolhidas, as propriedades mostram só o status e as datas. Ficam assim em todos os itens, e ao reabrir o Obsidian.
+  - **Propriedades**, **Cronograma** (os avisos) e **Itens** se recolhem pelo título, para dar lugar à visualização. Recolhidas, as propriedades mostram só o status e as datas, e o Cronograma, quantos avisos há; a cor dele é a do mais urgente. Ficam assim em todos os itens, e ao reabrir o Obsidian.
   - São independentes das do hub: filtro, tipos mostrados, colunas, agrupamento e visualizações novas mudam só no painel, e valem ali para todos os itens. Só os status são os mesmos nos dois.
   - Clicar num item abre os campos dele; o caminho volta para onde você estava. O próximo item abre na última aba usada.
 - **Largura do painel:** arraste a borda com ele à vista, e ele volta a abrir nessa largura, neste aparelho. As outras abas da barra lateral (outline, backlinks…) continuam com a delas.

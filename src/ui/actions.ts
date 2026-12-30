@@ -52,7 +52,7 @@ export function addChild(plugin: WorkItemsPlugin, parent: Item, type: ItemType):
 }
 
 /**
- * Botões "+ Atividade" (só em projeto) e "+ Tarefa": painel do bloco `item` e painel lateral.
+ * Botões "+ Atividade" (só em projeto) e "+ Tarefa", no bloco `item`. Na página do item, quem cria são as visualizações.
  * Atividade só nasce dentro de projeto e "+ Adicionar" só a oferece com um projeto como raiz: estes são o caminho direto.
  */
 export function addChildButtons(parent: HTMLElement, plugin: WorkItemsPlugin, item: Item): void {

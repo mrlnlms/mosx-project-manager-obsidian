@@ -930,6 +930,12 @@
   border-radius: 0;
   background-color: var(--background-primary);
 }
+/* no hub, o fundo da página já é o de uma nota: a descrição ganha o outro */
+.wi-hub-page .wi-desc-editor {
+  margin-inline: 0;
+  border-radius: var(--radius-m);
+  background-color: var(--background-secondary);
+}
 /* o editor nativo foi feito para ocupar uma nota inteira */
 .wi-desc-editor .markdown-source-view.mod-cm6 {
   height: auto;
@@ -2969,13 +2975,25 @@
 /* no painel: os itens de dentro, na árvore nativa */
 /* painel lateral: o que o Cronograma diz do item */
 .wi-insights {
+  --callout-title-size: var(--font-ui-small);
+  margin: var(--size-4-3) 0 0;
+}
+.wi-insights > .callout-title {
+  align-items: center;
+}
+.wi-insights > .callout-title:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+.wi-insights-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-insights > .wi-insight-list {
   display: flex;
   flex-direction: column;
   gap: var(--size-4-1);
-  margin: var(--size-4-3) 0 0;
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-m);
-  background: var(--background-modifier-hover);
+  margin: var(--size-4-2) 0 0;
+  padding: 0;
   font-size: var(--font-ui-small);
   line-height: var(--line-height-tight);
   list-style: none;
