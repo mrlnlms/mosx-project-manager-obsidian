@@ -3342,3 +3342,48 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page :is(.wi-panel-
   display: block;
   margin-top: var(--size-4-2);
 }
+
+/* ---------- explorador: o desenho é o do explorador de arquivos ---------- */
+.workspace-leaf-content[data-type="work-items-explorer"] .view-content.wi-explorer {
+  padding: 0;
+  overflow: hidden;
+}
+.wi-explorer > .wi-block {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.wi-explorer .tree-item-self {
+  align-items: baseline;
+}
+.wi-explorer .wi-type-icon {
+  align-self: center;
+  margin-inline-end: var(--size-2-3);
+}
+.wi-explorer .wi-explorer-finished {
+  color: var(--text-faint);
+}
+.wi-explorer .nav-files-container.is-being-dragged-over,
+.wi-explorer .is-being-dragged-over > .tree-item-self {
+  background-color: var(--nav-item-background-hover);
+}
+.wi-block.wi-block .tree-item-self > input.wi-explorer-field {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.wi-explorer-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding: var(--size-4-4);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}

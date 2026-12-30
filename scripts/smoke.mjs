@@ -3207,6 +3207,108 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await leaf.view.openItem?.(null);
       }
     });
+    await check("explorador: abre no hub, cria, renomeia, move, marca o item aberto e esconde os concluídos", async () => {
+      const KEY = "work-items-explorer";
+      const kept = app.loadLocalStorage(KEY);
+      const had = app.workspace.getLeavesOfType(KEY);
+      const left = { closed: app.workspace.leftSplit.collapsed, active: had.length ? null : app.workspace.leftSplit.children?.map((c) => c.currentTab) };
+      app.saveLocalStorage(KEY, null);
+      const made = [];
+      await openHub();
+      const page = leaf.view.contentEl.querySelector(".wi-hub-page");
+      const at = (id) => until(`página de ${id}`, () => leaf.view.page.item === id && page.querySelector(".wi-item-title")?.value === store.get(id).title);
+      let side = null;
+      try {
+        for (const l of had) l.detach();
+        app.commands.executeCommandById("work-items:open-explorer");
+        side = await until("explorador", () => app.workspace.getLeavesOfType(KEY)[0]);
+        const el = side.view.containerEl;
+        const row = (id) => el.querySelector(`.tree-item-self[data-id="${id}"]`);
+        await until("projetos", () => row(PROJECT));
+        assert(side.getRoot() === app.workspace.leftSplit && !row(act), "não está na barra da esquerda, ou começou aberto");
+        assert(!el.querySelector(".tree-item-flair") && row(PROJECT).textContent === store.get(PROJECT).title, "a linha tem mais do que o nome");
+        // a seta abre; o clique leva à página
+        row(PROJECT).querySelector(".collapse-icon").click();
+        await until("aberto pela seta", () => row(act));
+        assert(leaf.view.page.item === null, "a seta abriu a página");
+        const [a, b] = [row(PROJECT).getBoundingClientRect(), row(act).getBoundingClientRect()];
+        assert(Math.abs(a.left - b.left) < 1 && Math.abs(a.right - b.right) < 1, `fundo das linhas: ${a.left}–${a.right} e ${b.left}–${b.right}`);
+        app.workspace.setActiveLeaf(side, { focus: true });
+        row(act).click();
+        await at(act);
+        await until("marcado", () => [...el.querySelectorAll(".is-active[data-id]")].map((r) => r.dataset.id).join() === act);
+        // aberto por outro caminho, o que o contém se abre
+        row(PROJECT).querySelector(".collapse-icon").click();
+        await until("recolhido", () => !row(act));
+        const deep = store.children(act)[0];
+        await leaf.view.openItem(deep.id);
+        await until("mostra onde está", () => row(deep.id)?.matches(".is-active"));
+
+        const type = async (text) => {
+          const input = await until("campo", () => el.querySelector(".wi-explorer-field"));
+          assert(document.activeElement === input, "o campo não tem o foco");
+          input.value = text;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        };
+        const create = async (label, text) => {
+          el.querySelector(`.nav-action-button[aria-label="${label}"]`).click();
+          await type(text);
+          const item = await until(text, () => store.index.all().find((i) => i.title === text));
+          made.push(item.id);
+          await at(item.id);
+          await until("linha nova", () => row(item.id)?.matches(".is-active") && !el.querySelector(".wi-explorer-field"));
+          return item;
+        };
+        const project = await create("Novo projeto", "Smoke projeto do explorador");
+        const task = await create("Nova tarefa", "Smoke tarefa do explorador");
+        assert(project.type === "project" && task.type === "task" && task.parent_id === null, "criou no lugar errado");
+        app.workspace.setActiveLeaf(side, { focus: true });
+        row(task.id).focus();
+        row(task.id).dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
+        await type("Smoke outro nome");
+        await until("renomeada", () => store.get(task.id).title === "Smoke outro nome" && row(task.id)?.textContent === "Smoke outro nome");
+
+        const native = app.vault.getConfig("nativeMenus");
+        app.vault.setConfig("nativeMenus", false);
+        try {
+          row(project.id).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+          const items = await until("menu", () => document.querySelector(".menu .menu-item") && [...document.querySelectorAll(".menu .menu-item")]);
+          assert(items.slice(0, 3).map((m) => m.textContent).join() === "Nova atividade,Nova tarefa,Nova reunião", items.map((m) => m.textContent).join());
+          items[2].click();
+        } finally {
+          app.vault.setConfig("nativeMenus", native);
+        }
+        await type("Smoke reunião do explorador");
+        const meeting = await until("reunião", () => store.children(project.id)[0]);
+        assert(meeting.type === "meeting" && meeting.start.endsWith("T09:00"), JSON.stringify(meeting));
+        await at(meeting.id);
+
+        const drag = (id, to) => {
+          const dataTransfer = new DataTransfer();
+          const from = row(id);
+          for (const [kind, target] of [["dragstart", from], ["dragover", to], ["drop", to], ["dragend", from]]) target.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer }));
+        };
+        drag(project.id, row(PROJECT));
+        assert(store.get(project.id).parent_id === null, "projeto dentro de projeto");
+        drag(task.id, row(project.id));
+        await until("movida", () => store.get(task.id).parent_id === project.id && row(task.id)?.closest(".tree-item-children"));
+        drag(task.id, el.querySelector(".nav-files-container"));
+        await until("solta de novo", () => store.get(task.id).parent_id === null && !row(task.id)?.closest(".tree-item-children"));
+        store.update(task.id, { status: "done" });
+        await until("apagada", () => row(task.id)?.matches(".wi-explorer-finished"));
+        el.querySelector('[aria-label="Ocultar feitos e cancelados"]').click();
+        await until("escondida", () => !row(task.id) && row(project.id));
+      } finally {
+        side?.detach();
+        app.saveLocalStorage(KEY, kept);
+        for (const id of made) if (store.get(id)) store.remove(id);
+        if (had.length) app.commands.executeCommandById("work-items:open-explorer");
+        if (left.closed) app.workspace.leftSplit.collapse();
+        app.workspace.setActiveLeaf(leaf, { focus: true });
+        await leaf.view.openItem?.(null);
+      }
+    });
     await check("hub: item sem nada dentro abre só como nota; o botão mostra as visualizações, o × as esconde, e a escolha fica no item", async () => {
       await openHub();
       const KEY = "work-items-page-views";

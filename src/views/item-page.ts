@@ -90,12 +90,11 @@ class ItemBlock extends LiveBlock {
   override onload(): void {
     super.onload();
     if (!this.inPanel) return;
-    // de um hub para outro; dentro do mesmo, é ele quem avisa
-    this.registerEvent(this.plugin.app.workspace.on("active-leaf-change", () => this.markOpen()));
+    this.register(this.plugin.followHub(() => this.markOpen()));
   }
 
   /** O item aberto no hub mudou: isso não muda dado nenhum, só a linha marcada. */
-  markOpen(): void {
+  private markOpen(): void {
     if (this.itemId) return;
     const current = this.navigator().hub?.current();
     for (const row of this.containerEl.querySelectorAll<HTMLElement>(".tree-item-self[data-id]")) row.toggleClass("is-active", row.dataset.id === current);

@@ -1,12 +1,11 @@
 // Hub: a tela de uma base de itens numa aba própria, sem arquivo. A configuração fica nas configurações do plugin.
-import { ItemView, parseYaml, stringifyYaml, type Menu, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, parseYaml, stringifyYaml, type Menu, type PaneType, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { hubProject } from "./hub-scope";
 import { HubScreen } from "./hub-screen";
-import { ITEM_VIEW, openSide } from "../ui/actions";
+import { openSide } from "../ui/actions";
 import { StatusesModal } from "../ui/statuses";
 import { ItemPage } from "../views/item-page";
-import { ItemPanelView } from "../views/item-panel";
 import { fillItemMenu } from "../views/shared";
 import { atHubHome } from "./internals";
 import type { WorkItemsSettings } from "../settings";
@@ -155,7 +154,7 @@ export class HubView extends ItemView {
     this.main.toggleClass("wi-hidden", !!next);
     this.pageEl.toggleClass("wi-hidden", !next);
     this.page.show(next);
-    for (const { view } of this.app.workspace.getLeavesOfType(ITEM_VIEW)) if (view instanceof ItemPanelView) view.page.block.markOpen();
+    this.plugin.hubMoved();
   }
 
   override getEphemeralState(): Record<string, unknown> {
@@ -242,10 +241,10 @@ export function itemInHub(plugin: WorkItemsPlugin): string | null {
 }
 
 /** Abre a página do item no hub, de onde quer que se esteja. */
-export async function openInHub(plugin: WorkItemsPlugin, item: string): Promise<void> {
+export async function openInHub(plugin: WorkItemsPlugin, item: string, pane: PaneType | boolean = false): Promise<void> {
   const { workspace } = plugin.app;
   const open = hubLeaf(plugin);
-  const leaf = open ?? workspace.getLeaf("tab");
+  const leaf = pane ? workspace.getLeaf(pane) : (open ?? workspace.getLeaf("tab"));
   await leaf.setViewState({ type: HUB_VIEW, active: true, state: { ...open?.getViewState().state, item } });
   await workspace.revealLeaf(leaf);
 }

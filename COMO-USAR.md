@@ -240,6 +240,12 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
   - **Fechamento:** tudo dentro está feito, ou o item está como feito e ainda há algo em aberto.
   - Item pausado ou cancelado não tem leitura.
 - **Itens dentro do hub** (em teste): por padrão, clicar num item no hub abre o painel lateral. Em **Configurações** → **Itens clicados no hub** → **No próprio hub**, ou por `Cmd+P` → **Work Items: Hub: alternar entre abrir os itens nele e no painel lateral**, a mesma página abre no lugar das visualizações. A aba ganha o nome do item, e o caminho no cabeçalho dela, como o das notas, volta ao projeto ou ao **Hub de projetos**, que continua como estava, e as setas de voltar e avançar da aba passam pelos itens. Nos blocos das notas e nas bases, o clique continua abrindo o painel.
+- **Explorador de projetos** (em teste): os itens como pastas e notas, na barra da esquerda. Abre por `Cmd+P` → **Work Items: Abrir explorador de projetos** e fica entre as abas dela.
+  - Clique num item para abrir a página dele no hub (Cmd/Ctrl ou botão do meio: em outra aba) e na seta para ver o que há dentro. O item aberto fica marcado, e o que o contém se abre sozinho.
+  - **Criar:** os botões do alto criam um projeto ou uma tarefa sem projeto. Para criar dentro de um item, botão direito nele → **Nova atividade**, **Nova tarefa** ou **Nova reunião** (hoje, das 09:00 às 10:00). Escreva o nome e Enter: a página dele abre.
+  - **Renomear:** F2 ou botão direito. O menu traz também as outras ações do item.
+  - **Mover:** arraste para cima de outro item, ou para o espaço vazio para tirar de dentro de tudo. A ordem entre irmãos não muda por aqui.
+  - Feitos e cancelados ficam apagados; o olho do alto os esconde. ↑ ↓ trocam de linha, ← → recolhem e abrem.
 - **Painel de projetos:** a tela inicial do painel lateral. Abre por `Cmd+P` → **Work Items: Abrir painel de projetos** ou por **Projetos**, no começo do caminho de qualquer item.
   - **Projetos** traz os que estão em aberto, e **Sem projeto**, os itens soltos. Clique no nome para abrir (com os itens abrindo no hub, vem a árvore do projeto) e na seta para ver o que há dentro; o botão ao lado do nome do grupo expande ou recolhe tudo. Os pausados, feitos e cancelados ficam recolhidos no fim de cada grupo.
   - **+ Novo projeto:** escreva o nome e Enter; o projeto abre ali mesmo, para pôr datas, atividades e tarefas. Ele nasce sem nota; para ter uma, use **Criar nota** ou, se ela já existe, **Vincular nota…**.

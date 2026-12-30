@@ -1,4 +1,4 @@
-import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
+import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath, type PaneType } from "obsidian";
 import { registerBases } from "./bases";
 import { HUB_VIEW, HubView, addColumnToHub, dropColumnFromHub, hubMemory, itemInHub, openHub, openInHub, renameInHub, setHubViews, type HubMemory } from "./bases/hub";
 import type { HubScreen } from "./bases/hub-screen";
@@ -21,6 +21,7 @@ import { fold } from "./ui/modals";
 import { statusLabel } from "./views/shared";
 import type { HubState } from "./blocks/hub-config";
 import { isEmptyLayout, parseLayout, type TableLayout } from "./blocks/table-layout";
+import { EXPLORER_VIEW, ExplorerView, openExplorer } from "./views/explorer";
 import { OLD_HUB_VIEW, OldHubView, openOldHub } from "./views/old-hub";
 import { ItemPanelView } from "./views/item-panel";
 import { VaultStorage } from "./vault-storage";
@@ -106,10 +107,14 @@ export default class WorkItemsPlugin extends Plugin {
     this.registerView(HUB_VIEW, (leaf) => new HubView(leaf, this));
     this.registerView(OLD_HUB_VIEW, (leaf) => new OldHubView(leaf, this));
     this.registerView(ITEM_VIEW, (leaf) => new ItemPanelView(leaf, this));
+    this.registerView(EXPLORER_VIEW, (leaf) => new ExplorerView(leaf, this));
+    // de um hub para outro; dentro do mesmo, é ele quem avisa
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.hubMoved()));
     this.addChild(this.panelWidth);
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
     this.addRibbonIcon("history", "Hub antigo", () => void openOldHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
+    this.addCommand({ id: "open-explorer", name: "Abrir explorador de projetos", callback: () => void openExplorer(this) });
     this.addCommand({ id: "open-panel", name: "Abrir painel de projetos", callback: () => void openSide(this, null) });
     this.addCommand({
       id: "toggle-hub-tabs",
@@ -386,8 +391,21 @@ export default class WorkItemsPlugin extends Plugin {
     return this.settings.itemPages === "hub" ? this.app.workspace.getActiveViewOfType(HubView) : null;
   }
 
-  openInHub(id: string): Promise<void> {
-    return openInHub(this, id);
+  /** `pane`: outra aba, com Cmd/Ctrl ou o botão do meio. */
+  openInHub(id: string, pane: PaneType | boolean = false): Promise<void> {
+    return openInHub(this, id, pane);
+  }
+
+  private readonly hubFollowers = new Set<() => void>();
+
+  /** Avisa quando o item aberto no hub muda. Devolve o que desliga o aviso. */
+  followHub(changed: () => void): () => void {
+    this.hubFollowers.add(changed);
+    return () => this.hubFollowers.delete(changed);
+  }
+
+  hubMoved(): void {
+    for (const changed of [...this.hubFollowers]) changed();
   }
 
   itemInHub(): string | null {
