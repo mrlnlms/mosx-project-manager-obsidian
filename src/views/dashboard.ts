@@ -1,12 +1,16 @@
 // Início: cartões com o que pede atenção. Só mostra e abre; editar é no painel lateral, e criar é numa janela.
+import { setIcon } from "obsidian";
 import { addDays } from "../model/dates";
-import { WEEK_DAYS, dashboard, dateWithin, relativeDay, type Progress } from "../model/dashboard";
+import { WEEK_DAYS, dashboard, dateWithin, relativeDay, type Group } from "../model/dashboard";
+import type { Insight } from "../model/insights";
 import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
 import { DayListModal } from "../ui/day-list";
 import { NewItemModal } from "../ui/new-item";
+import { StatusesModal } from "../ui/statuses";
+import { INSIGHT_ICONS } from "./item-insights";
 import { addButton, toolbarButton } from "./draft";
-import { creatableTypes, opensInPanel, orphanMark, shortPath, statusBadge, typeIcon, visibleType, type ViewContext } from "./shared";
+import { creatableTypes, opensInPanel, orphanMark, shortPath, statusBadge, statusKey, statusLabel, typeIcon, visibleType, type ViewContext } from "./shared";
 
 /** Linhas por cartão; o resto abre numa lista. */
 const MAX_ROWS = 6;
@@ -46,7 +50,7 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
   const more = (box: HTMLElement, name: string, items: Item[]) => {
     if (items.length <= MAX_ROWS) return;
     const b = box.createEl("button", { cls: "wi-dash-more", text: `Mais ${items.length - MAX_ROWS}` });
-    b.addEventListener("click", () => new DayListModal(plugin.app, plugin, name, items).open());
+    b.addEventListener("click", () => open(name, items));
   };
   const date = (parent: HTMLElement, value: string | null, late: boolean) => {
     if (value) parent.createSpan({ cls: `wi-dash-date${late ? " wi-late" : ""}`, text: relativeDay(value, today) });
@@ -62,7 +66,7 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
       const path = shortPath(index, item);
       if (path) text.createDiv({ cls: "wi-dash-path", text: path });
       orphanMark(row, index, item);
-      date(row, dateOf(item), isOverdue(item, today));
+      date(row, dateOf(item), isOverdue(index, item, today));
       opensInPanel(row, item, ctx);
     }
     if (!items.length) list.createDiv({ cls: "wi-dash-empty", text: empty });
@@ -70,26 +74,71 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
     return { head };
   };
 
+  const open = (name: string, items: Item[]) => new DayListModal(plugin.app, plugin, name, items).open();
+  drawStatuses(grid.createDiv({ cls: "wi-dash-card wi-dash-statuses", attr: { "data-card": "statuses" } }));
+
   if (rootId === null || data.groups.length) {
     const name = rootId === null ? "Projetos" : "Atividades";
-    const { box, list } = card("groups", name, data.groups.length);
+    const { box, head, list } = card("groups", name, data.groups.length);
     box.addClass("wi-dash-wide");
-    for (const g of data.groups.slice(0, MAX_ROWS)) groupRow(list.createDiv({ cls: "wi-dash-group" }), g);
-    if (!data.groups.length) list.createDiv({ cls: "wi-dash-empty", text: "Nenhum projeto em aberto." });
-    more(box, name, data.groups.map((g) => g.item));
+    const urgent = data.groups.filter((g) => g.alerts.length);
+    const bad = urgent.filter((g) => g.alerts[0].tone === "bad");
+    for (const [key, text, groups] of [
+      ["bad", "com problema", bad],
+      ["warn", "para olhar", urgent.filter((g) => !bad.includes(g))],
+      ["good", "em dia", data.groups.filter((g) => !g.alerts.length)],
+    ] as const) {
+      if (!groups.length) continue;
+      const b = head.createEl("button", { cls: `wi-dash-chip mod-${key}`, text: `${groups.length} ${text}` });
+      b.addEventListener("click", () => open(`${name}: ${text}`, groups.map((g) => g.item)));
+    }
+    for (const g of urgent.slice(0, MAX_ROWS)) groupRow(list.createDiv({ cls: "wi-dash-group" }), g);
+    if (!urgent.length) list.createDiv({ cls: "wi-dash-empty", text: data.groups.length ? "Tudo em dia." : "Nenhum projeto em aberto." });
+    more(box, name, urgent.map((g) => g.item));
   }
 
-  function groupRow(row: HTMLElement, { item, done, total, overdue }: Progress): void {
+  /** Quantas tarefas e reuniões há em cada status: a barra dá a proporção, e o nome abre a lista. */
+  function drawStatuses(box: HTMLElement): void {
+    const head = box.createDiv({ cls: "wi-dash-head" });
+    head.createSpan({ cls: "wi-dash-name", text: "Tarefas e reuniões" });
+    head.createSpan({ cls: "wi-dash-count", text: String([...data.byStatus.values()].reduce((n, l) => n + l.length, 0)) });
+    const manage = head.createEl("button", { cls: "clickable-icon wi-dash-manage", attr: { "aria-label": "Gerenciar status" } });
+    setIcon(manage, "settings-2");
+    manage.addEventListener("click", () => new StatusesModal(plugin).open());
+    const bar = box.createDiv({ cls: "wi-dash-share", attr: { "aria-hidden": "true" } });
+    const names = box.createDiv({ cls: "wi-dash-legend" });
+    for (const status of plugin.statuses()) {
+      const items = data.byStatus.get(status);
+      if (!items) continue;
+      const key = statusKey(plugin, status);
+      const label = statusLabel(status);
+      bar.createSpan({ cls: `wi-bar-${key}`, title: `${label}: ${items.length}` }).style.flexGrow = String(items.length);
+      const b = names.createEl("button", { cls: "wi-dash-status", attr: { "data-status": status } });
+      b.createSpan({ cls: `wi-board-dot wi-badge-${key}` });
+      b.createSpan({ text: label });
+      b.createSpan({ cls: "wi-dash-count", text: String(items.length) });
+      b.addEventListener("click", () => open(label, items));
+    }
+    if (!data.byStatus.size) names.createDiv({ cls: "wi-dash-empty", text: "Nenhuma tarefa nem reunião." });
+  }
+
+  function groupRow(row: HTMLElement, { item, done, total, overdue, alerts }: Group): void {
     const top = row.createDiv({ cls: "wi-dash-group-top" });
     typeIcon(top, item.type);
     top.createSpan({ cls: "wi-dash-title", text: item.title });
     orphanMark(top, index, item);
-    date(top, item.end, isOverdue(item, today));
+    date(top, item.end, isOverdue(index, item, today));
+    // a frase mais urgente; as outras, na dica e no painel
+    const say = ({ text }: Insight) => text.map((t) => (typeof t === "string" ? t : t.title)).join("");
+    const line = row.createDiv({ cls: `wi-insight wi-dash-alert mod-${alerts[0].tone}`, title: alerts.map(say).join("\n") });
+    setIcon(line.createSpan({ cls: "wi-insight-icon" }), INSIGHT_ICONS[alerts[0].tone]);
+    line.createSpan({ text: say(alerts[0]) });
+    if (alerts.length > 1) line.createSpan({ cls: "wi-dash-count", text: `+${alerts.length - 1}` });
     const bar = row.createDiv({ cls: "wi-dash-bar" });
     bar.createDiv({ cls: "wi-dash-fill" }).style.width = `${total ? (done / total) * 100 : 0}%`;
     const foot = row.createDiv({ cls: "wi-dash-group-foot" });
     foot.createSpan({ text: total ? `${done} de ${total} feitos` : "Sem tarefas" });
-    if (item.status === "blocked") statusBadge(foot, item.status);
+    if (item.status === "blocked") statusBadge(foot, plugin, item.status);
     if (overdue) foot.createSpan({ cls: "wi-late", text: `${overdue} ${overdue === 1 ? "atrasado" : "atrasados"}` });
     opensInPanel(row, item, ctx);
   }

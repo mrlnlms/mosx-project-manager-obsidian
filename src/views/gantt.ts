@@ -186,7 +186,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const rowCtx: ViewContext = { ...ctx, dragRow: (e, item) => drag(e, item, true) };
   const lazy = new LazyRows(el, ctx.state.heights);
   for (const r of rows) {
-    const tr = body.createDiv({ cls: `wi-gantt-row wi-status-${statusKey(r.item.status)}`, attr: { "data-id": r.item.id } });
+    const tr = body.createDiv({ cls: `wi-gantt-row wi-status-${statusKey(ctx.plugin, r.item.status)}`, attr: { "data-id": r.item.id } });
     shown.push({ item: r.item, depth: r.depth, tr });
     lazy.add(tr, r.item.id, () => {
       const handle = fillRow(tr, body, svg, r, rowCtx, geo, redraw).createSpan({ cls: "wi-drag-handle" });

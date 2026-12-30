@@ -176,9 +176,9 @@ export class Timeline {
       if (!next.visible.has(r.item)) continue;
       keep.add(r.y);
       if (this.tracks.has(r.y)) continue;
-      const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${statusKey(r.item.status)}`, attr: { "data-id": r.item.id } });
+      const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${statusKey(ctx.plugin, r.item.status)}`, attr: { "data-id": r.item.id } });
       row.setCssStyles({ top: `${r.y - rowHeight / 2}px`, height: `${rowHeight}px` });
-      if (next.names && isOverdue(r.item, ctx.today)) row.createSpan({ cls: "wi-gantt-late" });
+      if (next.names && isOverdue(ctx.plugin.store.index, r.item, ctx.today)) row.createSpan({ cls: "wi-gantt-late" });
       const track = row.createDiv({ cls: "wi-gantt-track" });
       fillTrack(track, this.body, svg, r.item, r.span, ctx, range);
       if (next.names) this.addName(track, r, next, range);
@@ -197,7 +197,7 @@ export class Timeline {
   }
 
   private addName(track: HTMLElement, { item, span, y, folded }: TimelineRows["rows"][number], { ctx, toggle }: TimelineRows, range: TimeRange): void {
-    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${statusKey(item.status)}` });
+    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${statusKey(ctx.plugin, item.status)}` });
     if (folded !== null) {
       treeToggle(el, folded, () => toggle(item));
       // a barra e a linha, por baixo, também ouvem o botão do mouse

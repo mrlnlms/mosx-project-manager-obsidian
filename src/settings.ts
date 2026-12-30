@@ -1,6 +1,8 @@
 import { App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import { setHubViews } from "./bases/hub";
 import type WorkItemsPlugin from "./main";
+import type { PROJECT_COLORS } from "./model/types";
+import { StatusesModal } from "./ui/statuses";
 
 export interface WorkItemsSettings {
   projectFolder: string;
@@ -13,6 +15,13 @@ export interface WorkItemsSettings {
   hubViews: "menu" | "tabs";
   /** Status criados pelo usuário, na ordem em que nasceram. */
   statuses: string[];
+  /** Cor e o que conta como feito, por nome. Quem não está aqui é roxo e em aberto. */
+  statusLooks: Record<string, Partial<StatusLook>>;
+}
+
+export interface StatusLook {
+  color: (typeof PROJECT_COLORS)[number];
+  done: boolean;
 }
 
 export const DEFAULT_SETTINGS: WorkItemsSettings = {
@@ -23,6 +32,7 @@ export const DEFAULT_SETTINGS: WorkItemsSettings = {
   showCancelled: false,
   hubViews: "menu",
   statuses: [],
+  statusLooks: {},
 };
 
 function folder(v: string, fallback: string): string {
@@ -67,6 +77,11 @@ export class WorkItemsSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
     );
+
+    new Setting(containerEl)
+      .setName("Status")
+      .setDesc("Criar, renomear, escolher a cor e o que conta como feito.")
+      .addButton((b) => b.setButtonText("Gerenciar…").onClick(() => new StatusesModal(this.plugin).open()));
 
     new Setting(containerEl).setName("Visualizações do hub").setDesc("Como trocar entre Início, Tabela, Quadro… no hub de projetos.").addDropdown((d) =>
       d

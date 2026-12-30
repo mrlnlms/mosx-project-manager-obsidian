@@ -36,8 +36,8 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
     const collapsed = state.collapsed.has(item.id);
     if (hasKids && collapsed) hideBelow = depth;
 
-    const row = list.createDiv({ cls: `wi-tree-row wi-status-${statusKey(item.status)}`, attr: { "data-id": item.id } });
-    if (isOverdue(item, ctx.today)) row.addClass("wi-overdue");
+    const row = list.createDiv({ cls: `wi-tree-row wi-status-${statusKey(ctx.plugin, item.status)}`, attr: { "data-id": item.id } });
+    if (isOverdue(ctx.plugin.store.index, item, ctx.today)) row.addClass("wi-overdue");
     row.style.paddingInlineStart = `${(depth - minDepth) * 1.25}em`;
 
     lazy.add(row, item.id, () => {
@@ -49,7 +49,7 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
       });
 
       const cb = row.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox wi-tree-check" });
-      cb.checked = item.status === "done";
+      cb.checked = store.index.isDone(item.status);
       cb.addEventListener("change", () => {
         const next = cb.checked ? "done" : "todo";
         if (!guard(() => store.update(item.id, { status: next }))) cb.checked = !cb.checked;
@@ -58,7 +58,7 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
       typeIcon(row, item.type);
       titleText(row, item, ctx, "wi-tree-title");
       orphanMark(row, store.index, item);
-      statusBadge(row, item.status);
+      statusBadge(row, ctx.plugin, item.status);
       const dates = fmtRange(item);
       if (dates) row.createSpan({ cls: "wi-tree-dates", text: dates });
 

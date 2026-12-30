@@ -339,6 +339,15 @@
 
 /* ---------- status ---------- */
 
+/* status criados pelo usuário: a cor escolhida na janela de status */
+.wi-own-orange { --wi-own: var(--color-orange); }
+.wi-own-yellow { --wi-own: var(--color-yellow); }
+.wi-own-green { --wi-own: var(--color-green); }
+.wi-own-cyan { --wi-own: var(--color-cyan); }
+.wi-own-blue { --wi-own: var(--color-blue); }
+.wi-own-purple { --wi-own: var(--color-purple); }
+.wi-own-pink { --wi-own: var(--color-pink); }
+
 .wi-badge {
   display: inline-block;
   padding: 0 var(--size-4-2);
@@ -351,7 +360,7 @@
 .wi-badge-todo { color: var(--text-muted); }
 .wi-badge-doing { color: var(--color-blue); }
 .wi-badge-blocked { color: var(--color-red); }
-.wi-badge-own { color: var(--color-purple); }
+.wi-badge-own { color: var(--wi-own); }
 .wi-badge-paused { color: var(--color-orange); }
 .wi-badge-done { color: var(--color-green); }
 .wi-badge-cancelled { color: var(--text-faint); }
@@ -1935,7 +1944,7 @@
 .wi-bar-todo { --wi-bar: var(--text-faint); }
 .wi-bar-doing { --wi-bar: var(--color-blue); }
 .wi-bar-blocked { --wi-bar: var(--color-red); }
-.wi-bar-own { --wi-bar: var(--color-purple); }
+.wi-bar-own { --wi-bar: var(--wi-own); }
 .wi-bar-paused { --wi-bar: var(--color-orange); }
 .wi-bar-done { --wi-bar: var(--color-green); }
 .wi-bar-cancelled { --wi-bar: var(--background-modifier-border); }
@@ -1987,7 +1996,7 @@
   flex-wrap: wrap;
   gap: var(--size-4-1);
 }
-.wi-block .wi-colors .wi-color {
+.wi-colors button.wi-color {
   width: 18px;
   height: 18px;
   padding: 0;
@@ -1996,7 +2005,7 @@
   border: 1px solid var(--background-modifier-border-hover);
   box-shadow: none;
 }
-.wi-block .wi-colors .wi-color[aria-pressed="true"] {
+.wi-colors button.wi-color[aria-pressed="true"] {
   outline: 2px solid var(--text-normal);
   outline-offset: 1px;
 }
@@ -2166,7 +2175,7 @@
 .wi-dep-chip.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
 .wi-dep-chip.wi-status-doing { border-inline-start-color: var(--color-blue); }
 .wi-dep-chip.wi-status-blocked { border-inline-start-color: var(--color-red); }
-.wi-dep-chip.wi-status-own { border-inline-start-color: var(--color-purple); }
+.wi-dep-chip.wi-status-own { border-inline-start-color: var(--wi-own); }
 .wi-dep-chip.wi-status-paused { border-inline-start-color: var(--color-orange); }
 .wi-dep-chip.wi-dep-conflict {
   color: var(--text-error);
@@ -2778,6 +2787,99 @@
   gap: var(--size-4-2);
 }
 
+.wi-dash-statuses {
+  grid-column: 1 / -1;
+  gap: var(--size-4-2);
+}
+.wi-dash-statuses .wi-dash-head {
+  margin-bottom: 0;
+}
+.wi-dash-manage {
+  margin-inline-start: auto;
+}
+.wi-dash-share {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+}
+.wi-dash-share > span {
+  flex: 1 1 0;
+  min-width: 3px;
+  background: var(--wi-bar);
+}
+.wi-dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2-1) var(--size-4-2);
+  margin-inline: calc(-1 * var(--size-4-1));
+}
+.wi-dash button:is(.wi-dash-status, .wi-dash-chip) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  height: auto;
+  padding: var(--size-2-1) var(--size-4-1);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+}
+.wi-dash button:is(.wi-dash-status, .wi-dash-chip):hover {
+  background: var(--background-modifier-hover);
+}
+.wi-dash button.wi-dash-chip {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-dash button.wi-dash-chip.mod-bad { color: var(--text-error); }
+.wi-dash button.wi-dash-chip.mod-warn { color: var(--text-warning); }
+.wi-dash-alert .wi-dash-count {
+  flex: none;
+}
+.wi-dash-alert {
+  gap: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+}
+
+/* ---------- janela de status ---------- */
+
+.wi-statuses-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-height: var(--size-4-10);
+  padding-block: var(--size-2-1);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.wi-statuses-name {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+.wi-statuses-count,
+.wi-statuses-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-statuses-more {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.wi-statuses-more .wi-colors {
+  flex-wrap: nowrap;
+}
+.wi-statuses-add {
+  display: flex;
+  gap: var(--size-4-2);
+  margin-block: var(--size-4-4) var(--size-4-2);
+}
+.wi-statuses-add input {
+  flex: 1;
+}
+
 /* no painel: os itens de dentro, na árvore nativa */
 /* painel lateral: o que o Cronograma diz do item */
 .wi-insights {
@@ -2852,7 +2954,7 @@
 }
 .wi-summary-row.wi-status-doing .wi-type-icon { color: var(--color-blue); }
 .wi-summary-row.wi-status-blocked .wi-type-icon { color: var(--color-red); }
-.wi-summary-row.wi-status-own .wi-type-icon { color: var(--color-purple); }
+.wi-summary-row.wi-summary-row.wi-status-own .wi-type-icon { color: var(--wi-own); }
 .wi-summary-row.wi-status-paused .wi-type-icon { color: var(--color-orange); }
 .wi-summary-row.wi-status-done .wi-type-icon { color: var(--color-green); }
 .wi-summary-row:is(.wi-status-done, .wi-status-cancelled) .wi-summary-title {

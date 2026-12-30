@@ -13,7 +13,7 @@ import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
 import { fmtDate, type CardFields, type BoardLayout, type ViewContext } from "../views/shared";
 import { arrangeTree } from "./arrange";
-import { AXES, allValues, boardGroup, groupByValue, laneChoices, lanesOf, pickColumns, turnLanes, type BoardGroup, type ValueGroup } from "./columns";
+import { AXES, allValues, boardGroup, groupByValue, laneChoices, lanesOf, pickColumns, turnLanes, withColumn, type BoardGroup, type ValueGroup } from "./columns";
 import { disableButtons, groupProperty, openGroupMenu, savedGrouping, setGrouping, followColumns, extendGroupMenu, type BarButton, type ItemEntry, type NativeController } from "./internals";
 import { FIELD_TYPES, allFields } from "./fields";
 import { ItemSource, LABELS, labelsOf, type BaseStates } from "./source";
@@ -191,13 +191,6 @@ function columnsLayout({ plugin, columns, option, save }: BoardContext, rows: Ro
     },
     edit,
   };
-}
-
-/** A coluna que volta entra no lugar de sempre (status e tipo), ou no fim. */
-function withColumn(keys: (string | null)[], key: string | null, known: string[] | null): (string | null)[] {
-  const place = (k: string | null) => (k === null || !known ? -1 : known.indexOf(k));
-  const next = place(key) < 0 ? -1 : keys.findIndex((k) => place(k) > place(key));
-  return next < 0 ? [...keys, key] : [...keys.slice(0, next), key, ...keys.slice(next)];
 }
 
 export function drawBoard(el: HTMLElement, ctx: BoardContext): void {

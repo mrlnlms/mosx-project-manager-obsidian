@@ -49,6 +49,22 @@ describe("Início", () => {
     expect((await board(lines, "prj-a")).groups).toEqual([["act-a", 1, 2, 1]]);
   });
 
+  it("projetos com problema primeiro, depois os para olhar, e os em dia no fim; cada status com as suas tarefas", async () => {
+    const { store } = await makeStore(
+      [
+        line("prj-dia", { type: "project", end: "2026-12-19" }),
+        line("tsk-dia", { parent_id: "prj-dia", start: "2026-12-18", end: "2026-12-19" }),
+        line("prj-olhar", { type: "project", end: "2026-12-30" }),
+        line("tsk-presa", { parent_id: "prj-olhar", start: "2026-12-20", end: "2026-12-30", status: "blocked" }),
+        line("prj-mal", { type: "project", end: "2027-01-30" }),
+        line("tsk-atrasada", { parent_id: "prj-mal", end: "2026-12-01" }),
+      ].join("\n") + "\n",
+    );
+    const { groups, byStatus } = dashboard(store.index, store.index.all(), null, TODAY);
+    expect(groups.map((g) => [g.item.id, g.alerts[0]?.tone])).toEqual([["prj-mal", "bad"], ["prj-olhar", "warn"], ["prj-dia", undefined]]);
+    expect([...byStatus].map(([s, items]) => [s, items.length])).toEqual([["todo", 2], ["blocked", 1]]);
+  });
+
   it("datas por extenso", () => {
     const say = (d: string) => relativeDay(d, TODAY);
     expect(["2026-12-15", "2026-12-17", `${TODAY}T09:00`, "2026-12-19", "2026-12-21", "2027-02-01"].map(say)).toEqual([

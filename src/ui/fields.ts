@@ -17,7 +17,7 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
     const { store } = plugin;
     const cur = store.get(item.id) ?? item;
     for (const d of store.index.dependencies(cur.id)) {
-      const chip = box.createSpan({ cls: `wi-dep-chip wi-status-${statusKey(d.status)}` });
+      const chip = box.createSpan({ cls: `wi-dep-chip wi-status-${statusKey(plugin, d.status)}` });
       if (dependencyConflict(d, cur)) {
         chip.addClass("wi-dep-conflict");
         chip.setAttr("aria-label", `Começa antes de "${d.title}" terminar`);
@@ -62,21 +62,26 @@ export function renderCategory(parent: HTMLElement, item: Item, plugin: WorkItem
 
 const COLOR_LABEL: Record<(typeof PROJECT_COLORS)[number], string> = { orange: "Laranja", yellow: "Amarelo", green: "Verde", cyan: "Ciano", blue: "Azul", purple: "Roxo", pink: "Rosa" };
 
-/** Cor do projeto, para as visualizações em que a cor é por projeto. */
-function renderColor(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin): void {
+/** Bolinhas de cor; `none`: com a opção de ficar sem. */
+export function colorPicker(parent: HTMLElement, none: boolean, value: () => string | null, pick: (color: (typeof PROJECT_COLORS)[number] | null) => void): void {
   const box = parent.createDiv({ cls: "wi-colors", attr: { role: "group", "aria-label": "Cor" } });
   const mark = () => {
-    const now = PROJECT_COLORS.find((c) => c === store.get(item.id)?.color) ?? "";
+    const now = PROJECT_COLORS.find((c) => c === value()) ?? "";
     for (const b of box.findAll("button")) b.setAttr("aria-pressed", String(b.dataset.color === now));
   };
-  for (const color of [null, ...PROJECT_COLORS]) {
+  for (const color of [...(none ? [null] : []), ...PROJECT_COLORS]) {
     const b = box.createEl("button", { cls: `wi-color${color ? ` wi-bar-${color}` : ""}`, attr: { "data-color": color ?? "", "aria-label": color ? COLOR_LABEL[color] : "Sem cor" } });
     b.addEventListener("click", () => {
-      guard(() => store.update(item.id, { color }));
+      pick(color);
       mark();
     });
   }
   mark();
+}
+
+/** Cor do projeto, para as visualizações em que a cor é por projeto. */
+function renderColor(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin): void {
+  colorPicker(parent, true, () => store.get(item.id)?.color ?? null, (color) => guard(() => store.update(item.id, { color })));
 }
 
 /** Horários reservados para a tarefa: um par de campos por horário. Não mexem nas datas dela. */

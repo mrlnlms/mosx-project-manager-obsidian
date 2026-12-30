@@ -2064,6 +2064,68 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await sleep(100);
       }
     });
+    await check("hub: Início soma os status e põe os projetos com problema primeiro; a janela de status cria, renomeia, muda a cor e o que conta como feito", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const h = leaf.view.tab.controller;
+      const [A, B] = ["Smoke entregue", "Smoke publicado"];
+      const task = store.create({ type: "task", title: "Tarefa do status", end: "2020-01-01" });
+      const modal = () => document.querySelector(".wi-statuses");
+      const row = (s) => modal()?.querySelector(`[data-status="${s}"]`);
+      const set = (node, value) => {
+        node.value = value;
+        node.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        h.selectView("Início");
+        const legend = (s) => el.querySelector(`.wi-dash-status[data-status="${s}"]`);
+        await until("contagem por status", () => legend("todo"));
+        const total = [...el.querySelectorAll(".wi-dash-status .wi-dash-count")].reduce((n, e) => n + Number(e.textContent), 0);
+        assert(total === Number(el.querySelector('[data-card="statuses"] .wi-dash-head .wi-dash-count').textContent), `soma ${total}`);
+        const chips = [...el.querySelectorAll(".wi-dash-chip")].reduce((n, e) => n + parseInt(e.textContent), 0);
+        assert(chips === Number(el.querySelector('[data-card="groups"] .wi-dash-count').textContent), `${chips} projetos nas situações`);
+        const tones = [...el.querySelectorAll('[data-card="groups"] .wi-dash-alert')].map((e) => Number(e.matches(".mod-warn")));
+        assert(tones.length && tones.every((t, i) => !i || tones[i - 1] <= t), "projeto para olhar antes de um com problema");
+
+        el.querySelector('[aria-label="Gerenciar status"]').click();
+        await until("janela", modal);
+        modal().querySelector(".wi-statuses-add input").value = A;
+        modal().querySelector(".wi-statuses-add button").click();
+        await until("status criado", () => row(A));
+        assert(plugin.hub.config.includes(A), "não virou coluna do Quadro");
+        store.update(task.id, { status: A });
+        await until("status novo no Início", () => legend(A)?.querySelector(".wi-own-purple"));
+        const late = () => [...el.querySelectorAll('[data-card="overdue"] [data-id]')].some((e) => e.dataset.id === task.id);
+        await until("ainda atrasa", late);
+        set(row(A).querySelector("select"), "done");
+        await until("feito não atrasa", () => !late());
+        row(A).querySelector('[data-color="pink"]').click();
+        await until("cor nova", () => legend(A)?.querySelector(".wi-own-pink"));
+        set(row(A).querySelector("input"), B);
+        await until("nome novo", () => row(B) && !row(A) && legend(B)?.querySelector(".wi-own-pink"));
+        assert(store.get(task.id).status === B && plugin.statusLook(B).done && plugin.hub.config.includes(B) && !plugin.hub.config.includes(A), "o nome antigo ficou em algum lugar");
+        await until("nome novo no arquivo", async () => (await disk(task.id)).status === B);
+        assert(!plugin.renameStatus(B, "feito") && store.get(task.id).status === B, "aceitou um nome repetido");
+        h.selectView("Quadro");
+        await until("coluna com a cor", () => el.querySelector(`.wi-board > [data-column="${B}"] .wi-board-dot.wi-own-pink`) && el.querySelector(`.wi-board > [data-column="${B}"] [data-id="${task.id}"]`));
+        store.remove(task.id);
+        await until("sem itens", () => plugin.removeStatus(B));
+        assert(!plugin.statuses().includes(B) && !plugin.settings.statusLooks[B] && !plugin.hub.config.includes(B), "sobrou o status");
+      } finally {
+        modal()?.closest(".modal-container")?.querySelector(".modal-close-button, .modal-header-button")?.click();
+        if (store.get(task.id)) store.remove(task.id);
+        for (const s of [A, B]) {
+          if (plugin.settings.statuses.includes(s)) plugin.removeStatus(s);
+          delete plugin.settings.statusLooks[s];
+        }
+        plugin.hub = kept;
+        leaf.view.reload();
+        h.selectView("Tabela");
+        await sleep(100);
+      }
+    });
     await check("hub: Quadro, com colunas pelo Group, ocultas, recolhidas, faixas e arraste entre projetos", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;

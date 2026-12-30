@@ -152,8 +152,8 @@ export function renderTable(el: HTMLElement, base: ViewContext): void {
     const collapsed = hasKids && folded.collapsed.has(item.id);
     if (collapsed) hideBelow = level;
 
-    const tr = body.createEl("tr", { cls: `wi-row wi-status-${statusKey(item.status)}`, attr: { "data-id": item.id } });
-    if (isOverdue(item, ctx.today)) tr.addClass("wi-overdue");
+    const tr = body.createEl("tr", { cls: `wi-row wi-status-${statusKey(ctx.plugin, item.status)}`, attr: { "data-id": item.id } });
+    if (isOverdue(ctx.plugin.store.index, item, ctx.today)) tr.addClass("wi-overdue");
     if (context) tr.addClass("wi-context");
     const addBox = selection.addRow(tr, item);
     attachContextMenu(tr, item, ctx);

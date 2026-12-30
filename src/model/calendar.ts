@@ -2,7 +2,7 @@
 import { addDays, dayOf, diffDays, formatDate, parseDate } from "./dates";
 import type { CalendarMode } from "../blocks/config";
 import type { PlanPart } from "./plan";
-import type { Item } from "./types";
+import type { Item, Status } from "./types";
 
 export type DateField = "start" | "end" | "span";
 
@@ -282,7 +282,7 @@ export interface WeekSegment {
  * depois de todos: na semana cheia, são os primeiros a sair da vista. `week` pode pular dias (o fim de
  * semana): o que só está neles não vira segmento.
  */
-export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => (PlanPart | SlotPart)[] = () => []): WeekSegment[] {
+export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => (PlanPart | SlotPart)[] = () => [], isDone: (s: Status) => boolean = (s) => s === "done"): WeekSegment[] {
   const segs: (Omit<WeekSegment, "lane"> & { start: string; length: number })[] = [];
   for (const item of items) {
     const own = calendarRange(item, field);
@@ -307,6 +307,7 @@ export function weekSegments(week: string[], items: Item[], field: DateField, pa
       after: pieces.some((p) => p.after),
     });
   }
+  const isOver = ({ status }: Item) => status === "cancelled" || isDone(status);
   segs.sort((x, y) => {
     const over = Number(isOver(x.item)) - Number(isOver(y.item));
     if (over) return over;
@@ -334,8 +335,6 @@ export function weekSegments(week: string[], items: Item[], field: DateField, pa
     return { ...sg, lane };
   });
 }
-
-const isOver = (item: Item) => item.status === "done" || item.status === "cancelled";
 
 /** Quem fica acima no calendário quando o período é o mesmo. */
 const TYPE_RANK: Record<Item["type"], number> = { project: 0, activity: 1, meeting: 2, task: 3 };

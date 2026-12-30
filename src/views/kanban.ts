@@ -59,9 +59,9 @@ function fillCard(card: HTMLElement, item: Item, ctx: ViewContext, columnMenu: (
   menuButton(foot, item, ctx, columnMenu);
 }
 
-function columnHead(col: HTMLElement, status: Status, count: number): void {
+function columnHead(col: HTMLElement, ctx: ViewContext, status: Status, count: number): void {
   const head = col.createDiv({ cls: "wi-kanban-head" });
-  head.createSpan({ cls: `wi-badge wi-badge-${statusKey(status)}`, text: statusLabel(status) });
+  head.createSpan({ cls: `wi-badge wi-badge-${statusKey(ctx.plugin, status)}`, text: statusLabel(status) });
   head.createSpan({ cls: "wi-kanban-count", text: String(count) });
 }
 
@@ -106,11 +106,11 @@ function drawColumn(el: HTMLElement, board: HTMLElement, status: Status, columns
   const items = ctx.rows.map((r) => r.item).filter((i) => i.status === status);
   items.sort(siblingOrder);
   const col = board.createDiv({ cls: `wi-kanban-col wi-col-${status}`, attr: { "data-status": status } });
-  columnHead(col, status, items.length);
+  columnHead(col, ctx, status, items.length);
   const list = col.createDiv({ cls: "wi-kanban-list" });
   for (const item of items) {
-    const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(item.status)}`, attr: { draggable: "true", "data-id": item.id } });
-    if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
+    const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(ctx.plugin, item.status)}`, attr: { draggable: "true", "data-id": item.id } });
+    if (isOverdue(ctx.plugin.store.index, item, ctx.today)) card.addClass("wi-overdue");
     lazy.add(card, item.id, () => fillCard(card, item, ctx, columnMenu(item)));
     attachContextMenu(card, item, ctx, columnMenu(item));
     card.addEventListener("dragstart", (e) => {

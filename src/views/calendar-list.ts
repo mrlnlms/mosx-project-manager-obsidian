@@ -37,7 +37,7 @@ export function renderList(el: HTMLElement, ctx: ViewContext, opts: { from: stri
 
   const drawEntry = (box: HTMLElement, entry: AgendaEntry) => {
     const { item } = entry;
-    const row = box.createDiv({ cls: `wi-list-row wi-status-${statusKey(item.status)}` });
+    const row = box.createDiv({ cls: `wi-list-row wi-status-${statusKey(ctx.plugin, item.status)}` });
     const when = entry.kind === "time" ? hoursLabel(entry.start, entry.end) : entry.kind === "due" ? "Prazo" : "Começa";
     row.createSpan({ cls: `wi-list-when mod-${entry.kind}`, text: when });
     typeIcon(row, item.type);
@@ -45,7 +45,7 @@ export function renderList(el: HTMLElement, ctx: ViewContext, opts: { from: stri
     orphanMark(row, index, item);
     const path = shortPath(index, item);
     if (path) row.createSpan({ cls: "wi-list-path", text: path });
-    statusBadge(row, item.status);
+    statusBadge(row, ctx.plugin, item.status);
     opensInPanel(row, item, ctx);
   };
 

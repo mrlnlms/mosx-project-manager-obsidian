@@ -144,7 +144,7 @@
 }
 .wi-chip-doing { --wi-color: var(--color-blue); }
 .wi-chip-blocked { --wi-color: var(--color-red); }
-.wi-chip-own { --wi-color: var(--color-purple); }
+.wi-chip-own { --wi-color: var(--wi-own); }
 .wi-chip-paused { --wi-color: var(--color-orange); }
 .wi-chip-done { --wi-color: var(--color-green); }
 .wi-status-chip.wi-chip-cancelled {

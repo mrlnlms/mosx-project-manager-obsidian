@@ -5,7 +5,7 @@ import { insights, type Insight } from "../model/insights";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
 
-const ICONS: Record<Insight["tone"], string> = { bad: "circle-alert", warn: "triangle-alert", good: "circle-check", info: "info" };
+export const INSIGHT_ICONS: Record<Insight["tone"], string> = { bad: "circle-alert", warn: "triangle-alert", good: "circle-check", info: "info" };
 
 export function renderInsights(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, today: string): void {
   const list = insights(plugin.store.index, item, today);
@@ -13,7 +13,7 @@ export function renderInsights(parent: HTMLElement, item: Item, plugin: WorkItem
   const box = parent.createEl("ul", { cls: "wi-insights", attr: { "aria-label": "Leitura do cronograma" } });
   for (const { tone, text } of list) {
     const line = box.createEl("li", { cls: `wi-insight mod-${tone}` });
-    setIcon(line.createSpan({ cls: "wi-insight-icon" }), ICONS[tone]);
+    setIcon(line.createSpan({ cls: "wi-insight-icon" }), INSIGHT_ICONS[tone]);
     const words = line.createSpan();
     for (const part of text) {
       if (typeof part === "string") {

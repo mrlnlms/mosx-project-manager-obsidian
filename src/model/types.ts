@@ -10,9 +10,6 @@ export type Status = BuiltInStatus | (string & {});
 
 export const isBuiltIn = (s: Status): s is BuiltInStatus => (STATUSES as readonly string[]).includes(s);
 
-/** Falta fazer. Os criados pelo usuário são sempre etapas do trabalho em aberto. */
-export const isOpenStatus = (s: Status): boolean => s !== "paused" && s !== "done" && s !== "cancelled";
-
 /** Todos, na ordem de sempre; os criados pelo usuário ficam depois de Bloqueado. */
 export function allStatuses(own: readonly string[] = []): Status[] {
   const at = STATUSES.indexOf("paused");

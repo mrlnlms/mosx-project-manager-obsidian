@@ -168,7 +168,7 @@ export function renderHours(cal: HTMLElement, ctx: ViewContext, { days, blocks, 
   const drawBlock = (column: HTMLElement, b: PlacedBlock) => {
     const { item } = b;
     const length = b.to - b.from;
-    const el = column.createDiv({ cls: `wi-time-block ${barColor(ctx, item)} wi-status-${statusKey(item.status)} wi-type-${item.type}`, attr: { "data-id": item.id } });
+    const el = column.createDiv({ cls: `wi-time-block ${barColor(ctx, item)} wi-status-${statusKey(plugin, item.status)} wi-type-${item.type}`, attr: { "data-id": item.id } });
     put(el, b);
     el.toggleClass("mod-slot", b.slot !== null);
     el.toggleClass("mod-line", length < TWO_LINES);

@@ -1,6 +1,6 @@
 // Índices e regras de hierarquia. Puro.
 import { dayOf } from "./dates";
-import { isBuiltIn, type Item, type ItemType } from "./types";
+import { isBuiltIn, type Item, type ItemType, type Status } from "./types";
 
 /** O que está dentro de um item, em todos os níveis. */
 export interface Inside {
@@ -66,7 +66,11 @@ export class ItemIndex {
   /** Status criados pelo usuário que algum item tem. */
   readonly ownStatuses: readonly string[];
 
-  constructor(items: Iterable<Item>) {
+  /** `finished`: os status criados pelo usuário que contam como feito. */
+  constructor(
+    items: Iterable<Item>,
+    private readonly finished: ReadonlySet<Status> = new Set(),
+  ) {
     for (const it of items) if (!it.deleted) this.byId.set(it.id, it);
     this.ownStatuses = [...new Set([...this.byId.values()].map((i) => i.status).filter((s) => !isBuiltIn(s)))];
     this.cutCycles();
@@ -77,6 +81,15 @@ export class ItemIndex {
       list.push(it);
     }
     for (const list of this.kids.values()) list.sort(siblingOrder);
+  }
+
+  isDone(s: Status): boolean {
+    return s === "done" || this.finished.has(s);
+  }
+
+  /** Falta fazer. */
+  isOpen(s: Status): boolean {
+    return s !== "paused" && s !== "cancelled" && !this.isDone(s);
   }
 
   get size(): number {
@@ -205,11 +218,11 @@ export class ItemIndex {
       sum.undated += below.undated;
       if (!isWork(c)) continue;
       sum.total++;
-      if (c.status === "done") sum.done++;
+      if (this.isDone(c.status)) sum.done++;
       const from = c.start ?? c.end;
       const to = c.end ?? c.start;
       if (from && to) add(dayOf(from), dayOf(to));
-      else if (c.status !== "done") sum.undated++;
+      else if (!this.isDone(c.status)) sum.undated++;
     }
     this.insideCache.set(id, sum);
     return sum;

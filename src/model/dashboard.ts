@@ -2,7 +2,8 @@
 import { addDays, dayOf, diffDays, parseDate, timeOf } from "./dates";
 import { isOverdue } from "./query";
 import { isWork, type ItemIndex } from "./tree";
-import { isOpenStatus, type Item } from "./types";
+import { insights, type Insight } from "./insights";
+import type { Item, Status } from "./types";
 
 export const WEEK_DAYS = 7;
 
@@ -14,9 +15,16 @@ export interface Progress {
   overdue: number;
 }
 
+export interface Group extends Progress {
+  /** O que a leitura do cronograma diz que pede ação, do mais urgente ao menos; vazio = em dia. */
+  alerts: Insight[];
+}
+
 export interface Dashboard {
-  /** Projetos em aberto; dentro de um item, as atividades dele. */
-  groups: Progress[];
+  /** Projetos em aberto, dos que mais precisam de atenção aos em dia; dentro de um item, as atividades dele. */
+  groups: Group[];
+  /** Tarefas e reuniões por status, só os que têm alguma. */
+  byStatus: Map<Status, Item[]>;
   overdue: Item[];
   today: Item[];
   week: Item[];
@@ -26,8 +34,6 @@ export interface Dashboard {
   openEnded: Item[];
 }
 
-const isOpen = (i: Item) => isOpenStatus(i.status);
-
 /** Primeira data do item (início ou fim) entre dois dias, inclusive. */
 export function dateWithin(item: Item, from: string, to: string): string | null {
   return [item.start, item.end].find((d): d is string => !!d && dayOf(d) >= from && dayOf(d) <= to) ?? null;
@@ -35,25 +41,34 @@ export function dateWithin(item: Item, from: string, to: string): string | null 
 
 export function progress(index: ItemIndex, item: Item, today: string): Progress {
   const inside = index.subtree(item.id).filter(isWork);
-  return { item, done: inside.filter((i) => i.status === "done").length, total: inside.length, overdue: inside.filter((i) => isOverdue(i, today)).length };
+  return { item, done: inside.filter((i) => index.isDone(i.status)).length, total: inside.length, overdue: inside.filter((i) => isOverdue(index, i, today)).length };
 }
 
 export function dashboard(index: ItemIndex, items: Item[], rootId: string | null, today: string): Dashboard {
-  const open = items.filter(isOpen);
+  const open = items.filter((i) => index.isOpen(i.status));
   const work = open.filter((i) => i.type !== "project");
   const tomorrow = addDays(today, 1);
   const limit = addDays(today, WEEK_DAYS);
   const byDate = (date: (i: Item) => string | null) => (a: Item, b: Item) =>
     (date(a) ?? "9").localeCompare(date(b) ?? "9") || a.title.localeCompare(b.title, "pt");
 
-  const overdue = work.filter((i) => isOverdue(i, today));
-  const rest = work.filter((i) => !isOverdue(i, today));
+  const overdue = work.filter((i) => isOverdue(index, i, today));
+  const rest = work.filter((i) => !isOverdue(index, i, today));
+  const byStatus = new Map<Status, Item[]>();
+  for (const i of items)
+    if (i.type === "task" || i.type === "meeting") {
+      const same = byStatus.get(i.status);
+      if (same) same.push(i);
+      else byStatus.set(i.status, [i]);
+    }
+  const urgency = ({ alerts }: Group) => alerts.reduce((n, a) => n + (a.tone === "bad" ? 100 : 1), 0);
   const isToday = (i: Item) => dateWithin(i, today, today) !== null;
   return {
+    byStatus,
     groups: open
       .filter((i) => i.id !== rootId && i.type === (rootId === null ? "project" : "activity"))
-      .map((i) => progress(index, i, today))
-      .sort((a, b) => byDate((i) => i.end)(a.item, b.item)),
+      .map((i): Group => ({ ...progress(index, i, today), alerts: insights(index, i, today).filter((a) => a.tone === "bad" || a.tone === "warn") }))
+      .sort((a, b) => urgency(b) - urgency(a) || byDate((i) => i.end)(a.item, b.item)),
     overdue: overdue.sort(byDate((i) => i.end)),
     today: rest.filter(isToday).sort(byDate((i) => dateWithin(i, today, today))),
     week: rest.filter((i) => !isToday(i) && dateWithin(i, tomorrow, limit)).sort(byDate((i) => dateWithin(i, tomorrow, limit))),

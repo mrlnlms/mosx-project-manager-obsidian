@@ -5,7 +5,7 @@ import type { Labels } from "../src/bases/fields";
 import { savedBase, savedGroups } from "../src/bases/offline";
 import { COLUMNS_TYPE, COLUMN_ORDER, FIXED, hubBase, newBase, withNewFixed, withOneBoard } from "../src/bases/templates";
 import { boardOrder, canReach, doneOrder, isThere, placeOnBoard } from "../src/model/board";
-import { STATUSES, allStatuses, isOpenStatus } from "../src/model/types";
+import { STATUSES, allStatuses } from "../src/model/types";
 import { parseConfig } from "../src/blocks/config";
 import { projectFromFrontmatter } from "../src/model/project";
 import { shortRange } from "../src/model/dates";
@@ -61,7 +61,7 @@ describe("status criado pelo usuário", () => {
   it("entra depois de Bloqueado, conta como em aberto e vira coluna mesmo vazio", async () => {
     const { store, t } = await base();
     expect(allStatuses(own.own)).toEqual(["todo", "doing", "blocked", "Em revisão", "paused", "done", "cancelled"]);
-    expect(isOpenStatus("Em revisão")).toBe(true);
+    expect(store.index.isOpen("Em revisão")).toBe(true);
     const names = () => pickColumns(groupByValue(store.index.all(), "status", store.index, own), "status", null, own).shown.map((g) => [g.key, g.ids.length]);
     expect(names()[3]).toEqual(["Em revisão", 0]);
     const target = targetOf("status", "Em revisão", store.index, own);
@@ -69,6 +69,31 @@ describe("status criado pelo usuário", () => {
     store.update(t.id, { status: "Em revisão" });
     expect(names()[3]).toEqual(["Em revisão", 1]);
     expect(store.index.ownStatuses).toEqual(["Em revisão"]);
+  });
+  it("contando como feito, entra no andamento, deixa de atrasar e fica na ordem de Feito", async () => {
+    const lines = ["prj-p", "tsk-a", "tsk-b"].map((id) => JSON.stringify({ id, type: id.startsWith("prj") ? "project" : "task", parent_id: id === "prj-p" ? null : "prj-p", title: id, status: id === "tsk-a" ? "Entregue" : "todo", start: null, end: "2026-12-01", note: null, event_id: null, created: "", updated: "", deleted: false }));
+    const finished = new Set<string>();
+    const { store } = await makeStore(lines.join("\n") + "\n", undefined, undefined, () => finished);
+    const late = () => store.index.all().filter((i) => i.type === "task" && isOverdue(store.index, i, "2026-12-18")).map((i) => i.id);
+    expect([store.index.inside("prj-p").done, late()]).toEqual([0, ["tsk-a", "tsk-b"]]);
+    finished.add("Entregue");
+    store.refresh();
+    expect([store.index.inside("prj-p").done, late()]).toEqual([1, ["tsk-b"]]);
+    expect(store.update("tsk-b", { status: "Entregue" }).done_at).toBeTruthy();
+    expect(store.update("tsk-b", { status: "todo" }).done_at).toBeNull();
+  });
+  it("renomear troca em todos os itens, num desfazer só", async () => {
+    const { store, t } = await base();
+    const [other] = store.index.all().filter((i) => i.type === "task" && i.id !== t.id);
+    for (const i of [t, other]) store.update(i.id, { status: "Em revisão" });
+    await Promise.resolve();
+    store.renameStatus("Em revisão", "Revisar");
+    const names = () => [t, other].map((i) => store.get(i.id)?.status);
+    expect(names()).toEqual(["Revisar", "Revisar"]);
+    expect(store.index.ownStatuses).toEqual(["Revisar"]);
+    await Promise.resolve();
+    store.undo();
+    expect(names()).toEqual(["Em revisão", "Em revisão"]);
   });
   it("excluído, some das colunas escolhidas; com itens, continua", async () => {
     const { store, t } = await base();
@@ -83,7 +108,7 @@ describe("status criado pelo usuário", () => {
     const item = store.get("tsk-x");
     expect(item?.status).toBe("Em revisão");
     expect(item && serializeItem(item)).toBe(raw);
-    expect(item && isOverdue(item, "2026-12-18")).toBe(true);
+    expect(item && isOverdue(store.index, item, "2026-12-18")).toBe(true);
     expect(query(store.index, { root: null, includeSelf: false, types: null, status: null, depth: 0, sort: "tree" })).toHaveLength(1);
   });
   it("a nota de projeto só aceita os que existem; os blocos também", () => {

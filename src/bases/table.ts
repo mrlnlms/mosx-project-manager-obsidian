@@ -317,7 +317,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       if (this.fitName()) super.updateVirtualDisplay();
       for (const { el, entry } of this.rows) {
         const { item, context, draft } = entry.wi;
-        const cls = draft ? "wi-draft-row" : [`wi-status-${statusKey(item.status)}`, context && "wi-context", isOverdue(item, this.ctx.today) && "wi-overdue"].filter(Boolean).join(" ");
+        const cls = draft ? "wi-draft-row" : [`wi-status-${statusKey(plugin, item.status)}`, context && "wi-context", isOverdue(plugin.store.index, item, this.ctx.today) && "wi-overdue"].filter(Boolean).join(" ");
         if (el.dataset.wiCls !== cls) {
           if (el.dataset.wiCls) el.removeClass(...el.dataset.wiCls.split(" "));
           el.addClass(...cls.split(" "));
@@ -559,7 +559,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           if (ui && ui.type.parentElement === box) return;
           // A tabela nativa redesenha as células ao apertar o botão do mouse: refeito ali, o que está sob o cursor perderia o clique.
           const value = next.frontmatter[name];
-          const key = next.wi.draft ? null : name === "depends" ? this.dependsKey(next.wi.item) : name === "slack" ? JSON.stringify([value, next.frontmatter.undated]) : name === "progress" ? JSON.stringify(plugin.store.index.inside(next.wi.item.id)) : String(value ?? "");
+          const key = next.wi.draft ? null : name === "depends" ? this.dependsKey(next.wi.item) : name === "slack" ? JSON.stringify([value, next.frontmatter.undated]) : name === "progress" ? JSON.stringify(plugin.store.index.inside(next.wi.item.id)) : name === "status" ? statusKey(plugin, next.wi.item.status) + String(value) : String(value ?? "");
           if (key !== null && key === drawn) return;
           drawn = key;
           box.empty();
@@ -567,7 +567,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           if (next.wi.draft) return;
           const { item } = next.wi;
           if (name === "depends") renderDepends(box, item, plugin);
-          else if (name === "status") box.createSpan({ cls: `wi-status-chip wi-chip-${statusKey(item.status)}`, text: statusLabel(item.status) });
+          else if (name === "status") box.createSpan({ cls: `wi-status-chip wi-chip-${statusKey(plugin, item.status)}`, text: statusLabel(item.status) });
           else if (name === "slack") {
             if (typeof value === "number") box.createSpan({ cls: value < 0 ? "wi-slack-over" : value ? "" : "wi-muted", text: `${String(value).replace("-", "−")} ${Math.abs(value) === 1 ? "dia" : "dias"}` });
             const { undated } = next.frontmatter;

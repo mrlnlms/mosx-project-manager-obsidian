@@ -52,7 +52,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - O que marca uma nota como projeto é `item_id` com prefixo `prj-`. Pasta ou propriedades como `tipo` nunca ativam nada.
 - Projeto cuja nota some continua existindo, sem nota. Excluir projeto não apaga a nota. Nenhuma tarefa é excluída sem pedido.
 - Projeto pausado ou cancelado leva os itens junto nas views, sem mudar o status deles. Projeto feito não esconde nada.
-- Status: os seis de fábrica são chaves (`todo`…); os criados pelo usuário são o próprio nome, gravado no item, e a lista fica em `settings.statuses` (`plugin.statuses()`). Contam sempre como em aberto (`isOpenStatus`) e têm a classe de cor `own` (`statusKey`). No JSONL, um desconhecido é aceito; no frontmatter vira aviso, porque a nota pode ter um `status` dela.
+- Status: os seis de fábrica são chaves (`todo`…); os criados pelo usuário são o próprio nome, gravado no item, e a lista fica em `settings.statuses` (`plugin.statuses()`). Cor e se contam como feito ficam em `settings.statusLooks` (`plugin.statusLook`). Quem responde se está em aberto ou feito é o índice (`index.isOpen`, `index.isDone`): nunca comparar com `"done"` para isso. Classe de cor: `own` mais `wi-own-<cor>` (`statusKey`). A janela é `ui/statuses.ts`. No JSONL, um desconhecido é aceito; no frontmatter vira aviso, porque a nota pode ter um `status` dela.
 - Status não se propaga, nem por hierarquia nem por dependência.
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Data de projeto e atividade é a que o usuário põe. O planejado (`model/plan.ts`) é calculado das tarefas e reuniões de dentro, aparece ao lado e nunca é gravado nem preenche a data.
@@ -116,6 +116,7 @@ Sempre com `vault=Vault`: `eval code="<expr>"`, `dev:errors`, `dev:console level
 
 ## Em aberto
 
+- **Início** em teste (contagem por status e projetos por urgência): o usuário ainda vai dizer o que fica.
 - **Trocar o nome "Work Items".** Os repositórios já são `mosx-project-manager-obsidian` (este) e `mosx-project-manager-gdrive` (app do Google, em `~/Desktop/Work Items Drive`); o nome que aparece para o usuário ainda não foi definido. Falta trocar:
   - Plugin: `id` e `name` no `manifest.json`, código, scripts, `COMO-USAR.md` e este arquivo. Mudar o `id` muda a pasta do plugin, os comandos e o tipo das visualizações nas bases já criadas.
   - App do Google: título da página, código, e a pasta e a planilha no Drive. As que já existem são achadas pelo ID guardado: mudar o nome no código só vale para instalações novas.

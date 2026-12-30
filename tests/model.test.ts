@@ -97,7 +97,7 @@ describe("query", () => {
 
   it("atrasado: só tsk-enviar-termo-de-consentiment", async () => {
     const { store } = await makeStore();
-    const late = store.index.all().filter((it) => isOverdue(it, TODAY));
+    const late = store.index.all().filter((it) => isOverdue(store.index, it, TODAY));
     expect(late.map((i) => i.id)).toEqual(["tsk-enviar-termo-de-consentiment"]);
   });
 });

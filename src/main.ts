@@ -1,6 +1,6 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { registerBases } from "./bases";
-import { HUB_VIEW, HubView, hubMemory, openHub, setHubViews, type HubMemory } from "./bases/hub";
+import { HUB_VIEW, HubView, addColumnToHub, dropColumnFromHub, hubMemory, openHub, renameInHub, setHubViews, type HubMemory } from "./bases/hub";
 import { hubBase } from "./bases/templates";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
@@ -12,9 +12,9 @@ import { guard } from "./views/shared";
 import { ItemsBlock } from "./blocks/items-block";
 import { startManaging } from "./notes/link";
 import { VaultProjectNotes, linkedItem, migrateProjects, scanNotes, syncNote } from "./notes/project-notes";
-import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
+import { DEFAULT_SETTINGS, WorkItemsSettingTab, type StatusLook, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
-import { allStatuses, isBuiltIn, type Status } from "./model/types";
+import { PROJECT_COLORS, allStatuses, isBuiltIn, type Status } from "./model/types";
 import { fold } from "./ui/modals";
 import { statusLabel } from "./views/shared";
 import type { HubState } from "./blocks/hub-config";
@@ -34,6 +34,8 @@ function remember<T>(map: Record<string, T>, key: string, value: T): void {
   const keys = Object.keys(map);
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_REMEMBERED))) delete map[k];
 }
+
+const cleanName = (typed: string) => typed.trim().replace(/\s+/g, " ");
 
 export default class WorkItemsPlugin extends Plugin {
   override settings: WorkItemsSettings = { ...DEFAULT_SETTINGS };
@@ -248,6 +250,7 @@ export default class WorkItemsPlugin extends Plugin {
     this.unwireStore?.();
     this.store = new Store(new VaultStorage(this.app.vault.adapter), {
       path: normalizePath(`${this.dataFolder}/items.jsonl`),
+      finished: () => new Set(Object.keys(this.settings.statusLooks).filter((s) => this.statusLook(s).done)),
       projects: new VaultProjectNotes(this),
       onProjectError: (e, item) => {
         console.error("[work-items]", e);
@@ -292,17 +295,58 @@ export default class WorkItemsPlugin extends Plugin {
     return allStatuses(this.ownStatuses());
   }
 
-  /** Cria um status e devolve o nome dele na tela; se já existe um igual, devolve esse. null = sem nome. */
-  addStatus(typed: string): string | null {
-    const name = typed.trim().replace(/\s+/g, " ");
+  /** Cor e situação de um status criado pelo usuário. */
+  statusLook(name: Status): StatusLook {
+    const { color, done } = this.settings.statusLooks[name] ?? {};
+    return { color: PROJECT_COLORS.find((c) => c === color) ?? "purple", done: done === true };
+  }
+
+  setStatusLook(name: Status, change: Partial<StatusLook>): void {
+    this.settings.statusLooks = { ...this.settings.statusLooks, [name]: { ...this.statusLook(name), ...change } };
+    void this.persist();
+    // o que conta como feito está no índice
+    this.store.refresh();
+  }
+
+  /** O status com este nome, sem diferenciar maiúsculas nem acentos. */
+  private sameStatus(name: string): Status | undefined {
+    return this.statuses().find((s) => [s, statusLabel(s)].some((n) => fold(n) === fold(name)));
+  }
+
+  /**
+   * Cria um status e devolve o nome dele na tela; se já existe um igual, devolve esse. null = sem nome.
+   * `column`: entra também nas colunas do Quadro do hub (pelo menu Group, o Bases já faz isso).
+   */
+  addStatus(typed: string, column = false): string | null {
+    const name = cleanName(typed);
     if (!name) return null;
-    const same = this.statuses().find((s) => [s, statusLabel(s)].some((n) => fold(n) === fold(name)));
+    const same = this.sameStatus(name);
     if (same) return statusLabel(same);
     this.settings.statuses = [...this.settings.statuses, name];
+    if (column) addColumnToHub(this, name);
     void this.saveSettings();
     // uma nota de projeto pode já ter este valor
     scanNotes(this);
     return name;
+  }
+
+  /** Troca o nome em todos os itens e no hub. Falso se o nome não serve. */
+  renameStatus(from: Status, typed: string): boolean {
+    const to = cleanName(typed);
+    if (!to || to === from) return false;
+    const same = this.sameStatus(to);
+    if (same && same !== from) {
+      new Notice(`Já existe o status "${statusLabel(same)}".`);
+      return false;
+    }
+    const { statuses, statusLooks } = this.settings;
+    this.settings.statuses = statuses.includes(from) ? statuses.map((s) => (s === from ? to : s)) : [...statuses, to];
+    // o do nome antigo fica: desfazer nos itens traz esse nome de volta
+    this.settings.statusLooks = { ...statusLooks, [to]: this.statusLook(from) };
+    renameInHub(this, from, to);
+    void this.persist();
+    this.store.renameStatus(from, to);
+    return true;
   }
 
   /** Só sai se nenhum item o usa: status de item não muda sem pedido. */
@@ -313,6 +357,9 @@ export default class WorkItemsPlugin extends Plugin {
       return false;
     }
     this.settings.statuses = this.settings.statuses.filter((s) => s !== name);
+    const { [name]: _, ...looks } = this.settings.statusLooks;
+    this.settings.statusLooks = looks;
+    dropColumnFromHub(this, name);
     void this.saveSettings();
     return true;
   }
@@ -370,8 +417,8 @@ export default class WorkItemsPlugin extends Plugin {
     this.hub = hubMemory(savedHub);
     this.tabs = tabs && typeof tabs === "object" ? tabs : {};
     this.tables = tables && typeof tables === "object" ? tables : {};
-    const { statuses } = settings;
-    this.settings = { ...DEFAULT_SETTINGS, ...settings, statuses: Array.isArray(statuses) ? statuses.filter((s) => typeof s === "string" && !!s.trim() && !isBuiltIn(s)) : [] };
+    const { statuses, statusLooks } = settings;
+    this.settings = { ...DEFAULT_SETTINGS, ...settings, statuses: Array.isArray(statuses) ? statuses.filter((s) => typeof s === "string" && !!s.trim() && !isBuiltIn(s)) : [], statusLooks: statusLooks && typeof statusLooks === "object" ? statusLooks : {} };
   }
 
   async saveSettings(): Promise<void> {

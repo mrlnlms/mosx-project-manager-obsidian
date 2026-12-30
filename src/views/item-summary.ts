@@ -74,7 +74,7 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
   function branch(el: HTMLElement, of: Item, level: number): void {
     for (const child of index.children(of.id)) {
       const node = el.createDiv({ cls: "tree-item" });
-      const row = node.createDiv({ cls: `tree-item-self is-clickable wi-summary-row wi-status-${statusKey(child.status)}` });
+      const row = node.createDiv({ cls: `tree-item-self is-clickable wi-summary-row wi-status-${statusKey(ctx.plugin, child.status)}` });
       const kids = index.children(child.id).length > 0;
       if (kids) {
         row.addClass("mod-collapsible");
@@ -113,8 +113,8 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
       const done = progress(index, child, today);
       if (done.total) flair.createSpan({ cls: "tree-item-flair", text: `${done.done}/${done.total}`, attr: { "aria-label": `${done.done} de ${done.total} feitos` } });
       const date = child.end ?? child.start;
-      if (date && child.status !== "done" && child.status !== "cancelled")
-        flair.createSpan({ cls: `tree-item-flair${isOverdue(child, today) ? " wi-late" : ""}`, text: relativeDay(date, today) });
+      if (date && !index.isDone(child.status) && child.status !== "cancelled")
+        flair.createSpan({ cls: `tree-item-flair${isOverdue(index, child, today) ? " wi-late" : ""}`, text: relativeDay(date, today) });
       opensInPanel(row, child, ctx);
     }
   }

@@ -87,6 +87,13 @@ export function pickColumns(groups: ValueGroup[], property: string, order: reado
   return { shown: keys.map(get), hidden: [...groups, ...missing].filter((g) => !keys.includes(g.key)) };
 }
 
+/** A coluna que volta entra no lugar de sempre (status e tipo), ou no fim. */
+export function withColumn(keys: (string | null)[], key: string | null, known: string[] | null): (string | null)[] {
+  const place = (k: string | null) => (k === null || !known ? -1 : known.indexOf(k));
+  const next = place(key) < 0 ? -1 : keys.findIndex((k) => place(k) > place(key));
+  return next < 0 ? [...keys, key] : [...keys.slice(0, next), key, ...keys.slice(next)];
+}
+
 /** O que soltar no grupo `key` muda. */
 export function targetOf(property: string, key: string | null, index: ItemIndex, labels: Labels): Target | null {
   if (property === "status") {

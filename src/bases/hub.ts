@@ -8,7 +8,9 @@ import { HubTabs } from "./hub-tabs";
 import { atHubHome, basesEnabled, borrowBaseTab, enableBases, extendResults, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { TYPES_KEY, hiddenTypes, savedTypes } from "./scope";
-import { HOME_TYPE, hubBase, inHubOrder, withNewFixed, withOneBoard } from "./templates";
+import { allValues, withColumn } from "./columns";
+import { labelsOf } from "./source";
+import { COLUMNS_TYPE, FIXED, HOME_TYPE, hubBase, inHubOrder, withNewFixed, withOneBoard } from "./templates";
 
 export const HUB_VIEW = "work-items-hub-base";
 
@@ -228,6 +230,43 @@ export class HubView extends ItemView {
     const c = this.tab?.controller;
     if (c && !atHubHome(c)) c.searchMenu?.open();
   }
+}
+
+/** Muda as visualizações guardadas do hub, inclusive nos que estão abertos. */
+function editHub(plugin: WorkItemsPlugin, edit: (view: Record<string, unknown>) => void): void {
+  const base = parseYaml(plugin.hub?.config ?? hubBase()) as { views?: Record<string, unknown>[] } | null;
+  if (!Array.isArray(base?.views)) return;
+  base.views.forEach(edit);
+  plugin.saveHub({ config: stringifyYaml(base) });
+  for (const leaf of plugin.app.workspace.getLeavesOfType(HUB_VIEW)) if (leaf.view instanceof HubView) leaf.view.reload();
+}
+
+/** Status novo: coluna do Quadro fixo, no lugar de sempre. */
+export function addColumnToHub(plugin: WorkItemsPlugin, name: string): void {
+  const known = allValues("status", labelsOf(plugin));
+  editHub(plugin, (v) => {
+    const by = (v.groupBy as { property?: unknown } | null | undefined)?.property;
+    if (v[FIXED] === true && v.type === COLUMNS_TYPE && /^(note\.)?status$/.test(String(by)) && Array.isArray(v.groupOrder)) v.groupOrder = withColumn(v.groupOrder.map(String), name, known);
+  });
+}
+
+/** Status excluído: sai das colunas guardadas, para não voltar em dobro se for criado de novo. */
+export function dropColumnFromHub(plugin: WorkItemsPlugin, name: string): void {
+  if (!plugin.hub?.config.includes(name)) return;
+  editHub(plugin, (v) => {
+    if (Array.isArray(v.groupOrder)) v.groupOrder = v.groupOrder.filter((s: unknown) => s !== name);
+  });
+}
+
+/** Status com outro nome: colunas, recolhidos e filtros das visualizações do hub. */
+export function renameInHub(plugin: WorkItemsPlugin, from: string, to: string): void {
+  const inFilter = (f: unknown): unknown =>
+    typeof f === "string" ? f.split(JSON.stringify(from)).join(JSON.stringify(to)) : Array.isArray(f) ? f.map(inFilter) : f && typeof f === "object" ? Object.fromEntries(Object.entries(f).map(([k, x]) => [k, inFilter(x)])) : f;
+  editHub(plugin, (v) => {
+    if (Array.isArray(v.groupOrder)) v.groupOrder = v.groupOrder.map((s: unknown) => (s === from ? to : s));
+    if (Array.isArray(v.folded)) v.folded = v.folded.map((s: unknown) => (s === `status=${from}` ? `status=${to}` : s));
+    if (v.filters) v.filters = inFilter(v.filters);
+  });
 }
 
 /** Refaz os hubs abertos: o Bases foi ligado ou desligado, ou as visualizações mudaram de lugar. */

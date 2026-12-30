@@ -38,6 +38,8 @@ export interface StoreOptions {
   now?: () => Date;
   debounceMs?: number;
   random?: () => number;
+  /** Os status criados pelo usuário que contam como feito. */
+  finished?: () => ReadonlySet<Status>;
   warn?: (msg: string) => void;
   /** Falha de escrita: avisa uma vez até voltar a gravar (checkExternal, flush e a próxima mutação tentam de novo). */
   onWriteError?: (err: unknown) => void;
@@ -319,7 +321,7 @@ export class Store {
       color: null,
       slots: sortSlots(input.slots ?? []),
       board_order: null,
-      done_at: input.status === "done" ? stamp : null,
+      done_at: this.index.isDone(input.status ?? "todo") ? stamp : null,
     };
     if (item.type === "project" && item.slots.length) throw new Error("Projeto não tem horários.");
     this.assertValid(item);
@@ -341,7 +343,7 @@ export class Store {
         throw new Error('O título do projeto é o nome da nota e não pode ter \\ / : * ? " < > | # ^ [ ].');
       if (patch.category !== undefined) next.category = patch.category?.trim() || null;
       if (patch.description !== undefined) next.description = patch.description?.trim() || null;
-      if (next.status !== cur.status) next.done_at = next.status === "done" ? next.updated : null;
+      if (next.status !== cur.status) next.done_at = this.index.isDone(next.status) ? next.updated : null;
       next.slots = patch.slots ? sortSlots(patch.slots) : cur.slots;
       if (cur.type === "project" && patch.slots?.length) throw new Error("Projeto não tem horários.");
       this.assertValid(next);
@@ -422,6 +424,15 @@ export class Store {
       if (next.note) void this.moveProjectToNote(next.id).catch((e) => this.projectError(e, next));
     } else if (cur.note) this.releaseProject(cur, next.id);
     return next;
+  }
+
+  /** Troca o nome de um status criado pelo usuário em todos os itens que o usam. */
+  renameStatus(from: Status, to: Status): void {
+    this.record(() => {
+      const updated = formatStamp(this.now());
+      for (const i of this.index.all()) if (i.status === from) this.replace({ ...i, status: to, updated });
+      this.commit();
+    });
   }
 
   /** Posições no quadro (ver placeOnBoard); null = volta à ordem por data. `moved`: o que foi arrastado. */
@@ -803,11 +814,11 @@ export class Store {
     const items: Item[] = [];
     for (const i of this.pos.values()) items.push(this.lines[i].item as Item);
     for (const p of this.projects.values()) if (!this.pos.has(p.id)) items.push(p);
-    this.index = new ItemIndex(items);
+    this.index = new ItemIndex(items, this.opts.finished?.());
   }
 
   /** Refaz o índice e avisa as views, sem gravar o JSONL. */
-  private refresh(): void {
+  refresh(): void {
     this.rebuild();
     this.emit();
   }

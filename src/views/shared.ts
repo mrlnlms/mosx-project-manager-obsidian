@@ -78,7 +78,7 @@ export interface ViewContext {
 
 /** Classes que dão a cor da barra: a do status ou a do projeto, num tom por tipo. */
 export function barColor({ plugin, config }: ViewContext, item: Item): string {
-  if (config.color_by === "status") return `wi-bar-${statusKey(item.status)}`;
+  if (config.color_by === "status") return `wi-bar-${statusKey(plugin, item.status)}`;
   const color = PROJECT_COLORS.find((c) => c === plugin.store.index.projectOf(item.id)?.color);
   return `wi-bar-by-project wi-tone-${item.type}${color ? ` wi-bar-${color}` : ""}`;
 }
@@ -185,8 +185,12 @@ export const STATUS_LABEL: Record<BuiltInStatus, string> = {
 /** O nome na tela; o de um status criado pelo usuário é o próprio valor. */
 export const statusLabel = (s: Status): string => (isBuiltIn(s) ? STATUS_LABEL[s] : s);
 
-/** Fim das classes de cor (`wi-bar-…`): os criados pelo usuário têm uma só. */
-export const statusKey = (s: Status): string => (isBuiltIn(s) ? s : "own");
+/** Fim das classes de cor (`wi-bar-…`): os criados pelo usuário levam a cor deles e, se contam como feito, a aparência de Feito. */
+export function statusKey(plugin: WorkItemsPlugin, s: Status): string {
+  if (isBuiltIn(s)) return s;
+  const { color, done } = plugin.statusLook(s);
+  return `own wi-own-${color}${done ? " wi-status-done" : ""}`;
+}
 
 export const TYPE_LABEL: Record<ItemType, string> = {
   project: "Projeto",
@@ -392,8 +396,8 @@ export function fmtRange(item: Item): string {
   return "";
 }
 
-export function statusBadge(parent: HTMLElement, status: Status): HTMLElement {
-  return parent.createSpan({ cls: `wi-badge wi-badge-${statusKey(status)}`, text: statusLabel(status) });
+export function statusBadge(parent: HTMLElement, plugin: WorkItemsPlugin, status: Status): HTMLElement {
+  return parent.createSpan({ cls: `wi-badge wi-badge-${statusKey(plugin, status)}`, text: statusLabel(status) });
 }
 
 export function emptyState(parent: HTMLElement, text = "Nenhum item."): void {

@@ -34,8 +34,8 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   const out: Insight[] = [];
   const add = (tone: Insight["tone"], ...text: Insight["text"]) => out.push({ tone, text });
   const work = index.subtree(item.id).filter(isWork);
-  const left = work.filter((i) => i.status !== "done");
-  if (item.status === "done") {
+  const left = work.filter((i) => !index.isDone(i.status));
+  if (index.isDone(item.status)) {
     if (left.length) add("warn", `Está como feito, mas há ${count(left.length, "item em aberto", "itens em aberto")} dentro.`);
     return out;
   }
@@ -47,7 +47,7 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   if (allDone) add("good", "Tudo dentro está feito. Já dá para marcar como feito.");
 
   // o próprio item
-  const late = isOverdue(item, today);
+  const late = isOverdue(index, item, today);
   if (late && item.end) {
     const ago = days(diffDays(dayOf(item.end), today));
     if (item.type === "meeting") add("bad", `A reunião foi há ${ago} e continua em aberto.`);
@@ -56,7 +56,7 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
     add("warn", `Devia ter começado há ${days(diffDays(dayOf(item.start), today))} e continua em A fazer.`);
   for (const pre of index.dependencies(item.id)) {
     if (dependencyConflict(pre, item)) add("bad", "Começa antes de ", pre, " terminar.");
-    else if (isOverdue(pre, today)) add("bad", "Depende de ", pre, ", que está atrasado.");
+    else if (isOverdue(index, pre, today)) add("bad", "Depende de ", pre, ", que está atrasado.");
   }
   if (allDone) return out;
 
@@ -86,13 +86,13 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   if (plan.undated) add("warn", `${count(plan.undated, "item sem data", "itens sem data")}: ${plan.undated === 1 ? "não entra" : "não entram"} nesta conta de prazo.`);
 
   // o que está dentro
-  const overdue = left.filter((i) => isOverdue(i, today)).sort((a, b) => (a.end ?? "").localeCompare(b.end ?? ""));
+  const overdue = left.filter((i) => isOverdue(index, i, today)).sort((a, b) => (a.end ?? "").localeCompare(b.end ?? ""));
   if (overdue.length) {
     const ago = days(diffDays(dayOf(overdue[0].end ?? today), today));
     if (overdue.length === 1) add("bad", overdue[0], ` está atrasado há ${ago}.`);
     else add("bad", `${overdue.length} itens atrasados. O mais antigo é `, overdue[0], `, há ${ago}.`);
   }
-  const clashes = index.subtree(item.id).filter((i) => i.status !== "done" && i.status !== "cancelled" && index.dependencies(i.id).some((pre) => dependencyConflict(pre, i)));
+  const clashes = index.subtree(item.id).filter((i) => !index.isDone(i.status) && i.status !== "cancelled" && index.dependencies(i.id).some((pre) => dependencyConflict(pre, i)));
   if (clashes.length) {
     const pre = index.dependencies(clashes[0].id).find((p) => dependencyConflict(p, clashes[0]));
     if (clashes.length === 1 && pre) add("bad", clashes[0], " começa antes de ", pre, " terminar.");
@@ -101,7 +101,7 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   const blocked = left.filter((i) => i.status === "blocked");
   if (blocked.length === 1) add("warn", blocked[0], " está bloqueado.");
   else if (blocked.length) add("warn", `${blocked.length} itens bloqueados, como `, blocked[0], ".");
-  const idle = left.filter((i) => i.type !== "meeting" && i.status === "todo" && i.start && dayOf(i.start) < today && !isOverdue(i, today));
+  const idle = left.filter((i) => i.type !== "meeting" && i.status === "todo" && i.start && dayOf(i.start) < today && !isOverdue(index, i, today));
   if (idle.length === 1) add("warn", idle[0], " já devia ter começado.");
   else if (idle.length) add("warn", `${idle.length} itens já deviam ter começado, como `, idle[0], ".");
 

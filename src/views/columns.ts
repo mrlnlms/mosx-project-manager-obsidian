@@ -3,11 +3,12 @@ import { Menu, setIcon } from "obsidian";
 import { createIn, type BoardGroup } from "../bases/columns";
 import { boardOrder, canReach, doneOrder, isThere, placeOnBoard, type Target } from "../model/board";
 import { isOverdue, type Row } from "../model/query";
-import { PROJECT_COLORS, isBuiltIn, isOpenStatus, type Item, type ItemType } from "../model/types";
+import { PROJECT_COLORS, isBuiltIn, type Item, type ItemType } from "../model/types";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { shortRange } from "../model/dates";
 import { planOf } from "../model/plan";
 import { editItem } from "../ui/actions";
+import { StatusesModal } from "../ui/statuses";
 import { DRAG_TYPE } from "./kanban";
 import { LazyRows } from "./lazy";
 import { attachContextMenu, creatableTypes, emptyState, fmtRange, guard, menuButton, noteButton, orphanMark, statusKey, typeIcon, type BoardLayout, type CardFields, type ViewContext } from "./shared";
@@ -158,7 +159,7 @@ class Board {
   }
 
   private drawName(box: HTMLElement, column: BoardGroup): void {
-    if (column.status) box.createSpan({ cls: `wi-board-dot wi-badge-${statusKey(column.status)}` });
+    if (column.status) box.createSpan({ cls: `wi-board-dot wi-badge-${statusKey(this.ctx.plugin, column.status)}` });
     box.createSpan({ cls: "wi-board-name", text: column.label, title: column.label });
     box.createSpan({ cls: "wi-board-count", text: String(column.rows.length) });
   }
@@ -177,7 +178,7 @@ class Board {
     list.createDiv({ cls: "wi-board-hidden-title", text: "Colunas ocultas" });
     for (const { column, count } of hidden) {
       const row = list.createDiv({ cls: "wi-board-hidden-col", attr: { "data-column": column.key ?? "" } });
-      if (column.status) row.createSpan({ cls: `wi-board-dot wi-badge-${statusKey(column.status)}` });
+      if (column.status) row.createSpan({ cls: `wi-board-dot wi-badge-${statusKey(this.ctx.plugin, column.status)}` });
       row.createSpan({ cls: "wi-board-name", text: column.label, title: column.label });
       row.createSpan({ cls: "wi-board-count", text: String(count) });
       if (toggle) {
@@ -204,6 +205,7 @@ class Board {
     if (lanes?.some((l) => !l.folded)) menu.addItem((m) => m.setTitle("Recolher todas as faixas").setIcon("chevrons-down-up").onClick(() => foldLanes(true)));
     if (lanes?.some((l) => l.folded)) menu.addItem((m) => m.setTitle("Abrir todas as faixas").setIcon("chevrons-up-down").onClick(() => foldLanes(false)));
     if (edit) menu.addItem((m) => m.setTitle("Colunas e faixas…").setIcon("list-checks").onClick(edit));
+    if (column.status) menu.addItem((m) => m.setTitle("Gerenciar status…").setIcon("settings-2").onClick(() => new StatusesModal(this.ctx.plugin).open()));
     if (removeStatus && column.status && !isBuiltIn(column.status))
       menu.addItem((m) => m.setSection("danger").setTitle("Excluir status").setIcon("trash-2").setWarning(true).onClick(() => removeStatus(column)));
     return menu;
@@ -215,11 +217,11 @@ class Board {
     if (!ctx.keepOrder) items.sort(this.orderOf(cell));
     this.lists.set(list, items);
     for (const item of items) {
-      const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(item.status)}`, attr: { draggable: "true", "data-id": item.id } });
-      if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
+      const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(this.ctx.plugin, item.status)}`, attr: { draggable: "true", "data-id": item.id } });
+      if (isOverdue(this.ctx.plugin.store.index, item, ctx.today)) card.addClass("wi-overdue");
       const menu = (m: Menu) => this.cardMenu(m, item, list, cell);
       const color = this.colorOf(item);
-      if (color) card.addClass("wi-card-strip", color);
+      if (color) card.addClass("wi-card-strip", ...color.split(" "));
       card.tabIndex = 0;
       card.setAttr("data-wi-key", `card:${item.id}`);
       card.addEventListener("click", () => void editItem(ctx.plugin, item));
@@ -235,7 +237,7 @@ class Board {
   /** Classe da cor da borda; null = sem cor, ou é o status e ele já está nas colunas ou faixas. */
   private colorOf(item: Item): string | null {
     const { axes, colorBy } = this.board;
-    if (colorBy === "status") return axes.includes("status") ? null : `wi-bar-${statusKey(item.status)}`;
+    if (colorBy === "status") return axes.includes("status") ? null : `wi-bar-${statusKey(this.ctx.plugin, item.status)}`;
     const color = PROJECT_COLORS.find((c) => c === this.ctx.plugin.store.index.projectOf(item.id)?.color);
     return color ? `wi-bar-${color}` : null;
   }
@@ -262,7 +264,7 @@ class Board {
     const foot = card.createDiv({ cls: "wi-card-foot" });
     const dates = shortRange(show.start ? item.start : null, show.end ? item.end : null, ctx.today);
     if (dates) {
-      const late = isOverdue(item, ctx.today);
+      const late = isOverdue(this.ctx.plugin.store.index, item, ctx.today);
       foot.createSpan({ cls: `wi-card-dates${late ? " wi-late" : ""}`, text: dates, title: `${late ? "Atrasado: " : ""}${fmtRange(item)}` });
     }
     const plan = item.type === "project" || item.type === "activity" ? planOf(index, item) : null;
@@ -271,7 +273,7 @@ class Board {
       box.createSpan({ cls: "wi-card-meter" }).createSpan().style.width = `${(plan.done / plan.total) * 100}%`;
       box.createSpan({ text: `${plan.done}/${plan.total}` });
     }
-    const waiting = isOpenStatus(item.status) ? index.dependencies(item.id).filter((d) => d.status !== "done" && d.status !== "cancelled") : [];
+    const waiting = index.isOpen(item.status) ? index.dependencies(item.id).filter((d) => !index.isDone(d.status) && d.status !== "cancelled") : [];
     if (waiting.length) {
       const box = foot.createSpan({ cls: "wi-card-waiting", title: `Depende de: ${waiting.map((d) => d.title).join(", ")}` });
       setIcon(box, "link");
@@ -414,7 +416,8 @@ class Board {
   }
 
   private orderOf({ column, lane }: Cell): typeof boardOrder {
-    return column.status === "done" || lane?.status === "done" ? doneOrder : boardOrder;
+    const { index } = this.ctx.plugin.store;
+    return [column, lane].some((g) => g?.status && index.isDone(g.status)) ? doneOrder : boardOrder;
   }
 
   private others(list: HTMLElement, { id }: Item): Item[] {

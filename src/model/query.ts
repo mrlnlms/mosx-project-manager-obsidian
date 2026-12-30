@@ -1,6 +1,6 @@
 // Consulta de itens: filtros e ordenação. Puro.
 import { siblingOrder, type ItemIndex } from "./tree";
-import { STOPPED, isOpenStatus, type Item, type ItemType, type Status } from "./types";
+import { STOPPED, type Item, type ItemType, type Status } from "./types";
 
 export const SORT_KEYS = ["tree", "start", "end", "title", "created", "updated"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
@@ -112,10 +112,10 @@ export function rememberOrder(rows: Row[], seen: Map<string, number>): void {
 }
 
 /** Atrasado: end antes de hoje e status em aberto. */
-export function isOverdue(item: Item, today: string): boolean {
+export function isOverdue(index: ItemIndex, item: Item, today: string): boolean {
   return (
     item.end !== null &&
     item.end.slice(0, 10) < today &&
-    isOpenStatus(item.status)
+    index.isOpen(item.status)
   );
 }

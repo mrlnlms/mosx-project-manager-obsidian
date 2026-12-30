@@ -127,10 +127,21 @@ Sem o Gantt: **⋯** na linha → **Adicionar dependência…**, ou o **+** do c
 
 Primeira visualização do hub e de um arquivo `.base` de itens novo, e `view: dashboard` nos blocos. São cartões com o que está em aberto:
 
-- **Projetos:** quantas tarefas e reuniões já foram feitas, quantas estão atrasadas e o prazo. Dentro de um projeto, o cartão mostra as atividades dele.
+- **Tarefas e reuniões:** quantas há em cada status. A barra dá a proporção; clique num status para ver a lista. O botão à direita abre a janela **Status**.
+- **Projetos:** quantos estão com problema, quantos vale olhar e quantos estão em dia (clique para ver a lista). Abaixo, os que precisam de atenção, do mais urgente ao menos, com a frase principal da leitura do cronograma; **+N** diz quantas outras há, na dica e no painel lateral. Dentro de um projeto, o cartão mostra as atividades dele.
 - **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem prazo:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período. Sem prazo traz o que não tem fim: primeiro o que já tem início, com essa data ao lado, e depois o que não tem data nenhuma.
 
 Clique numa linha para editar no painel lateral; o botão direito traz as ações. Cada cartão mostra até 6 linhas, e **Mais N** abre a lista inteira. **+ Adicionar** (nas bases e no hub, **New**) abre uma janela com nome, tipo, onde fica, status, datas e descrição; só o nome é obrigatório, e Enter cria.
+
+### Status
+
+A janela **Status** abre pelo Início, pelo **⋯** de uma coluna do Quadro (**Gerenciar status…**) e pelas configurações do plugin. Os seis de fábrica só aparecem ali; nos seus, dá para:
+
+- **Criar:** vira também uma coluna do Quadro do hub.
+- **Renomear:** troca em todos os itens e nas visualizações do hub (colunas e filtros). `Cmd+Z` nos itens traz o nome antigo de volta. Blocos `items` e bases dentro de notas que citam o nome antigo precisam ser acertados à mão.
+- **Cor:** vale em todas as visualizações.
+- **Conta como:** **Em aberto** ou **Feito**. Feito entra no andamento e não atrasa.
+- **Excluir:** só quando nenhum item usa.
 
 ## 5. Apagar o teste
 
@@ -186,7 +197,7 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Quadro** (no hub e nas bases de itens; o dos blocos `items` é mais simples, só por status):
   - **Colunas e faixas:** ficam juntas no menu **Group**, em duas partes.
   - **Colunas:** começam pelos status; dá para trocar por projeto ou tipo. A lixeira volta aos status. Na lista do menu, desmarque as que não quer ver e arraste para mudar a ordem (Obsidian 1.14.3 ou mais novo).
-  - **Novo status:** com as colunas por status, fica no fim da lista do menu. O status criado vale no plugin inteiro: seletores, filtros, cores (roxo) e todas as visualizações. Conta como em aberto, então o item atrasa e aparece no Início. Aparece depois de Bloqueado; arraste na lista para mudar. Em outros quadros por colunas que você já tenha, entra em **Colunas ocultas**. Para excluir, **⋯** no título da coluna → **Excluir status**: só dá quando nenhum item o usa.
+  - **Novo status:** com as colunas por status, fica no fim da lista do menu. O status criado vale no plugin inteiro: seletores, filtros, cores e todas as visualizações. Nasce roxo e em aberto; mude na janela **Status**. Aparece depois de Bloqueado; arraste na lista para mudar. Em outros quadros por colunas que você já tenha, entra em **Colunas ocultas**. Para excluir, **⋯** no título da coluna → **Excluir status**: só dá quando nenhum item o usa.
   - **Ordem das colunas:** arraste pelo título; a linha mostra de que lado ela entra. Dá também pela lista do menu Group ou pelo **⋯** da coluna.
   - **O que aparece:** no hub, começa com tarefas e reuniões; projetos e atividades entram pela contagem de resultados, na barra.
   - **Colunas ocultas:** ficam listadas no fim do quadro, com a quantidade de itens. Dá para soltar um cartão nelas sem trazê-las de volta; o olho as mostra de novo.
