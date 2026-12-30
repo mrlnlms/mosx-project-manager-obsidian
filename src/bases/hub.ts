@@ -1,11 +1,13 @@
 // Hub: a tela de uma base de itens numa aba própria, sem arquivo. A configuração fica nas configurações do plugin.
-import { ItemView, parseYaml, stringifyYaml, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, parseYaml, stringifyYaml, type Menu, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { hubProject } from "./hub-scope";
 import { HubScreen } from "./hub-screen";
-import { ITEM_VIEW } from "../ui/actions";
+import { ITEM_VIEW, openSide } from "../ui/actions";
+import { StatusesModal } from "../ui/statuses";
 import { ItemPage } from "../views/item-page";
 import { ItemPanelView } from "../views/item-panel";
+import { fillItemMenu } from "../views/shared";
 import { atHubHome } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { allValues, withColumn } from "./columns";
@@ -49,6 +51,8 @@ export class HubView extends ItemView {
   readonly page: ItemPage;
   private readonly main: HTMLElement;
   private readonly pageEl: HTMLElement;
+  /** No cabeçalho, só na página de um projeto. */
+  private treeButton: HTMLElement | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -80,14 +84,21 @@ export class HubView extends ItemView {
     return (id && this.plugin.store.get(id)?.title) || HUB_TITLE;
   }
 
-  /** O caminho do item no cabeçalho da aba, com os elementos do Obsidian; escondido o cabeçalho, vale o da página (CSS). */
+  /** O caminho e os botões do item no cabeçalho da aba, com os elementos do Obsidian; escondido o cabeçalho, valem os da página (CSS). */
   private drawHeader(): void {
     const { store } = this.plugin;
     const id = this.page.item;
-    const { leaf, titleEl, titleParentEl } = this as unknown as { leaf: { updateHeader?(): void }; titleEl?: HTMLElement; titleParentEl?: HTMLElement };
+    const { leaf, moreButton, titleEl, titleParentEl } = this as unknown as { leaf: { updateHeader?(): void }; moreButton?: { setMenuVersion?(version: string): void }; titleEl?: HTMLElement; titleParentEl?: HTMLElement };
     this.containerEl.toggleClass("wi-hub-crumbs", !!titleParentEl);
     leaf.updateHeader?.();
     titleEl?.setText(this.getDisplayText());
+    // na barra nativa do celular, o menu "⋯" só é refeito quando isto muda
+    moreButton?.setMenuVersion?.(id ?? "");
+    const isProject = !!id && store.get(id)?.type === "project";
+    if (!isProject) {
+      this.treeButton?.remove();
+      this.treeButton = null;
+    } else this.treeButton ??= this.addAction("list-tree", "Mostrar o projeto no painel lateral", () => void openSide(this.plugin, null, this.page.item));
     if (!titleParentEl) return;
     titleParentEl.empty();
     if (!id) return;
@@ -102,6 +113,18 @@ export class HubView extends ItemView {
     crumb(HUB_TITLE, null);
     if (store.get(id)) for (const a of store.index.pathOf(id).ancestors) crumb(a.title, a.id);
   }
+
+  /** O "⋯" do cabeçalho: as ações do item aberto ou, sem ele, as do hub. */
+  override onPaneMenu(menu: Menu, source: string): void {
+    super.onPaneMenu(menu, source);
+    if (source !== "more-options") return;
+    const { plugin } = this;
+    const item = this.page.item && plugin.store.get(this.page.item);
+    if (item) return fillItemMenu(menu, item, { plugin, config: { new_type: "task" } });
+    menu.addItem((m) => m.setTitle("Abrir painel de projetos").setIcon("list-tree").onClick(() => void openSide(plugin, null)));
+    menu.addItem((m) => m.setTitle("Gerenciar status…").setIcon("settings-2").onClick(() => new StatusesModal(plugin).open()));
+  }
+
   override getIcon(): string {
     return "folder-kanban";
   }

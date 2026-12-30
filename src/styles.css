@@ -2267,7 +2267,7 @@
 .wi-note-head + .wi-desc {
   margin-top: 0;
 }
-body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path {
+body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page :is(.wi-panel-path, .wi-panel-head > .wi-menu-btn, .wi-panel-head > .wi-tree-btn) {
   display: none;
 }
 /* no hub, título, propriedades e notas são uma nota: a margem, a coluna e a letra dela */

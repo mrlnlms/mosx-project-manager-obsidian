@@ -3132,10 +3132,47 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       try {
         await leaf.view.openItem(act);
         await at(act);
-        assert(!page.querySelector(".wi-tree-btn"), "o botão aparece fora do projeto");
+        const bar = leaf.view.containerEl.querySelector(".view-actions");
+        const button = () => bar.querySelector('[aria-label="Mostrar o projeto no painel lateral"]');
+        assert(!page.querySelector(".wi-tree-btn") && !button(), "o botão aparece fora do projeto");
+        /** O que o "⋯" do cabeçalho oferece. */
+        const more = async () => {
+          const native = app.vault.getConfig("nativeMenus");
+          app.vault.setConfig("nativeMenus", false);
+          let opened = null;
+          leaf.view.onPaneMenu = function (menu, source) {
+            opened = menu;
+            return Object.getPrototypeOf(this).onPaneMenu.call(this, menu, source);
+          };
+          try {
+            [...bar.children].at(-1).click();
+            const menu = await until("menu do cabeçalho", () => document.querySelector(".menu .menu-item") && document.querySelector(".menu"));
+            const titles = [...menu.querySelectorAll(".menu-item")].map((m) => m.textContent);
+            return titles.join();
+          } finally {
+            delete leaf.view.onPaneMenu;
+            opened?.hide();
+            app.vault.setConfig("nativeMenus", native);
+          }
+        };
+        const ofAct = await more();
+        assert(ofAct.includes("Mover para…") && ofAct.endsWith("Excluir"), `menu da atividade: ${ofAct}`);
         await leaf.view.openItem(PROJECT);
         await at(PROJECT);
-        page.querySelector(".wi-tree-btn").click();
+        // com o cabeçalho à vista, a página não repete os botões
+        const header = document.body.hasClass("show-view-header");
+        try {
+          for (const on of [false, true]) {
+            document.body.toggleClass("show-view-header", on);
+            for (const sel of [".wi-tree-btn", ".wi-panel-head .wi-menu-btn"]) assert(page.querySelector(sel).isShown() !== on, `${sel} com o cabeçalho ${on ? "à vista" : "escondido"}`);
+          }
+        } finally {
+          document.body.toggleClass("show-view-header", header);
+        }
+        const ofProject = await more();
+        assert(ofProject.endsWith("Excluir projeto e itens…") && !ofProject.includes("painel lateral"), `menu do projeto: ${ofProject}`);
+        assert(bar.querySelectorAll('[aria-label="Mostrar o projeto no painel lateral"]').length === 1, "botão repetido no cabeçalho");
+        button().click();
         await until("árvore no painel", () => panel()?.page.project === PROJECT && row(PROJECT)?.matches(".wi-summary-root") && row(act));
         assert(!panel().contentEl.querySelector(".metadata-container") && marked() === PROJECT, `marcado: ${marked()}`);
         const [name, crumb] = [row(PROJECT).querySelector(".tree-item-inner"), panel().contentEl.querySelector(".wi-crumb")];
@@ -3158,6 +3195,10 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         assert(leaf.view.page.item === act, "escolher o projeto no painel mudou o hub");
         row(PROJECT).click();
         await at(PROJECT);
+        await leaf.view.openItem(null);
+        await until("hub sem item", () => leaf.view.page.item === null && !button());
+        const ofHub = await more();
+        assert(ofHub === "Abrir painel de projetos,Gerenciar status…", `menu do hub: ${ofHub}`);
       } finally {
         plugin.settings.itemPages = "panel";
         if (before.length) await panels()[0].setViewState(before[0]);
