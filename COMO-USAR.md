@@ -244,7 +244,8 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
   - Clique num item para abrir a página dele no hub (Cmd/Ctrl ou botão do meio: em outra aba) e na seta para ver o que há dentro. O item aberto fica marcado, e o que o contém se abre sozinho.
   - **Criar:** os botões do alto criam um projeto ou uma tarefa sem projeto. Para criar dentro de um item, botão direito nele → **Nova atividade**, **Nova tarefa** ou **Nova reunião** (hoje, das 09:00 às 10:00). Escreva o nome e Enter: a página dele abre.
   - **Renomear:** F2 ou botão direito. O menu traz também as outras ações do item.
-  - **Mover:** arraste para cima de outro item, ou para o espaço vazio para tirar de dentro de tudo. A ordem entre irmãos não muda por aqui.
+  - **Mover:** arraste para cima de outro item, ou para o espaço vazio para tirar de dentro de tudo. Parar em cima de um item recolhido o abre. A ordem entre irmãos não muda por aqui.
+  - **Vários de uma vez:** Alt+clique (Option no Mac) escolhe um a um e Shift+clique escolhe até ali. Arraste qualquer um deles para levar todos, ou use o botão direito para mover ou excluir. Esc desfaz a seleção.
   - Feitos e cancelados ficam apagados; o olho do alto os esconde. ↑ ↓ trocam de linha, ← → recolhem e abrem.
 - **Painel de projetos:** a tela inicial do painel lateral. Abre por `Cmd+P` → **Work Items: Abrir painel de projetos** ou por **Projetos**, no começo do caminho de qualquer item.
   - **Projetos** traz os que estão em aberto, e **Sem projeto**, os itens soltos. Clique no nome para abrir (com os itens abrindo no hub, vem a árvore do projeto) e na seta para ver o que há dentro; o botão ao lado do nome do grupo expande ou recolhe tudo. Os pausados, feitos e cancelados ficam recolhidos no fim de cada grupo.

@@ -5,14 +5,23 @@ import { LiveBlock } from "../blocks/items-block";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
 import type { Item, ItemType } from "../model/types";
+import { confirmDeleteMany, moveItem } from "../ui/actions";
 import { newMenu } from "../ui/menu";
-import { fillItemMenu, guard, orphanMark, typeIcon } from "./shared";
+import { fillItemMenu, guard, orphanMark, TYPE_ICON, typeIcon } from "./shared";
 
 export const EXPLORER_VIEW = "work-items-explorer";
 const TITLE = "Projetos e tarefas";
 /** Neste aparelho: o que está aberto e se os concluídos aparecem. */
 const KEY = "work-items-explorer";
-const DRAG_TYPE = "application/x-work-items-explorer";
+/** O tempo do explorador nativo. */
+const OPEN_AFTER_MS = 750;
+
+/** Parte interna do Obsidian: a etiqueta que segue o cursor. Conferida no 1.16.2; sem ela, arrastar continua funcionando. */
+interface DragManager {
+  onDragStart(e: DragEvent, dragged: { source: unknown; type: string; icon: string; title: string }): void;
+  setAction(text: string | null): void;
+}
+
 const NEW: Record<ItemType, string> = { project: "Novo projeto", activity: "Nova atividade", meeting: "Nova reunião", task: "Nova tarefa" };
 const TYPES: ItemType[] = ["project", "activity", "task", "meeting"];
 
@@ -60,11 +69,18 @@ class ExplorerTree extends LiveBlock {
   private field: Field | null = null;
   /** O item aberto no hub, na última vez em que ele mudou. */
   private current: string | null = null;
-  private dragged: string | null = null;
+  private dragged: string[] = [];
+  private hovered: HTMLElement | null = null;
+  private openTimer: number | null = null;
+  private readonly selected = new Set<string>();
+  /** De onde o Shift+clique conta. */
+  private anchor: string | null = null;
+  private readonly manager: DragManager | undefined;
   private readonly hideButton: HTMLElement;
 
   constructor(el: HTMLElement, plugin: WorkItemsPlugin, view: HTMLElement) {
     super(el, plugin, "", null);
+    this.manager = (plugin.app as { dragManager?: DragManager }).dragManager;
     const saved = (plugin.app.loadLocalStorage(KEY) ?? {}) as { open?: string[]; hideFinished?: boolean };
     this.open = new Set(Array.isArray(saved.open) ? saved.open : []);
     this.hideFinished = saved.hideFinished === true;
@@ -99,6 +115,7 @@ class ExplorerTree extends LiveBlock {
 
   override onload(): void {
     super.onload();
+    this.register(() => this.hover(null));
     this.register(this.plugin.followHub(() => this.reveal()));
   }
 
@@ -159,6 +176,12 @@ class ExplorerTree extends LiveBlock {
       menu.showAtMouseEvent(e);
     });
     this.acceptDrop(box, null);
+    box.addEventListener("click", (e) => {
+      if (e.target === box) this.clearSelection();
+    });
+    box.addEventListener("dragleave", (e) => {
+      if (!(e.relatedTarget instanceof Node && box.contains(e.relatedTarget))) this.hover(null);
+    });
   }
 
   /** Sem nada ainda: os dois jeitos de começar, por extenso. */
@@ -205,6 +228,7 @@ class ExplorerTree extends LiveBlock {
       attr: { "data-id": item.id, "data-level": String(level), "data-wi-key": `explorer:${item.id}`, tabindex: "0", role: "treeitem" },
     });
     row.toggleClass("is-active", item.id === this.current);
+    row.toggleClass("is-selected", this.selected.has(item.id));
     row.toggleClass("wi-explorer-finished", this.isFinished(item));
     if (folder) {
       row.addClass("mod-collapsible");
@@ -222,7 +246,9 @@ class ExplorerTree extends LiveBlock {
       row.createDiv({ cls: `tree-item-inner ${kind}-title-content`, text: item.title });
       orphanMark(row, index, item);
       row.draggable = true;
-      row.addEventListener("click", (e) => void plugin.openInHub(item.id, Keymap.isModEvent(e)));
+      row.addEventListener("click", (e) => {
+        if (!this.pick(e, item.id)) void plugin.openInHub(item.id, Keymap.isModEvent(e));
+      });
       row.addEventListener("auxclick", (e) => {
         if (e.button === 1) void plugin.openInHub(item.id, "tab");
       });
@@ -233,7 +259,7 @@ class ExplorerTree extends LiveBlock {
       });
       this.drag(row, item);
     }
-    this.acceptDrop(node, item.id);
+    this.acceptDrop(node, item, folder && !isOpen ? () => this.openHere(node, item, level) : undefined);
     if (isOpen) this.level(node.createDiv({ cls: "tree-item-children nav-folder-children" }), inside, item.id, level + 1);
   }
 
@@ -271,6 +297,7 @@ class ExplorerTree extends LiveBlock {
       rows[rows.findIndex((r) => r.dataset.id === item.id) + by]?.focus();
     };
     if (e.key === "Enter") void this.plugin.openInHub(item.id, Keymap.isModEvent(e));
+    else if (e.key === "Escape" && this.selected.size) this.clearSelection();
     else if (e.key === "ArrowDown") step(1);
     else if (e.key === "ArrowUp") step(-1);
     else if (e.key === "ArrowRight" && open !== null) open ? step(1) : this.fold(item.id, true);
@@ -285,6 +312,12 @@ class ExplorerTree extends LiveBlock {
 
   private menu(item: Item): Menu {
     const menu = newMenu();
+    const items = this.group(item);
+    if (items.length > 1) {
+      menu.addItem((m) => m.setTitle(`Mover ${items.length} itens para…`).setIcon("folder-input").onClick(() => moveItem(this.plugin, ...items)));
+      menu.addItem((m) => m.setTitle(`Excluir ${items.length} itens…`).setIcon("trash-2").setWarning(true).onClick(() => confirmDeleteMany(this.plugin, items)));
+      return menu;
+    }
     this.newItems(menu, item.id);
     menu.addSeparator();
     menu.addItem((m) => m.setTitle("Abrir em nova aba").setIcon("file-plus-2").onClick(() => void this.plugin.openInHub(item.id, "tab")));
@@ -374,60 +407,120 @@ class ExplorerTree extends LiveBlock {
     });
   }
 
-  // ---------- arrastar ----------
+  // ---------- selecionar e arrastar ----------
+
+  /** Como no nativo: Alt+clique põe ou tira da seleção, Shift+clique leva até ali. Devolve se o clique era para isso. */
+  private pick(e: MouseEvent, id: string): boolean {
+    if (!Keymap.isModEvent(e) && (e.altKey || e.shiftKey)) {
+      if (e.shiftKey) {
+        const ids = this.rows().map((r) => r.dataset.id ?? "");
+        const from = ids.indexOf(this.anchor ?? this.current ?? id);
+        const to = ids.indexOf(id);
+        for (const other of ids.slice(Math.min(from < 0 ? to : from, to), Math.max(from, to) + 1)) this.selected.add(other);
+      } else {
+        if (!this.selected.delete(id)) this.selected.add(id);
+        this.anchor = id;
+      }
+      this.markSelected();
+      return true;
+    }
+    this.anchor = id;
+    this.clearSelection();
+    return false;
+  }
+
+  private clearSelection(): void {
+    this.selected.clear();
+    this.markSelected();
+  }
+
+  private markSelected(): void {
+    for (const row of this.rows()) row.toggleClass("is-selected", this.selected.has(row.dataset.id ?? ""));
+  }
+
+  /** A seleção, na ordem da tela, se o item faz parte dela; senão, só ele. O que está dentro de outro já vai com ele. */
+  private group(item: Item): Item[] {
+    if (!this.selected.has(item.id)) return [item];
+    return this.plugin.store.index.topmost(this.rows().map((r) => r.dataset.id ?? "").filter((id) => this.selected.has(id)));
+  }
 
   private drag(row: HTMLElement, item: Item): void {
     row.addEventListener("dragstart", (e) => {
       if (!e.dataTransfer) return;
-      e.dataTransfer.setData(DRAG_TYPE, item.id);
-      e.dataTransfer.setData("text/plain", item.title);
+      if (!this.selected.has(item.id)) this.clearSelection();
+      const items = this.group(item);
+      this.dragged = items.map((i) => i.id);
+      const title = items.length === 1 ? item.title : `${items.length} itens`;
+      e.dataTransfer.setData("text/plain", items.map((i) => i.title).join("\n"));
       e.dataTransfer.effectAllowed = "move";
-      this.dragged = item.id;
-      row.addClass("is-being-dragged");
+      this.manager?.onDragStart(e, { source: this, type: "work-items", icon: items.length === 1 ? TYPE_ICON[item.type] : "lucide-files", title });
+      for (const r of this.rows()) r.toggleClass("is-being-dragged", this.dragged.includes(r.dataset.id ?? ""));
       this.containerEl.addClass("wi-drag-active");
     });
     row.addEventListener("dragend", () => {
-      this.dragged = null;
-      row.removeClass("is-being-dragged");
+      this.dragged = [];
+      this.hover(null);
+      for (const r of this.rows()) r.removeClass("is-being-dragged");
       this.containerEl.removeClass("wi-drag-active");
-      this.unmarkDrop();
       // é no pointerup que o bloco aplica a atualização que ficou esperando
       this.containerEl.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     });
   }
 
-  private unmarkDrop(): void {
-    this.containerEl.querySelectorAll(".is-being-dragged-over").forEach((x) => x.removeClass("is-being-dragged-over"));
+  /** O lugar sob o cursor. Parado em cima de um item recolhido, ele se abre; `open` faz isso. */
+  private hover(el: HTMLElement | null, open?: () => void): void {
+    if (this.hovered === el) return;
+    this.hovered?.removeClass("is-being-dragged-over");
+    this.hovered = el;
+    if (this.openTimer !== null) window.clearTimeout(this.openTimer);
+    this.openTimer = el && open ? window.setTimeout(open, OPEN_AFTER_MS) : null;
+  }
+
+  /** Abre no lugar, sem redesenhar: a linha arrastada não pode sair do DOM no meio do arraste. */
+  private openHere(node: HTMLElement, item: Item, level: number): void {
+    if (!this.dragged.length || this.open.has(item.id)) return;
+    this.open.add(item.id);
+    this.save();
+    node.removeClass("is-collapsed");
+    node.querySelector(".collapse-icon")?.removeClass("is-collapsed");
+    this.level(node.createDiv({ cls: "tree-item-children nav-folder-children" }), this.plugin.store.index.children(item.id), item.id, level + 1);
+    const box = node.closest<HTMLElement>(".nav-files-container");
+    if (box) this.stretch(box);
+    this.schedule(); // o resto da linha se acerta quando o arraste acabar
   }
 
   /** Soltar em cima de um item põe dentro dele; no espaço vazio, fora de tudo. A ordem não muda por aqui. */
-  private acceptDrop(el: HTMLElement, parent: string | null): void {
+  private acceptDrop(el: HTMLElement, parent: Item | null, open?: () => void): void {
     const { store } = this.plugin;
-    const fits = (id: string) => {
-      const item = store.get(id);
-      if (!item || item.parent_id === parent) return false;
-      return store.index.canMove(id, parent).ok || (item.type === "activity" && store.index.canMove(id, parent, "task").ok);
+    const to = parent?.id ?? null;
+    /** Os que mudam de lugar; vazio se algum não puder ir. */
+    const moving = () => {
+      const { index } = store;
+      const ids = this.dragged.filter((id) => store.get(id) && store.get(id)?.parent_id !== to);
+      const fits = this.dragged.every((id) => index.canMove(id, to).ok || (store.get(id)?.type === "activity" && index.canMove(id, to, "task").ok));
+      return fits ? ids : [];
     };
     el.addEventListener("dragover", (e) => {
-      if (!this.dragged) return;
-      e.stopPropagation();
-      this.unmarkDrop();
-      if (!fits(this.dragged)) return;
+      if (!this.dragged.length || e.defaultPrevented) return;
+      const fits = moving().length > 0;
+      this.hover(el, open);
+      el.toggleClass("is-being-dragged-over", fits);
+      // o de fora não responde pelo de dentro; o evento segue, porque é dele que a etiqueta acompanha o cursor
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      el.addClass("is-being-dragged-over");
+      if (e.dataTransfer) e.dataTransfer.dropEffect = fits ? "move" : "none";
+      if (fits) this.manager?.setAction(parent ? `Mover para "${parent.title}"` : "Tirar de dentro de tudo");
     });
     el.addEventListener("drop", (e) => {
-      const id = this.dragged;
-      if (!id) return;
-      e.stopPropagation();
-      if (!fits(id)) return;
+      if (!this.dragged.length || e.defaultPrevented) return;
       e.preventDefault();
-      const moved = guard(() => store.reorder(id, parent, Infinity));
-      if (!moved) return;
-      if (moved.converted) new Notice(`"${moved.item.title}" virou tarefa: atividade só fica direto num projeto.`);
-      if (parent) {
-        this.open.add(parent);
+      const ids = moving();
+      if (!ids.length) return;
+      const converted = guard(() => store.reorderMany(ids, to, Infinity));
+      if (converted === undefined) return;
+      if (converted) new Notice(`${converted === 1 ? "Uma atividade virou tarefa" : `${converted} atividades viraram tarefas`}: atividade só fica direto num projeto.`);
+      this.clearSelection();
+      if (to) {
+        this.open.add(to);
         this.save();
       }
     });

@@ -207,7 +207,7 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   task: "Tarefa",
 };
 
-const TYPE_ICON: Record<ItemType, string> = {
+export const TYPE_ICON: Record<ItemType, string> = {
   project: "folder-kanban",
   activity: "layers",
   meeting: "calendar-clock",
