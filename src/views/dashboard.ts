@@ -1,7 +1,7 @@
 // Início: cartões com o que pede atenção. Só mostra e abre; editar é no painel lateral, e criar é numa janela.
 import { setIcon } from "obsidian";
-import { addDays } from "../model/dates";
-import { WEEK_DAYS, dashboard, dateWithin, relativeDay, type Group } from "../model/dashboard";
+import { addDays, dayOf } from "../model/dates";
+import { STALE_DAYS, WEEK_DAYS, dashboard, dateWithin, relativeDay, type Group } from "../model/dashboard";
 import type { Insight } from "../model/insights";
 import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
@@ -56,7 +56,7 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
     if (value) parent.createSpan({ cls: `wi-dash-date${late ? " wi-late" : ""}`, text: relativeDay(value, today) });
   };
 
-  const listCard = (key: string, name: string, items: Item[], empty: string, dateOf: (i: Item) => string | null) => {
+  const listCard = (key: string, name: string, items: Item[], empty: string, dateOf: (i: Item) => string | null, late = (i: Item) => isOverdue(index, i, today)) => {
     const { box, head, list } = card(key, name, items.length);
     for (const item of items.slice(0, MAX_ROWS)) {
       const row = list.createDiv({ cls: "wi-dash-row" });
@@ -66,12 +66,12 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
       const path = shortPath(index, item);
       if (path) text.createDiv({ cls: "wi-dash-path", text: path });
       orphanMark(row, index, item);
-      date(row, dateOf(item), isOverdue(index, item, today));
+      date(row, dateOf(item), late(item));
       opensInPanel(row, item, ctx);
     }
     if (!items.length) list.createDiv({ cls: "wi-dash-empty", text: empty });
     more(box, name, items);
-    return { head };
+    return { box, head };
   };
 
   const open = (name: string, items: Item[]) => new DayListModal(plugin.app, plugin, name, items).open();
@@ -148,6 +148,11 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
   listCard("overdue", "Atrasados", data.overdue, "Nada atrasado.", (i) => i.end);
   listCard("week", `Próximos ${WEEK_DAYS} dias`, data.week, "Nada marcado.", (i) => dateWithin(i, addDays(today, 1), addDays(today, WEEK_DAYS)));
   listCard("doing", "Fazendo", data.doing, "Nada em andamento.", (i) => i.end);
-  listCard("blocked", "Bloqueados", data.blocked, "Nada bloqueado.", (i) => i.end);
+  // a data é a da última alteração: não é atraso
+  const touched = new Map(data.stale.map((s) => [s.item, s.touched]));
+  const { box: stale } = listCard("stale", "Parados", data.stale.map((s) => s.item), "Nada parado.", (i) => dayOf(touched.get(i) ?? i.updated), () => false);
+  stale.title = `Já começaram, e nada mudou neles há ${STALE_DAYS} dias ou mais. A data é a da última alteração.`;
   listCard("openEnded", "Sem prazo", data.openEnded, "Tudo tem prazo.", (i) => i.start);
+  const { box: finished } = listCard("finished", `Feitos nos últimos ${WEEK_DAYS} dias`, data.finished, "Nada concluído no período.", (i) => i.done_at && dayOf(i.done_at));
+  finished.addClass("wi-dash-wide");
 }

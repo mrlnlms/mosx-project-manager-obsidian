@@ -2101,12 +2101,15 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await until("ainda atrasa", late);
         set(row(A).querySelector("select"), "done");
         await until("feito não atrasa", () => !late());
+        store.update(task.id, { status: "done" });
+        await until("nos feitos da semana", () => el.querySelector(`[data-card="finished"] [data-id="${task.id}"]`));
+        store.update(task.id, { status: A });
         row(A).querySelector('[data-color="pink"]').click();
         await until("cor nova", () => legend(A)?.querySelector(".wi-own-pink"));
         set(row(A).querySelector("input"), B);
         await until("nome novo", () => row(B) && !row(A) && legend(B)?.querySelector(".wi-own-pink"));
         assert(store.get(task.id).status === B && plugin.statusLook(B).done && plugin.hub.config.includes(B) && !plugin.hub.config.includes(A), "o nome antigo ficou em algum lugar");
-        await until("nome novo no arquivo", async () => (await disk(task.id)).status === B);
+        await until("nome novo no arquivo", async () => (await disk(task.id))?.status === B);
         assert(!plugin.renameStatus(B, "feito") && store.get(task.id).status === B, "aceitou um nome repetido");
         h.selectView("Quadro");
         await until("coluna com a cor", () => el.querySelector(`.wi-board > [data-column="${B}"] .wi-board-dot.wi-own-pink`) && el.querySelector(`.wi-board > [data-column="${B}"] [data-id="${task.id}"]`));

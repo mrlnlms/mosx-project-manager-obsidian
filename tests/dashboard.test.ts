@@ -11,7 +11,7 @@ async function board(lines: string[], rootId: string | null = null) {
   const items = rootId ? store.index.subtree(rootId) : store.index.all();
   const d = dashboard(store.index, items, rootId, TODAY);
   const ids = (l: { id: string }[]) => l.map((i) => i.id);
-  return { groups: d.groups.map((g) => [g.item.id, g.done, g.total, g.overdue]), overdue: ids(d.overdue), today: ids(d.today), week: ids(d.week), doing: ids(d.doing), blocked: ids(d.blocked), openEnded: ids(d.openEnded) };
+  return { groups: d.groups.map((g) => [g.item.id, g.done, g.total, g.overdue]), overdue: ids(d.overdue), today: ids(d.today), week: ids(d.week), doing: ids(d.doing), openEnded: ids(d.openEnded) };
 }
 
 describe("Início", () => {
@@ -31,7 +31,7 @@ describe("Início", () => {
     ]);
     expect(d).toEqual({
       groups: [], overdue: ["tsk-antigo", "tsk-ontem"], today: ["tsk-hoje", "mtg-hoje"], week: ["tsk-amanha", "tsk-limite"],
-      doing: ["tsk-antigo"], blocked: ["tsk-solta"], openEnded: ["tsk-comecou", "tsk-solta"],
+      doing: ["tsk-antigo"], openEnded: ["tsk-comecou", "tsk-solta"],
     });
   });
 
@@ -63,6 +63,41 @@ describe("Início", () => {
     const { groups, byStatus } = dashboard(store.index, store.index.all(), null, TODAY);
     expect(groups.map((g) => [g.item.id, g.alerts[0]?.tone])).toEqual([["prj-mal", "bad"], ["prj-olhar", "warn"], ["prj-dia", undefined]]);
     expect([...byStatus].map(([s, items]) => [s, items.length])).toEqual([["todo", 2], ["blocked", 1]]);
+  });
+
+  it("prazo vencido vem antes, do mais antigo ao mais novo, por mais avisos que o outro tenha", async () => {
+    const d = await board([
+      line("prj-novo", { type: "project", end: "2026-12-16" }),
+      line("tsk-a", { parent_id: "prj-novo", end: "2026-12-01" }),
+      line("prj-antigo", { type: "project", end: "2026-11-15" }),
+      line("tsk-b", { parent_id: "prj-antigo", end: "2026-11-10", status: "done" }),
+      line("tsk-c", { parent_id: "prj-antigo", start: "2026-11-01", end: "2026-11-15", status: "cancelled" }),
+      line("prj-prazo", { type: "project", end: "2027-01-30" }),
+      line("tsk-d", { parent_id: "prj-prazo", end: "2026-12-01" }),
+    ]);
+    expect(d.groups.map(([id]) => id)).toEqual(["prj-antigo", "prj-novo", "prj-prazo"]);
+  });
+
+  it("parados: já começaram e nada mudou, nem dentro; feitos: só os da última semana, o mais recente antes", async () => {
+    const at = (day: string) => `2026-12-${day}T10:00:00`;
+    const { store } = await makeStore(
+      [
+        line("tsk-esquecida", { status: "blocked", updated: at("02") }),
+        line("tsk-limite", { status: "doing", updated: at("08") }),
+        line("tsk-ontem", { status: "doing", updated: at("09") }),
+        line("tsk-nova", { status: "todo", updated: at("01") }),
+        line("act-viva", { type: "activity", parent_id: "prj-p", status: "doing", updated: at("01") }),
+        line("prj-p", { type: "project", status: "doing", updated: at("01") }),
+        line("tsk-dentro", { parent_id: "act-viva", updated: at("17") }),
+        line("tsk-feita", { status: "done", done_at: at("12") }),
+        line("tsk-hoje", { status: "done", done_at: at("18") }),
+        line("tsk-velha", { status: "done", done_at: at("11") }),
+        line("tsk-sem-registro", { status: "done" }),
+      ].join("\n") + "\n",
+    );
+    const { stale, finished } = dashboard(store.index, store.index.all(), null, TODAY);
+    expect(stale.map((s) => s.item.id)).toEqual(["tsk-esquecida", "tsk-limite"]);
+    expect(finished.map((i) => i.id)).toEqual(["tsk-hoje", "tsk-feita"]);
   });
 
   it("datas por extenso", () => {

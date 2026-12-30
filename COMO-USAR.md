@@ -128,8 +128,10 @@ Sem o Gantt: **⋯** na linha → **Adicionar dependência…**, ou o **+** do c
 Primeira visualização do hub e de um arquivo `.base` de itens novo, e `view: dashboard` nos blocos. São cartões com o que está em aberto:
 
 - **Tarefas e reuniões:** quantas há em cada status. A barra dá a proporção; clique num status para ver a lista. O botão à direita abre a janela **Status**.
-- **Projetos:** quantos estão com problema, quantos vale olhar e quantos estão em dia (clique para ver a lista). Abaixo, os que precisam de atenção, do mais urgente ao menos, com a frase principal da leitura do cronograma; **+N** diz quantas outras há, na dica e no painel lateral. Dentro de um projeto, o cartão mostra as atividades dele.
-- **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem prazo:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período. Sem prazo traz o que não tem fim: primeiro o que já tem início, com essa data ao lado, e depois o que não tem data nenhuma.
+- **Projetos:** quantos estão com problema, quantos vale olhar e quantos estão em dia (clique para ver a lista). Abaixo, os que precisam de atenção, os de prazo vencido há mais tempo primeiro, com a frase principal da leitura do cronograma; **+N** diz quantas outras há, na dica e no painel lateral. Dentro de um projeto, o cartão mostra as atividades dele.
+- **Parados:** o que já começou (Fazendo, Bloqueado ou um status seu em aberto) e não teve nenhuma alteração há 10 dias ou mais. A data ao lado é a da última alteração, de qualquer tipo. Uma atividade não está parada se algo dentro dela mudou. Reuniões não entram.
+- **Feitos nos últimos 7 dias:** o mais recente primeiro. Só entra o que foi marcado como feito depois que o plugin passou a guardar essa data.
+- **Hoje, Atrasados, Próximos 7 dias, Fazendo e Sem prazo:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período. Sem prazo traz o que não tem fim: primeiro o que já tem início, com essa data ao lado, e depois o que não tem data nenhuma.
 
 Clique numa linha para editar no painel lateral; o botão direito traz as ações. Cada cartão mostra até 6 linhas, e **Mais N** abre a lista inteira. **+ Adicionar** (nas bases e no hub, **New**) abre uma janela com nome, tipo, onde fica, status, datas e descrição; só o nome é obrigatório, e Enter cria.
 
