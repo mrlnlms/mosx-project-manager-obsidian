@@ -2927,7 +2927,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       await leaf.setViewState({ type: "work-items-hub", active: true });
       await until("hub antigo", () => leaf.view.getDisplayText() === "Hub antigo" && leaf.view.contentEl.querySelector(".wi-hub-filters"));
     });
-    await check("painel: o caminho leva ao pai ali mesmo e o sumário volta ao filho; projeto não tem caminho", async () => {
+    await check("painel: o caminho leva ao pai ali mesmo e o sumário volta ao filho; o projeto leva à tela inicial", async () => {
       const child = store.children(act)[0];
       await leaf.setViewState({ type: "work-items-item", active: true, state: { item: child.id } });
       const el = leaf.view.containerEl;
@@ -2940,10 +2940,10 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       [...el.querySelectorAll(".wi-panel-path a")].at(-1).click();
       // o Obsidian ignora uma troca pedida no mesmo instante em que faz outra
       await until("pai no painel", () => !panel.working && top.querySelector(".wi-item-title")?.value === store.get(act).title);
-      top.querySelector(".wi-panel-path a").click();
       const project = store.index.projectOf(act);
+      [...top.querySelectorAll(".wi-panel-path a")].at(-1).click();
       await until("projeto no painel", () => top.querySelector(".wi-item-title")?.value === project.title);
-      assert(!top.querySelector(".wi-crumbs") && top.querySelector(".wi-panel-head .wi-menu-btn"), "sobrou caminho ou faltou o menu");
+      assert([...top.querySelectorAll(".wi-panel-path a")].map((a) => a.textContent).join() === "Projetos" && top.querySelector(".wi-panel-head .wi-menu-btn"), "caminho do projeto ou menu");
       await until("troca terminada", () => !panel.working);
       const rows = [...top.querySelectorAll(".wi-summary-list > .tree-item > [data-id]")].map((r) => r.dataset.id);
       assert(rows.join() === store.children(project.id).map((i) => i.id).join(), `sumário: ${rows.join()}`);
@@ -2965,6 +2965,79 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       await until("avançou pelo sumário", () => !panel.working && top.querySelector(".wi-item-title")?.value === store.get(act).title);
       assert(top.querySelector(`.wi-summary [data-id="${child.id}"]`), "o filho não está no sumário");
       if (kept) await panel.setViewState(kept);
+    });
+    await check("painel, tela inicial: projetos e itens sem projeto; criar um projeto o abre; o caminho volta", async () => {
+      await leaf.setViewState({ type: "work-items-item", active: true, state: { item: null } });
+      const panel = app.workspace.getLeavesOfType("work-items-item")[0];
+      const kept = panel === leaf ? null : panel.getViewState();
+      if (kept) await panel.setViewState({ type: "work-items-item", state: { item: null } });
+      const top = panel.view.containerEl;
+      const made = [];
+      const group = (type) => top.querySelector(`.wi-home-group[data-group="${type}"]`);
+      const ids = (type) => [...group(type).querySelectorAll(":scope > .tree-item > [data-id]")].map((r) => r.dataset.id).join();
+      const write = (text) => {
+        const input = top.querySelector(".wi-home-draft");
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return input;
+      };
+      const press = (input, key) => input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      const added = (title) => {
+        const item = store.index.all().find((i) => i.title === title);
+        if (item) made.push(item.id);
+        return item;
+      };
+      try {
+        await until("tela inicial", () => group("project"));
+        assert(!top.querySelector(".wi-crumbs"), "a tela inicial tem caminho");
+        const open = (project) => store.index.roots().filter((i) => (i.type === "project") === project && store.index.isOpen(i.status)).map((i) => i.id).join();
+        assert(ids("project") === open(true) && ids("task") === open(false), "a lista não bate com os itens");
+        const total = store.index.roots().length;
+        for (const b of top.querySelectorAll(".wi-home-closed")) b.click();
+        assert(top.querySelectorAll(".wi-home-group [data-id]").length === total, "faltam os pausados, feitos e cancelados");
+        for (const b of top.querySelectorAll(".wi-home-closed")) b.click();
+
+        const loose = store.create({ type: "task", title: "Smoke solta com algo dentro" });
+        made.push(loose.id);
+        store.create({ type: "task", title: "Smoke de dentro", parent_id: loose.id });
+        await until("item solto com algo dentro", () => ids("task").includes(loose.id));
+        for (const type of ["project", "task"]) {
+          const roots = store.index.roots().filter((i) => (i.type === "project") === (type === "project") && store.index.isOpen(i.status));
+          const every = roots.reduce((n, i) => n + 1 + store.index.subtree(i.id).length, 0);
+          const rows = () => group(type).querySelectorAll("[data-id]").length;
+          const all = () => group(type).querySelector(".wi-summary-all");
+          if (all().getAttribute("aria-label") === "Recolher tudo") all().click();
+          assert(rows() === roots.length, `${type}: recolhido com ${rows()} linhas`);
+          all().click();
+          assert(rows() === every && all().getAttribute("aria-label") === "Recolher tudo", `${type}: ${rows()} de ${every} linhas`);
+          all().click();
+          assert(rows() === roots.length, `${type}: não recolheu`);
+        }
+
+        group("task").querySelector(".wi-add-child-btn").click();
+        press(write("Smoke tarefa solta"), "Enter");
+        const task = added("Smoke tarefa solta");
+        assert(task && task.type === "task" && task.parent_id === null, "não criou a tarefa solta");
+        await until("tarefa na lista", () => ids("task").includes(task.id));
+        assert(top.querySelector(".wi-home-draft")?.value === "", "o campo não ficou para outra tarefa");
+        press(write("Smoke descartada"), "Escape");
+        assert(!added("Smoke descartada") && !top.querySelector(".wi-home-draft"), "Esc gravou ou não fechou");
+
+        group("project").querySelector(".wi-add-child-btn").click();
+        press(write("Smoke projeto novo"), "Enter");
+        const project = added("Smoke projeto novo");
+        assert(project?.type === "project" && !project.note, "não criou o projeto");
+        await until("projeto aberto", () => !panel.working && top.querySelector(".wi-item-title")?.value === project.title);
+        top.querySelector(".wi-panel-path a").click();
+        await until("de volta", () => !panel.working && group("project") && ids("project").includes(project.id));
+        top.querySelector(`[data-id="${task.id}"]`).click();
+        await until("tarefa aberta", () => !panel.working && top.querySelector(".wi-item-title")?.value === task.title);
+        store.remove(task.id);
+        await until("aviso com o caminho", () => top.querySelector(".wi-empty") && top.querySelector(".wi-panel-path a"));
+      } finally {
+        for (const id of new Set(made)) if (store.get(id)) store.remove(id);
+        if (kept) await panel.setViewState(kept);
+      }
     });
     await check("descrição: editor Markdown grava ao sair, sem redesenhar enquanto se digita", async () => {
       await leaf.setViewState({ type: "work-items-item", active: true, state: { item: act } });

@@ -33,26 +33,14 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
 
   const fill = () => {
     list.empty();
-    branch(list, item, 1);
+    itemRows(list, index.children(item.id), ctx, today, { open: state.open, isOpen });
   };
   if (parents.length) {
-    const b = head.createEl("button", { cls: "wi-icon-btn clickable-icon wi-summary-all" });
-    const sync = () => {
-      const open = parents.some((p) => isOpen(p, index.pathOf(p.id).ancestors.length - index.pathOf(item.id).ancestors.length));
-      setIcon(b, open ? "chevrons-down-up" : "chevrons-up-down");
-      b.setAttr("aria-label", open ? "Recolher tudo" : "Expandir tudo");
-      return open;
-    };
-    sync();
-    // a seta de uma linha pode ter mudado o que o botão faz
-    b.addEventListener("pointerenter", sync);
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = !sync();
+    const anyOpen = () => parents.some((p) => isOpen(p, index.pathOf(p.id).ancestors.length - index.pathOf(item.id).ancestors.length));
+    toggleAllButton(head, anyOpen, (open) => {
       for (const p of parents) state.open.set(p.id, open);
       if (state.closed) toggle();
       fill();
-      sync();
     });
   }
   const show = () => {
@@ -70,57 +58,85 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
   });
   show();
   fill();
+}
 
-  function branch(el: HTMLElement, of: Item, level: number): void {
-    for (const child of index.children(of.id)) {
-      const node = el.createDiv({ cls: "tree-item" });
-      const row = node.createDiv({ cls: `tree-item-self is-clickable wi-summary-row wi-status-${statusKey(ctx.plugin, child.status)}` });
-      const kids = index.children(child.id).length > 0;
-      if (kids) {
-        row.addClass("mod-collapsible");
-        const arrow = collapseIcon(row);
-        let box: HTMLElement | null = null;
-        // os filhos só entram na tela quando abertos
-        const set = (open: boolean) => {
-          arrow.toggleClass("is-collapsed", !open);
-          row.setAttr("aria-expanded", String(open));
-          box?.remove();
-          box = open ? node.createDiv({ cls: `tree-item-children${level >= DEEP ? " wi-deep" : ""}` }) : null;
-          if (box) branch(box, child, level + 1);
-        };
-        const flip = (open: boolean) => {
-          state.open.set(child.id, open);
-          set(open);
-        };
-        arrow.addEventListener("click", (e) => {
-          e.stopPropagation();
-          flip(!box);
-        });
-        row.addEventListener("keydown", (e) => {
-          if (e.key === "ArrowRight" && !box) flip(true);
-          else if (e.key === "ArrowLeft" && box) flip(false);
-          else return;
-          e.preventDefault();
-        });
-        set(isOpen(child, level));
-      }
-      const name = row.createDiv({ cls: "tree-item-inner" });
-      typeIcon(name, child.type).setAttr("aria-label", `${TYPE_LABEL[child.type]} · ${statusLabel(child.status)}`);
-      name.createSpan({ cls: "wi-summary-title", text: child.title });
-      orphanMark(name, index, child);
+/** Botão que recolhe tudo, se algo está aberto, ou expande tudo. */
+export function toggleAllButton(head: HTMLElement, anyOpen: () => boolean, setAll: (open: boolean) => void): HTMLElement {
+  const b = head.createEl("button", { cls: "wi-icon-btn clickable-icon wi-summary-all" });
+  const sync = () => {
+    const open = anyOpen();
+    setIcon(b, open ? "chevrons-down-up" : "chevrons-up-down");
+    b.setAttr("aria-label", open ? "Recolher tudo" : "Expandir tudo");
+    return open;
+  };
+  sync();
+  // a seta de uma linha pode ter mudado o que o botão faz
+  b.addEventListener("pointerenter", sync);
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setAll(!sync());
+    sync();
+  });
+  return b;
+}
 
-      const flair = row.createDiv({ cls: "tree-item-flair-outer" });
-      const done = progress(index, child, today);
-      if (done.total) flair.createSpan({ cls: "tree-item-flair", text: `${done.done}/${done.total}`, attr: { "aria-label": `${done.done} de ${done.total} feitos` } });
-      const date = child.end ?? child.start;
-      if (date && !index.isDone(child.status) && child.status !== "cancelled")
-        flair.createSpan({ cls: `tree-item-flair${isOverdue(index, child, today) ? " wi-late" : ""}`, text: relativeDay(date, today) });
-      opensInPanel(row, child, ctx);
+interface RowState {
+  /** O que foi aberto ou fechado à mão. */
+  open: Map<string, boolean>;
+  isOpen: (item: Item, level: number) => boolean;
+}
+
+/** Linhas da árvore: clique abre o item, a seta mostra o que está dentro. */
+export function itemRows(el: HTMLElement, items: Item[], ctx: MenuContext, today: string, state: RowState, level = 1): void {
+  const { index } = ctx.plugin.store;
+  for (const child of items) {
+    const node = el.createDiv({ cls: "tree-item" });
+    const row = node.createDiv({ cls: `tree-item-self is-clickable wi-summary-row wi-status-${statusKey(ctx.plugin, child.status)}` });
+    const kids = index.children(child.id).length > 0;
+    if (kids) {
+      row.addClass("mod-collapsible");
+      const arrow = collapseIcon(row);
+      let box: HTMLElement | null = null;
+      // os filhos só entram na tela quando abertos
+      const set = (open: boolean) => {
+        arrow.toggleClass("is-collapsed", !open);
+        row.setAttr("aria-expanded", String(open));
+        box?.remove();
+        box = open ? node.createDiv({ cls: `tree-item-children${level >= DEEP ? " wi-deep" : ""}` }) : null;
+        if (box) itemRows(box, index.children(child.id), ctx, today, state, level + 1);
+      };
+      const flip = (open: boolean) => {
+        state.open.set(child.id, open);
+        set(open);
+      };
+      arrow.addEventListener("click", (e) => {
+        e.stopPropagation();
+        flip(!box);
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" && !box) flip(true);
+        else if (e.key === "ArrowLeft" && box) flip(false);
+        else return;
+        e.preventDefault();
+      });
+      set(state.isOpen(child, level));
     }
+    const name = row.createDiv({ cls: "tree-item-inner" });
+    typeIcon(name, child.type).setAttr("aria-label", `${TYPE_LABEL[child.type]} · ${statusLabel(child.status)}`);
+    name.createSpan({ cls: "wi-summary-title", text: child.title });
+    orphanMark(name, index, child);
+
+    const flair = row.createDiv({ cls: "tree-item-flair-outer" });
+    const done = progress(index, child, today);
+    if (done.total) flair.createSpan({ cls: "tree-item-flair", text: `${done.done}/${done.total}`, attr: { "aria-label": `${done.done} de ${done.total} feitos` } });
+    const date = child.end ?? child.start;
+    if (date && !index.isDone(child.status) && child.status !== "cancelled")
+      flair.createSpan({ cls: `tree-item-flair${isOverdue(index, child, today) ? " wi-late" : ""}`, text: relativeDay(date, today) });
+    opensInPanel(row, child, ctx);
   }
 }
 
-function collapseIcon(row: HTMLElement): HTMLElement {
+export function collapseIcon(row: HTMLElement): HTMLElement {
   const icon = row.createDiv({ cls: "tree-item-icon collapse-icon" });
   setIcon(icon, "right-triangle");
   return icon;

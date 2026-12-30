@@ -60,6 +60,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Horário de tarefa (`slots`) é tempo reservado, separado do prazo: nunca muda `start`, `end`, planejado ou folga. Só tarefa mostra; outros tipos guardam, e o projeto com nota os leva no frontmatter, como textos `início/fim`. O horário inválido no arquivo é preservado (`extra.slots`).
 - O Ano conta prazos e reuniões do dia, nunca o período inteiro, que pintaria tudo.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
+- O painel lateral sem item é a tela inicial (`views/item-home.ts`): projetos e itens sem projeto. Todo caminho no painel começa nela.
 - Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início e nos modos Ano e Lista do calendário, que abrem uma janela (`ui/new-item.ts`).
 - Fora do escopo: sincronização própria, recorrência, anexos, multiusuário.
 

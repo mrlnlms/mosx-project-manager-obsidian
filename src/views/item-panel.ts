@@ -1,4 +1,4 @@
-// Painel lateral de edição: abre pela seta na tabela ou pelo clique no calendário e no Gantt e acompanha as mudanças do store.
+// Painel lateral: a tela inicial com os projetos (item-home.ts) ou um item para editar. Acompanha as mudanças do store.
 import { ItemView, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { LiveBlock } from "../blocks/items-block";
 import type WorkItemsPlugin from "../main";
@@ -6,8 +6,9 @@ import { formatDate } from "../model/dates";
 import type { Item } from "../model/types";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { ITEM_VIEW, addChildButtons, editItem, openNote } from "../ui/actions";
+import { ITEM_VIEW, addChildButtons, openNote, openPanel } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
+import { renderHome, type HomeState } from "./item-home";
 import { renderInsights } from "./item-insights";
 import { renderSummary, type SummaryState } from "./item-summary";
 import { emptyState, menuButton, orphanMark, type MenuContext } from "./shared";
@@ -23,25 +24,30 @@ class ItemPanelBlock extends LiveBlock {
 
   private readonly summary: SummaryState = { closed: false, open: new Map() };
 
+  readonly home: HomeState = { open: new Map(), closedShown: new Set(), draft: null };
+
   protected draw(el: HTMLElement): void {
     const { store } = this.plugin;
-    const item = this.itemId ? store.get(this.itemId) : undefined;
-    if (!item) {
-      emptyState(el, this.itemId ? "Este item não existe mais." : "Clique na seta ao lado do nome de um item para editar aqui.");
+    if (!this.itemId) {
+      renderHome(el, this.menu, formatDate(new Date()), this.home, () => this.render());
       return;
     }
-    const { ancestors } = store.index.pathOf(item.id);
-    if (ancestors.length) {
-      const crumbs = el.createDiv({ cls: "wi-crumbs wi-panel-path" });
-      ancestors.forEach((a, i) => {
-        if (i) crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
-        const link = crumbs.createEl("a", { cls: "wi-crumb", text: a.title, href: "#" });
-        link.addEventListener("click", (e) => {
-          e.preventDefault();
-          void editItem(this.plugin, a);
-        });
+    const crumbs = el.createDiv({ cls: "wi-crumbs wi-panel-path" });
+    const crumb = (text: string, id: string | null) => {
+      if (id) crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
+      const link = crumbs.createEl("a", { cls: "wi-crumb", text, href: "#" });
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        void openPanel(this.plugin, id);
       });
+    };
+    crumb("Projetos", null);
+    const item = store.get(this.itemId);
+    if (!item) {
+      emptyState(el, "Este item não existe mais.");
+      return;
     }
+    for (const a of store.index.pathOf(item.id).ancestors) crumb(a.title, a.id);
     renderItemFields(el, item, this.plugin, this.drawing, {
       besideTitle: (row) => {
         orphanMark(row, store.index, item);
@@ -85,7 +91,7 @@ export class ItemPanelView extends ItemView {
     return ITEM_VIEW;
   }
   getDisplayText(): string {
-    return "Editar item";
+    return "Projetos";
   }
   override getIcon(): string {
     return "square-pen";
@@ -105,6 +111,7 @@ export class ItemPanelView extends ItemView {
     const next = typeof id === "string" ? id : null;
     const changed = next !== this.block.itemId;
     this.block.itemId = next;
+    if (changed) this.block.home.draft = null;
     this.block.render();
     if (changed) this.contentEl.scrollTop = 0; // quem veio do fim da lista começa pelo título
     await super.setState(state, result);

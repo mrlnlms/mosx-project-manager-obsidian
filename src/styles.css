@@ -2121,6 +2121,42 @@
   text-decoration: underline;
 }
 
+/* tela inicial do painel */
+.wi-home-group {
+  margin-top: 0;
+}
+.wi-home-group + .wi-home-group {
+  margin-top: var(--size-4-6);
+}
+.wi-home-head {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding-inline: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+.wi-home-name {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}
+.wi-home-head .wi-add-child-btn:not(.wi-summary-all + *) {
+  margin-inline-start: auto;
+}
+.wi-block input.wi-home-draft {
+  width: calc(100% - 2 * var(--size-4-2));
+  margin: 0 var(--size-4-2) var(--size-4-2);
+}
+.wi-home-empty {
+  padding-inline: var(--size-4-2);
+}
+.wi-home-closed {
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.wi-home-closed .tree-item-inner {
+  color: var(--text-muted);
+}
+
 /* ---------- abas ---------- */
 
 .wi-tabs {

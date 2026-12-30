@@ -5,7 +5,7 @@ import { hubBase } from "./bases/templates";
 import { ItemBlock } from "./blocks/item-block";
 import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
-import { ITEM_VIEW, editItem, openNote } from "./ui/actions";
+import { ITEM_VIEW, editItem, openNote, openPanel } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
 import { bindUndoKeys } from "./ui/undo";
 import { guard } from "./views/shared";
@@ -103,6 +103,7 @@ export default class WorkItemsPlugin extends Plugin {
     this.addRibbonIcon("folder-kanban", "Hub de projetos", () => void openHub(this));
     this.addRibbonIcon("history", "Hub antigo", () => void openOldHub(this));
     this.addCommand({ id: "open-hub", name: "Abrir hub de projetos", callback: () => void openHub(this) });
+    this.addCommand({ id: "open-panel", name: "Abrir painel de projetos", callback: () => void openPanel(this, null) });
     this.addCommand({
       id: "toggle-hub-tabs",
       name: "Hub: alternar entre abas e seletor",

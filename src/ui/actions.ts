@@ -10,11 +10,16 @@ import { ConfirmModal, ItemSuggestModal, PromptModal, moveChoices } from "./moda
 export const ITEM_VIEW = "work-items-item";
 
 /** Mostra o item no painel lateral, reaproveitando o que já estiver aberto. */
-export async function editItem(plugin: WorkItemsPlugin, item: Item): Promise<void> {
+export function editItem(plugin: WorkItemsPlugin, item: Item): Promise<void> {
+  return openPanel(plugin, item.id);
+}
+
+/** Painel lateral num item; null: na tela inicial, com os projetos. */
+export async function openPanel(plugin: WorkItemsPlugin, id: string | null): Promise<void> {
   const { workspace } = plugin.app;
   const leaf = workspace.getLeavesOfType(ITEM_VIEW)[0] ?? workspace.getRightLeaf(false);
   if (!leaf) return;
-  await leaf.setViewState({ type: ITEM_VIEW, state: { item: item.id } });
+  await leaf.setViewState({ type: ITEM_VIEW, state: { item: id } });
   await workspace.revealLeaf(leaf);
 }
 

@@ -238,7 +238,11 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
   - **Ritmo:** quanto do prazo passou e quanto está feito, quando a diferença é de 20 pontos ou mais (a partir de 4 itens).
   - **Fechamento:** tudo dentro está feito, ou o item está como feito e ainda há algo em aberto.
   - Item pausado ou cancelado não tem leitura.
-- **Título e descrição:** no painel do item (seta ao lado do nome). O título fica no topo, e Enter grava. Acima dele, o caminho até o item: clique num nome para abrir aquele item ali mesmo. Abaixo dos campos, a **leitura do cronograma**: frases que mudam sozinhas com os itens (ver abaixo). Acima da descrição, **Itens** traz a árvore do que está dentro dele, com andamento e data; a cor do ícone é o status. Clique no nome para abrir o item e na seta para recolher (ou ← e → no teclado). Até 30 itens a árvore abre inteira; acima disso, só os dois primeiros níveis. A descrição é um editor Markdown como o das notas. Grava ao sair do campo.
+- **Painel de projetos:** a tela inicial do painel lateral. Abre por `Cmd+P` → **Work Items: Abrir painel de projetos** ou por **Projetos**, no começo do caminho de qualquer item.
+  - **Projetos** traz os que estão em aberto, e **Sem projeto**, os itens soltos. Clique no nome para abrir e na seta para ver o que há dentro; o botão ao lado do nome do grupo expande ou recolhe tudo. Os pausados, feitos e cancelados ficam recolhidos no fim de cada grupo.
+  - **+ Novo projeto:** escreva o nome e Enter; o projeto abre ali mesmo, para pôr datas, atividades e tarefas. Ele nasce sem nota; para ter uma, use **Vincular nota…**.
+  - **+ Tarefa**, em **Sem projeto**, cria uma tarefa solta, e Enter deixa o campo pronto para outra. Esc descarta.
+- **Título e descrição:** no painel do item (seta ao lado do nome). O título fica no topo, e Enter grava. Acima dele, o caminho até o item, a partir de **Projetos**: clique num nome para abri-lo ali mesmo. Abaixo dos campos, a **leitura do cronograma**: frases que mudam sozinhas com os itens (ver abaixo). Acima da descrição, **Itens** traz a árvore do que está dentro dele, com andamento e data; a cor do ícone é o status. Clique no nome para abrir o item e na seta para recolher (ou ← e → no teclado). Até 30 itens a árvore abre inteira; acima disso, só os dois primeiros níveis. A descrição é um editor Markdown como o das notas. Grava ao sair do campo.
 
 ---
 
