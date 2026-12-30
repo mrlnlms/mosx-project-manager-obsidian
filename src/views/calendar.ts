@@ -495,6 +495,9 @@ function endless(
   let goal: number | null = null;
 
   const update = () => {
+    // fora da tela a rolagem é sempre 0, e o evento de rolagem pode chegar depois de um redesenho já ter trocado
+    // este calendário por outro: guardar essa posição levaria o próximo para o começo da página
+    if (!view.clientHeight) return;
     const top = view.scrollTop / height;
     const bottom = top + view.clientHeight / height;
     const first = Math.floor(top);

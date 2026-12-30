@@ -103,7 +103,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   };
   setSide(Math.min(side.size, 300));
   // recolhidas, as partes do painel esconderiam os campos que o teste procura
-  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights" };
+  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights", row: "work-items-panel-closed-row" };
   const folded = Object.fromEntries(Object.entries(FOLD).map(([part, key]) => [part, app.loadLocalStorage(key)]));
   const setFolds = (to) => {
     for (const [part, key] of Object.entries(FOLD)) {
@@ -2744,6 +2744,14 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         store.update(t.id, { title: "Viajante de novo" });
         await sleep(200);
         assert(Math.abs(view().scrollTop - there) <= 1, "o redesenho mudou o lugar");
+        // a rolagem que chega atrasada ao calendário já trocado não leva o próximo para 1977
+        const old = view();
+        store.update(t.id, { title: "Viajante mais uma vez" });
+        await until("trocou", () => view() && view() !== old);
+        old.dispatchEvent(new Event("scroll"));
+        store.update(t.id, { title: "Viajante de novo" });
+        await sleep(200);
+        assert(Math.abs(view().scrollTop - there) <= 1, `a rolagem atrasada levou para ${title()}`);
 
         el.querySelector(".wi-cal-today").click();
         await until("hoje", () => title() === name(0) && Math.abs(view().scrollTop - home) <= 1);
@@ -2998,19 +3006,38 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await leaf.view.openItem(PROJECT);
         await at(PROJECT);
         await until("abas", () => page.querySelectorAll(".wi-hub-tab-name").length === 4 && page.querySelector(".wi-panel-screen").offsetHeight > 200);
+        // as partes ficam numa linha só, sobre a descrição, e um clique recolhe ou abre todas
+        const parts = () => [...page.querySelectorAll(".wi-page-part")].filter((p) => p.isShown());
+        const titles = () => parts().map((p) => p.querySelector(".wi-summary-head .tree-item-inner").textContent).join();
+        const shut = () => parts().map((p) => p.querySelector(".wi-summary-head").getAttribute("aria-expanded")).join();
+        assert(titles() === "Propriedades,Itens,Cronograma", titles());
+        assert(!page.querySelector(".callout"), "o callout continua no hub");
+        const tops = new Set(parts().map((p) => Math.round(p.getBoundingClientRect().top)));
+        assert(page.offsetWidth < 760 || tops.size === 1, `não ficaram na mesma linha: ${[...tops]}`);
+        assert(Math.max(...parts().map((p) => p.getBoundingClientRect().bottom)) <= page.querySelector(".wi-desc").getBoundingClientRect().top, "a descrição não está embaixo delas");
+        for (const [i, want] of [[1, "false,false,false"], [2, "true,true,true"]]) {
+          parts()[i].querySelector(".wi-summary-head").click();
+          assert(shut() === want, `um clique deixou ${shut()}`);
+        }
         page.querySelector(`.wi-summary-list [data-id="${act}"], .wi-summary [data-id="${act}"]`)?.click();
         if (leaf.view.page.item !== act) await leaf.view.openItem(act);
         await at(act);
         assert(side() === before, "mexeu no painel lateral");
-        const crumb = (text) => [...page.querySelectorAll(".wi-crumb")].find((a) => a.textContent === text);
+        const head = leaf.view.containerEl.querySelector(".view-header-title-container");
+        const crumb = (text) => [...head.querySelectorAll(".view-header-breadcrumb")].find((a) => a.textContent === text);
+        const path = () => [...head.querySelectorAll(".view-header-breadcrumb, .view-header-title")].map((a) => a.textContent).join(" / ");
+        assert(path() === `Hub de projetos / ${store.get(PROJECT).title} / ${store.get(act).title}`, `caminho no cabeçalho: ${path()}`);
+        assert(leaf.tabHeaderInnerTitleEl.textContent === store.get(act).title, "a aba não tem o nome do item");
+        assert(page.querySelector(".wi-panel-path").isShown() === !document.body.hasClass("show-view-header"), "o caminho aparece duas vezes, ou nenhuma");
         crumb(store.get(PROJECT).title).click();
         await at(PROJECT);
         app.commands.executeCommandById("app:go-back");
         await at(act);
         app.commands.executeCommandById("app:go-forward");
         await at(PROJECT);
-        crumb("Hub").click();
+        crumb("Hub de projetos").click();
         await until("de volta ao hub", () => leaf.view.page.item === null && main.isShown() && !page.isShown());
+        assert(path() === "Hub de projetos", `cabeçalho no hub: ${path()}`);
         assert(leaf.view.screen.tab.controller === h && h.viewName === "Tabela", `voltou em ${h.viewName}`);
         await until("linhas", () => main.querySelector(".bases-tbody [data-id]")?.offsetHeight > 0);
       } finally {
@@ -3185,7 +3212,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           at.click();
           assert(el.scrollHeight < open && at.getAttribute("aria-expanded") === "false", `${title}: não recolheu`);
         }
-        assert(el.querySelector(".wi-props-brief").isShown() && !el.querySelector(".wi-status-select").isShown(), "recolhidas, as propriedades não mostram o resumo");
+        assert(el.querySelector(".wi-fold-brief").isShown() && !el.querySelector(".wi-status-select").isShown(), "recolhidas, as propriedades não mostram o resumo");
         store.update(PROJECT, { category: "Smoke" });
         await until("redesenho recolhido", () => el.querySelector(".wi-category, .wi-props input[list]")?.value === "Smoke" && heads().every((h) => h.getAttribute("aria-expanded") === "false"));
         const c = () => panel.view.page.screen.tab.controller;

@@ -15,6 +15,8 @@ export interface Fold {
   closed: boolean;
   /** Recolhida ou aberta à mão. */
   changed?(): void;
+  /** As partes que abrem e recolhem juntas; quem desenha a página o esvazia a cada redesenho. */
+  together?: (() => void)[];
 }
 
 /** O que foi aberto ou fechado à mão; vale enquanto o painel existir. */
@@ -36,13 +38,15 @@ export function foldable(parent: HTMLElement, title: string, state: Fold): { hea
   };
   const toggle = () => {
     state.closed = !state.closed;
-    show();
+    if (state.together) for (const each of state.together) each();
+    else show();
     state.changed?.();
   };
   head.addEventListener("click", toggle);
   head.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target === head) toggle();
   });
+  state.together?.push(show);
   show();
   return { head, body, toggle };
 }

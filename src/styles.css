@@ -2170,11 +2170,59 @@
   overflow-y: auto;
 }
 /* recolhidas, as propriedades viram uma linha */
-.wi-summary-head[aria-expanded="true"] .wi-props-brief {
+.wi-summary-head[aria-expanded="true"] .wi-fold-brief {
   display: none;
 }
 .wi-summary-list > .wi-props {
   padding-inline: var(--size-4-2);
+}
+
+/* no hub, o caminho fica no cabeçalho da aba; o da página só aparece com o cabeçalho escondido */
+.wi-hub-crumb {
+  cursor: var(--cursor-link);
+}
+.wi-hub-crumb:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
+}
+body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path {
+  display: none;
+}
+/* no hub: propriedades, itens e cronograma lado a lado, e cada parte rola por dentro */
+.wi-page-row {
+  display: flex;
+  gap: var(--size-4-6);
+  margin: var(--size-4-3) calc(-1 * var(--size-4-2)) 0;
+}
+.wi-page-part {
+  flex: 1 1 0;
+  min-width: 0;
+  max-height: 20em;
+  overflow-y: auto;
+}
+.wi-page-part:empty {
+  display: none;
+}
+.wi-page-part > .wi-summary {
+  margin: 0;
+}
+.wi-page-part .wi-summary-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background-primary);
+}
+.wi-page-part .wi-insight-list {
+  padding-inline: var(--size-4-2);
+}
+@container (max-width: 700px) {
+  .wi-page-row {
+    flex-direction: column;
+    gap: var(--size-4-3);
+  }
+  .wi-page-part {
+    flex: none;
+  }
 }
 
 /* tela inicial do painel */
@@ -2988,7 +3036,8 @@
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
-.wi-insights > .wi-insight-list {
+.wi-insights > .wi-insight-list,
+.wi-page-part .wi-insight-list {
   display: flex;
   flex-direction: column;
   gap: var(--size-4-1);

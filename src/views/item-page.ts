@@ -30,7 +30,7 @@ class ItemBlock extends LiveBlock {
   constructor(
     el: HTMLElement,
     plugin: WorkItemsPlugin,
-    private readonly withHome: boolean,
+    private readonly inPanel: boolean,
   ) {
     super(el, plugin, "", null);
   }
@@ -48,6 +48,9 @@ class ItemBlock extends LiveBlock {
   private readonly insights = this.fold("insights");
   private readonly summary: SummaryState = Object.assign(this.fold("items"), { open: new Map<string, boolean>() });
 
+  /** No hub, as três partes da primeira linha abrem e recolhem juntas. */
+  private readonly row: SummaryState = Object.assign(this.fold("row"), { open: this.summary.open, together: [] });
+
   readonly home: HomeState = { open: new Map(), closedShown: new Set(), draft: null };
 
   override render(): void {
@@ -60,7 +63,7 @@ class ItemBlock extends LiveBlock {
   protected draw(el: HTMLElement): void {
     const { store } = this.plugin;
     if (!this.itemId) {
-      if (!this.withHome) return;
+      if (!this.inPanel) return;
       renderHome(el, this.menu, formatDate(new Date()), this.home, () => this.render());
       return;
     }
@@ -69,21 +72,29 @@ class ItemBlock extends LiveBlock {
       emptyState(el, "Este item não existe mais.");
       return;
     }
+    const { inPanel, row } = this;
+    row.together = [];
+    let line = el;
+    /** No hub, o lugar da parte na linha; vazia, não ocupa espaço. */
+    const place = (parent: HTMLElement, part: string) => (inPanel ? parent : line.createDiv({ cls: "wi-page-part", attr: { "data-wi-scroll": `${part}:${item.id}` } }));
     renderItemFields(el, item, this.plugin, this.drawing, {
       besideTitle: (row) => {
         orphanMark(row, store.index, item);
         menuButton(row, item, this.menu);
       },
       props: (parent) => {
-        const { head, body } = foldable(parent, "Propriedades", this.props);
+        if (!inPanel) line = parent.createDiv({ cls: "wi-page-row" });
+        const { head, body } = foldable(place(parent, "props"), "Propriedades", inPanel ? this.props : row);
         // o que mais se procura continua à vista com a parte recolhida
-        head.createSpan({ cls: "tree-item-flair wi-props-brief", text: [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · ") });
+        head.createSpan({ cls: "tree-item-flair wi-fold-brief", text: [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · ") });
         return body;
       },
       aboveDescription: (parent) => {
         const today = formatDate(new Date());
-        renderInsights(parent, item, this.plugin, today, this.insights);
-        renderSummary(parent, item, this.menu, today, this.summary);
+        const reading = () => renderInsights(place(parent, "insights"), item, this.plugin, today, inPanel ? this.insights : row, inPanel);
+        if (inPanel) reading();
+        renderSummary(place(parent, "items"), item, this.menu, today, inPanel ? this.summary : row);
+        if (!inPanel) reading();
       },
     });
 
@@ -112,8 +123,8 @@ export interface PageHost {
   leaf: WorkspaceLeaf;
   /** O começo do caminho, para onde se volta sem item. */
   home: string;
-  /** Sem item, mostra a tela inicial. */
-  withHome: boolean;
+  /** Estreita: uma parte embaixo da outra e, sem item, a tela inicial. No hub, as partes ficam lado a lado. */
+  inPanel: boolean;
   open(id: string | null): void;
   /** Redesenhada, com ou sem um item. */
   drawn?(item: boolean): void;
@@ -145,7 +156,7 @@ export class ItemPage extends Component {
     el.addClass("wi-item-view");
     this.path = el.createDiv();
     const body = el.createDiv();
-    this.block = new ItemBlock(body, plugin, host.withHome);
+    this.block = new ItemBlock(body, plugin, host.inPanel);
     this.screenEl = el.createDiv({ cls: "wi-panel-screen" });
     const edit = () => this.screen?.edit;
     this.tabs = new HubTabs(this.screenEl, {

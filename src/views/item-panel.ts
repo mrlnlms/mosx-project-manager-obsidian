@@ -12,7 +12,7 @@ export class ItemPanelView extends ItemView {
     this.page = new ItemPage(this.contentEl, plugin, {
       leaf,
       home: "Projetos",
-      withHome: true,
+      inPanel: true,
       open: (id) => void openSide(plugin, id),
       // o estilo da aba do Bases, com que as visualizações contam, é escolhido por este atributo
       drawn: (item) => (this.containerEl.dataset.type = item ? "bases" : ITEM_VIEW),

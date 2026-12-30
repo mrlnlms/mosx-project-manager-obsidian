@@ -11,6 +11,7 @@ import { labelsOf } from "./source";
 import { COLUMNS_TYPE, FIXED, hubBase, inHubOrder, withNewFixed, withOneBoard } from "./templates";
 
 export const HUB_VIEW = "work-items-hub-base";
+const HUB_TITLE = "Hub de projetos";
 
 /** O que o hub lembra: o conteúdo que estaria no `.base` e a última visualização usada. */
 export interface HubMemory {
@@ -55,7 +56,7 @@ export class HubView extends ItemView {
     this.navigation = true;
     this.main = this.contentEl.createDiv({ cls: "wi-hub-main" });
     this.pageEl = this.contentEl.createDiv({ cls: "wi-hub-page wi-hidden" });
-    this.page = new ItemPage(this.pageEl, plugin, { leaf, home: "Hub", withHome: false, open: (id) => void this.openItem(id) });
+    this.page = new ItemPage(this.pageEl, plugin, { leaf, home: "Hub", inPanel: false, open: (id) => void this.openItem(id), drawn: () => this.drawHeader() });
     this.screen = new HubScreen(plugin, this.main, {
       leaf,
       inPanel: false,
@@ -73,7 +74,31 @@ export class HubView extends ItemView {
     return HUB_VIEW;
   }
   getDisplayText(): string {
-    return "Hub de projetos";
+    const id = this.page.item;
+    return (id && this.plugin.store.get(id)?.title) || HUB_TITLE;
+  }
+
+  /** O caminho do item no cabeçalho da aba, com os elementos do Obsidian; escondido o cabeçalho, vale o da página (CSS). */
+  private drawHeader(): void {
+    const { store } = this.plugin;
+    const id = this.page.item;
+    const { leaf, titleEl, titleParentEl } = this as unknown as { leaf: { updateHeader?(): void }; titleEl?: HTMLElement; titleParentEl?: HTMLElement };
+    this.containerEl.toggleClass("wi-hub-crumbs", !!titleParentEl);
+    leaf.updateHeader?.();
+    titleEl?.setText(this.getDisplayText());
+    if (!titleParentEl) return;
+    titleParentEl.empty();
+    if (!id) return;
+    const crumb = (text: string, to: string | null) => {
+      const el = titleParentEl.createSpan({ cls: "view-header-breadcrumb wi-hub-crumb", text, attr: { role: "link", tabindex: "0" } });
+      el.addEventListener("click", () => void this.openItem(to));
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") void this.openItem(to);
+      });
+      titleParentEl.createSpan({ cls: "view-header-breadcrumb-separator", text: "/" });
+    };
+    crumb(HUB_TITLE, null);
+    if (store.get(id)) for (const a of store.index.pathOf(id).ancestors) crumb(a.title, a.id);
   }
   override getIcon(): string {
     return "folder-kanban";
