@@ -522,7 +522,6 @@ export function disableButtons(c: NativeController, buttons: readonly BarButton[
 
 interface NativeGroups {
   config: { groupBy?: { property?: string } | null };
-  createGroupHeadingEl?(group: BasesEntryGroup): HTMLElement | null;
   isGroupCollapsed?(group: BasesEntryGroup): boolean;
   /** O que está recolhido em cada visualização; o Bases guarda. */
   queryController: { getGroupFolds?(): Set<string>; saveGroupFolds?(): void };
@@ -595,7 +594,7 @@ function groupMenuOf(view: BasesView): BarMenu | undefined {
 }
 
 /**
- * O menu Group do quadro novo: só as propriedades de `allowed`, "Add group" que cria um status, e as faixas
+ * O menu Group do quadro: só as propriedades de `allowed`, "Add group" que cria um status, e as faixas
  * no fim. `addStatus` devolve o nome da coluna. Devolve como desfazer: a barra é da base inteira.
  */
 export function extendGroupMenu(view: BasesView, allowed: readonly string[], addStatus: (name: string) => string | null, fill: (at: HTMLElement) => void): () => void {
@@ -651,20 +650,22 @@ function redrawGroupMenu(view: BasesView): void {
  */
 export function followColumns(view: BasesView, before: string, allowed: readonly string[], valuesOf: (property: string) => string[] | null, onChange: (from: string, to: string) => void): string {
   const config = groupingOf(view);
-  const key = () => JSON.stringify([config.name, groupProperty(view) ?? "status"]);
-  const [name, from] = before ? (JSON.parse(before) as [string, string]) : ["", ""];
+  const key = () => JSON.stringify([config.name, groupProperty(view)]);
+  const [name, had] = before ? (JSON.parse(before) as [string, string | null]) : ["", null];
   const property = groupProperty(view);
   const stray = property !== null && !allowed.includes(property);
-  if (stray || (!property && name === config.name)) setGrouping(view)?.("status", valuesOf("status") ?? []);
+  // só o que a pessoa acabou de mudar: abrir uma base que não diz as colunas não pode gravar nela
+  const reset = name === config.name && property !== had && (stray || !property);
+  if (reset) setGrouping(view)?.("status", valuesOf("status") ?? []);
   if (name !== config.name) return key();
-  if (stray || !property) redrawGroupMenu(view);
+  if (reset) redrawGroupMenu(view);
   else if (key() === before) return before;
-  else if (config.groupOrder?.length === 0) {
+  else if (property && config.groupOrder?.length === 0) {
     const all = valuesOf(property) ?? allGroups(view);
     if (all.length) config.setGroupOrder?.(all);
   }
   const to = groupProperty(view) ?? "status";
-  if (to !== from) onChange(from, to);
+  if (to !== (had ?? "status")) onChange(had ?? "status", to);
   redrawGroupMenu(view);
   return key();
 }
@@ -682,14 +683,6 @@ export function foldGroups(view: BasesView, collapse: boolean): void {
     else folds.delete(id);
   }
   c.saveGroupFolds?.();
-}
-
-/** O título de um grupo igual ao da tabela; clicar recolhe, e o Bases lembra. */
-export function groupHeading(view: BasesView, group: BasesEntryGroup): HTMLElement {
-  const heading = (view as unknown as NativeGroups).createGroupHeadingEl?.(group) ?? createDiv({ cls: "bases-group-heading", text: String(group.key) });
-  // nome comprido aparece cortado
-  heading.title = heading.querySelector(".bases-group-value")?.textContent ?? "";
-  return heading;
 }
 
 /** Cópia do botão New da barra: ícone, texto e idioma são os do Bases. */

@@ -8,7 +8,7 @@ import { HubTabs } from "./hub-tabs";
 import { atHubHome, basesEnabled, borrowBaseTab, enableBases, extendResults, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { TYPES_KEY, hiddenTypes, savedTypes } from "./scope";
-import { HOME_TYPE, hubBase, inHubOrder, withNewFixed } from "./templates";
+import { HOME_TYPE, hubBase, inHubOrder, withNewFixed, withOneBoard } from "./templates";
 
 export const HUB_VIEW = "work-items-hub-base";
 
@@ -23,14 +23,14 @@ export interface HubMemory {
 export function hubMemory(raw: unknown): HubMemory | null {
   if (!raw || typeof raw !== "object") return null;
   const { config, view, project } = raw as Record<string, unknown>;
-  return typeof config === "string" && config.trim() ? { config: reordered(config), view: typeof view === "string" ? view : "", project: typeof project === "string" ? project : null } : null;
+  return typeof config === "string" && config.trim() ? { config: reordered(config), view: view === "Quadro novo" ? "Quadro" : typeof view === "string" ? view : "", project: typeof project === "string" ? project : null } : null;
 }
 
 function reordered(config: string): string {
   const base = parseYaml(config) as { views?: Record<string, unknown>[] } | null;
   if (!Array.isArray(base?.views)) return config;
   const fresh = parseYaml(hubBase()) as { views: Record<string, unknown>[] };
-  const views = inHubOrder(withNewFixed(base.views, fresh.views));
+  const views = inHubOrder(withNewFixed(withOneBoard(base.views), fresh.views));
   return views.length === base.views.length && views.every((v, i) => v === base.views?.[i]) ? config : stringifyYaml({ ...base, views });
 }
 

@@ -12,17 +12,7 @@ import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
 import { addChild, confirmDelete, editItem, moveItem, openNote, pickDependency } from "../ui/actions";
 
-/** Um grupo do Bases: faixa do quadro ou bloco de linhas do Gantt. */
-export interface RowGroup {
-  key: string;
-  heading: HTMLElement;
-  collapsed: boolean;
-  rows: Row[];
-  /** O que um item precisa para nascer neste grupo; ausente quando não dá para saber. */
-  create?: { parent?: string; type?: ItemType };
-}
-
-/** O quadro novo, já com as escolhas de quem usa. */
+/** O quadro do hub e das bases, já com as escolhas de quem usa. */
 export interface BoardLayout {
   columns: BoardGroup[];
   /** Colunas desmarcadas, com quantos itens há em cada uma. */
@@ -35,6 +25,7 @@ export interface BoardLayout {
   /** Largura de cada coluna, em px. */
   width: number;
   fold: (group: BoardGroup, folded: boolean) => void;
+  foldLanes: (folded: boolean) => void;
   /** Mostra ou esconde uma coluna; ausente quando não dá para guardar essa escolha. */
   toggle?: (column: BoardGroup, shown: boolean) => void;
   showAll?: () => void;
@@ -73,12 +64,8 @@ export interface ViewContext {
   keepOrder?: boolean;
   /** Gantt: a barra foi puxada para cima ou para baixo. Quem desenha as linhas muda a posição. */
   dragRow?: (down: PointerEvent, item: Item) => void;
-  /** Agrupamento do Bases, no quadro e no Gantt; `rows` continua com tudo. */
-  groups?: RowGroup[];
-  /** Colunas, faixas e escolhas do quadro novo. */
+  /** Colunas, faixas e escolhas do quadro do hub e das bases. */
   board?: BoardLayout;
-  /** Recolhe ou abre todos os grupos. */
-  foldGroups?: (collapse: boolean) => void;
   /** Propriedades escolhidas na base para o cartão; sem isto, caminho e datas. */
   card?: CardFields;
   /** Gantt numa base: a coluna do nome fica igual à da tabela dela. */
@@ -167,7 +154,7 @@ export interface Draft {
   status?: Status;
   /** Faixa do quadro em que foi aberto. */
   lane?: string;
-  /** Coluna do quadro novo em que foi aberto. */
+  /** Coluna do quadro em que foi aberto. */
   column?: string;
   /** Item em que vai entrar; sem isto, a raiz do bloco. */
   parent?: string;

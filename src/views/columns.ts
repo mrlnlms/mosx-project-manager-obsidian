@@ -1,4 +1,4 @@
-// Quadro novo: colunas por qualquer propriedade, cada uma com a sua rolagem, e faixas opcionais.
+// Quadro do hub e das bases: colunas por qualquer propriedade, cada uma com a sua rolagem, e faixas opcionais.
 import { Menu, setIcon } from "obsidian";
 import { createIn, type BoardGroup } from "../bases/columns";
 import { boardOrder, canReach, doneOrder, isThere, placeOnBoard, type Target } from "../model/board";
@@ -29,7 +29,7 @@ interface Spot {
 
 export function renderColumns(el: HTMLElement, ctx: ViewContext): void {
   const { board, state } = ctx;
-  if (!board) throw new Error("O quadro novo só funciona no hub e nas bases de itens.");
+  if (!board) throw new Error("Este quadro só funciona no hub e nas bases de itens.");
   const view = new Board(el, ctx, board);
   const box = el.createDiv({ cls: "wi-board", attr: { "data-wi-scroll": "board" } });
   box.style.setProperty("--wi-col-w", `${board.width}px`);
@@ -194,13 +194,15 @@ class Board {
     const menu = new Menu();
     menu.addItem((m) => m.setTitle("Recolher coluna").setIcon("chevrons-left-right-ellipsis").onClick(() => fold(column, true)));
     if (toggle) menu.addItem((m) => m.setTitle("Ocultar coluna").setIcon("eye-off").onClick(() => toggle(column, false)));
-    const { columns, moveColumn } = this.board;
+    const { columns, moveColumn, lanes, foldLanes } = this.board;
     const at = columns.indexOf(column);
     if (moveColumn && at > 0) menu.addItem((m) => m.setTitle("Mover para a esquerda").setIcon("arrow-left").onClick(() => moveColumn(column, at - 1)));
     if (moveColumn && at < columns.length - 1) menu.addItem((m) => m.setTitle("Mover para a direita").setIcon("arrow-right").onClick(() => moveColumn(column, at + 1)));
     const placed = this.ctx.keepOrder ? [] : column.rows.map((r) => r.item).filter((i) => i.board_order !== null);
     if (placed.length)
       menu.addItem((m) => m.setTitle("Voltar à ordem por data").setIcon("calendar-arrow-down").onClick(() => guard(() => this.ctx.plugin.store.setBoardOrder(new Map(placed.map((i) => [i.id, null]))))));
+    if (lanes?.some((l) => !l.folded)) menu.addItem((m) => m.setTitle("Recolher todas as faixas").setIcon("chevrons-down-up").onClick(() => foldLanes(true)));
+    if (lanes?.some((l) => l.folded)) menu.addItem((m) => m.setTitle("Abrir todas as faixas").setIcon("chevrons-up-down").onClick(() => foldLanes(false)));
     if (edit) menu.addItem((m) => m.setTitle("Colunas e faixas…").setIcon("list-checks").onClick(edit));
     if (removeStatus && column.status && !isBuiltIn(column.status))
       menu.addItem((m) => m.setSection("danger").setTitle("Excluir status").setIcon("trash-2").setWarning(true).onClick(() => removeStatus(column)));

@@ -11,16 +11,15 @@ import { MODE_LABEL, calendarOutgrown, renderCalendar } from "../views/calendar"
 import { renderColumns } from "../views/columns";
 import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
-import { renderKanban } from "../views/kanban";
-import { fmtDate, type CardFields, type BoardLayout, type RowGroup, type ViewContext } from "../views/shared";
+import { fmtDate, type CardFields, type BoardLayout, type ViewContext } from "../views/shared";
 import { arrangeTree } from "./arrange";
 import { AXES, allValues, boardGroup, groupByValue, laneChoices, lanesOf, pickColumns, turnLanes, type BoardGroup, type ValueGroup } from "./columns";
-import { disableButtons, foldGroups, groupCollapsed, groupHeading, groupProperty, openGroupMenu, savedGrouping, setGrouping, followColumns, extendGroupMenu, type BarButton, type ItemEntry, type NativeController } from "./internals";
+import { disableButtons, groupProperty, openGroupMenu, savedGrouping, setGrouping, followColumns, extendGroupMenu, type BarButton, type ItemEntry, type NativeController } from "./internals";
 import { FIELD_TYPES, allFields } from "./fields";
 import { ItemSource, LABELS, labelsOf, type BaseStates } from "./source";
 import { COLUMNS_TYPE, GANTT_TYPE, PROPERTY_LABELS } from "./templates";
 
-type BoardKind = "dashboard" | "kanban" | "columns" | "calendar" | "gantt";
+type BoardKind = "dashboard" | "columns" | "calendar" | "gantt";
 
 export interface Board {
   kind: BoardKind;
@@ -46,11 +45,10 @@ const COLOR_OPTION: BasesDropdownOption = { type: "dropdown", key: "color_by", d
 
 export const BOARDS: Board[] = [
   { kind: "dashboard", type: "work-items-dashboard", name: "Início", icon: "layout-dashboard", render: renderDashboard, options: [], inert: { buttons: ["sortMenu", "groupMenu", "propertyMenu"], why: "O Início já é organizado em cartões" } },
-  { kind: "kanban", type: "work-items-kanban", name: "Quadro", icon: "columns-3", render: renderKanban, options: [] },
   {
     kind: "columns",
     type: COLUMNS_TYPE,
-    name: "Quadro novo",
+    name: "Quadro",
     icon: "square-kanban",
     render: renderColumns,
     options: [
@@ -95,8 +93,6 @@ export const BOARDS: Board[] = [
   },
 ];
 
-const ALWAYS: Status[] = ["todo", "doing", "blocked", "done"];
-
 /** O que o botão New faz: o mesmo que o "+ Adicionar" do desenho. */
 export function clickAdd(toolbar: HTMLElement, el: HTMLElement): void {
   (toolbar.querySelector("button") ?? el.querySelector<HTMLElement>(".wi-add-btn"))?.click();
@@ -120,15 +116,13 @@ export function nameColumn(parent: HTMLElement, label: string, size: number, add
   };
 }
 
-interface BoardContext extends Pick<ViewContext, "plugin" | "owner" | "saveMode" | "rootId" | "sourcePath" | "state" | "nameColumn" | "card" | "foldGroups"> {
+interface BoardContext extends Pick<ViewContext, "plugin" | "owner" | "saveMode" | "rootId" | "sourcePath" | "state" | "nameColumn" | "card"> {
   board: Board;
   /** Os itens que passam no filtro, na ordem da base. */
   found: Item[];
   /** Há uma ordem escolhida, que vale no lugar da manual. */
   sorted: boolean;
-  /** Grupos do Bases, no quadro; `ids` na ordem dele. */
-  groups?: (Omit<RowGroup, "rows"> & { ids: string[] })[];
-  /** Agrupamento do quadro novo; sem ele, as colunas são os status. */
+  /** Agrupamento do quadro; sem ele, as colunas são os status. */
   columns?: ColumnsInput;
   option: (key: string) => unknown;
   /** Grava na configuração da visualização, o que a redesenha. */
@@ -169,16 +163,21 @@ function columnsLayout({ plugin, columns, option, save }: BoardContext, rows: Ro
   const { shown, hidden } = pickColumns([...found, ...rest], property, order, labels);
   const group = (prop: string, g: ValueGroup) => boardGroup(prop, g, byId, folded, index, labels);
   const lanesBy = lanesOf(option(LANES_KEY), property);
+  const lanes = lanesBy ? groupByValue(items, lanesBy, index, labels).map((g) => group(lanesBy, g)) : null;
   const write = (next: ValueGroup["key"][]) => setOrder?.(property, next);
   const keys = shown.map((g) => g.key);
   return {
     columns: shown.map((g) => group(property, g)),
     hidden: hidden.map((g) => ({ column: { ...group(property, g), rows: [] }, count: g.ids.length })),
-    lanes: lanesBy ? groupByValue(items, lanesBy, index, labels).map((g) => group(lanesBy, g)) : null,
+    lanes,
     axes: lanesBy ? [property, lanesBy] : [property],
     colorBy: option("color_by") === "status" ? "status" : "project",
     width: Number(option("columnWidth")) || COLUMN_WIDTH,
     fold: ({ id }: BoardGroup, fold) => save(FOLDED_KEY, fold ? [...folded, id] : [...folded].filter((f) => f !== id)),
+    foldLanes: (fold) => {
+      const ids = (lanes ?? []).map((l) => l.id);
+      save(FOLDED_KEY, [...[...folded].filter((f) => !ids.includes(f)), ...(fold ? ids : [])]);
+    },
     toggle: setOrder && (({ key }, show) => write(show ? withColumn(keys, key, allValues(property, labels)) : keys.filter((k) => k !== key))),
     showAll: setOrder && (() => write([...keys, ...hidden.map((g) => g.key)])),
     moveColumn:
@@ -205,7 +204,6 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
   const { plugin, board, found, rootId, sorted, toolbar } = ctx;
   const { index } = plugin.store;
   let rows: Row[];
-  let groups: RowGroup[] | undefined;
   let isActive = (_: Item): boolean => true;
   if (board.kind === "gantt") {
     rows = arrangeTree(index, found.map((i) => i.id), { sorted, context: false });
@@ -218,14 +216,11 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
     };
     const active = found.filter(isActive);
     rows = (active.length ? active : found).map((item) => ({ item, depth: 0 }));
-    const byId = new Map(rows.map((r) => [r.item.id, r]));
-    groups = ctx.groups?.map(({ ids, ...g }) => ({ ...g, rows: ids.flatMap((id) => byId.get(id) ?? []) })).filter((g) => g.rows.length);
   }
 
   const options = Object.fromEntries(board.options.flatMap((o) => ("key" in o ? [[o.key, ctx.option(o.key) ?? undefined]] : [])));
-  // o quadro novo não existe nos blocos: as opções dele não passam pela configuração deles
+  // o quadro dos blocos é outro: as opções deste não passam pela configuração deles
   const config: BlockConfig = parseConfig(board.kind === "columns" ? { view: "kanban", scope: rootId ?? "all" } : { view: board.kind, scope: rootId ?? "all", ...options });
-  if (board.kind === "kanban") config.status = plugin.statuses().filter((s) => ALWAYS.includes(s) || !isBuiltIn(s) || rows.some((r) => r.item.status === s));
   el.addClass(`wi-view-${board.kind}`);
   toolbar.empty();
   board.render(el.createDiv(), {
@@ -237,11 +232,9 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
     rootId,
     sourcePath: ctx.sourcePath,
     today: formatDate(new Date()),
-    toolbar: board.kind === "kanban" ? null : toolbar,
+    toolbar,
     keepOrder: sorted,
-    groups,
     board: board.kind === "columns" ? columnsLayout(ctx, rows, isActive) : undefined,
-    foldGroups: ctx.foldGroups,
     card: ctx.card,
     nameColumn: board.kind === "gantt" ? ctx.nameColumn : undefined,
     state: ctx.state,
@@ -271,15 +264,6 @@ export function cardFields(plugin: WorkItemsPlugin, order: string[], label: (pro
   };
 }
 
-/** O que um item precisa para cair no grupo destes: dá para saber por projeto e por tipo. */
-function groupCreate(index: ItemIndex, property: string, items: Item[]): RowGroup["create"] {
-  if (property === "type") return { type: items[0]?.type };
-  if (property !== "project" && property !== "project_id") return undefined;
-  const projects = new Set(items.map((i) => index.projectOf(i.id)?.id));
-  // dois projetos com o mesmo nome caem no mesmo grupo
-  return projects.size === 1 ? { parent: [...projects][0] } : undefined;
-}
-
 export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Board, controller: QueryController, parent: HTMLElement): BasesView {
   // dentro da função: em Obsidian sem Bases, `BasesView` não existe
   class ItemsBoard extends BasesView {
@@ -306,11 +290,6 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       void plugin.ready.then(() => this.source.reload());
       if (board.kind === "columns") this.register(extendGroupMenu(this, AXES, (name) => plugin.addStatus(name), (at) => this.drawLaneChoice(at)));
       if (board.inert) this.register(disableButtons(controller as NativeController, board.inert.buttons, board.inert.why));
-    }
-
-    /** Chamado pelo Bases ao recolher ou abrir um grupo. */
-    onGroupCollapsedChange(): void {
-      this.block.schedule();
     }
 
     override onunload(): void {
@@ -370,14 +349,6 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       const ids = new Set(data.groupedData.flatMap((g) => g.entries as ItemEntry[]).map((e) => e.wi.item.id));
       const found = [...ids].map((id) => index.get(id)).filter((i): i is Item => !!i && !i.deleted);
       const rootId = source.rootOf(found);
-      const property = groupProperty(this);
-      const groups =
-        property === null || board.kind === "columns"
-          ? undefined
-          : data.groupedData.filter((g) => g.entries.length).map((g) => {
-              const items = (g.entries as ItemEntry[]).map((e) => index.get(e.wi.item.id)).filter((i): i is Item => !!i && !i.deleted);
-              return { key: g.hasKey() ? String(g.key) : "", ids: items.map((i) => i.id), create: groupCreate(index, property, items), heading: groupHeading(this, g), collapsed: groupCollapsed(this, g) };
-            });
       const entries = new Map(data.data.map((e) => [(e as ItemEntry).wi.item.id, e]));
       drawBoard(el, {
         plugin,
@@ -390,11 +361,6 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
         found,
         rootId,
         sorted: sort.length > 0,
-        groups,
-        foldGroups: (collapse) => {
-          foldGroups(this, collapse);
-          this.block.schedule();
-        },
         card: cardFields(
           plugin,
           this.config.getOrder(),

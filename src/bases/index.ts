@@ -112,7 +112,7 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
       try {
         let path = "Itens.base";
         for (let n = 2; app.vault.getAbstractFileByPath(path); n++) path = `Itens ${n}.base`;
-        await app.workspace.getLeaf("tab").openFile(await app.vault.create(path, newBase()));
+        await app.workspace.getLeaf("tab").openFile(await app.vault.create(path, newBase(plugin.ownStatuses())));
       } catch (e) {
         new Notice(`Não foi possível criar a base: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -121,7 +121,7 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
   plugin.addCommand({
     id: "insert-base",
     name: "Inserir base com os itens deste projeto (experimental)",
-    editorCallback: (editor: Editor) => editor.replaceSelection(projectBase()),
+    editorCallback: (editor: Editor) => editor.replaceSelection(projectBase(plugin.ownStatuses())),
   });
   part.register(() => ["new-base", "insert-base"].forEach((id) => plugin.removeCommand(id)));
 }

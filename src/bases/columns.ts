@@ -1,4 +1,4 @@
-// Colunas e faixas do quadro novo, a partir do agrupamento da base. Puro.
+// Colunas e faixas do quadro, a partir do agrupamento da base. Puro.
 import type { Target } from "../model/board";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";

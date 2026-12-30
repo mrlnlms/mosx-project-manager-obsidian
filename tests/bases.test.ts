@@ -140,7 +140,7 @@ describe("base sem o Bases", () => {
   });
   it("o hub nasce com as visualizações fixas, sem filtro", () => {
     const { views } = savedBase(parse(hubBase()));
-    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Cronograma", "Calendário", "Quadro", "Quadro novo"]);
+    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Cronograma", "Calendário", "Quadro"]);
     expect(views.every((v) => v.options[FIXED] === true && v.options.filters === undefined)).toBe(true);
   });
 });
@@ -169,10 +169,10 @@ describe("recorte do hub", () => {
   it("o calendário começa com reuniões e tarefas; escolher tudo nele fica escrito", () => {
     const calendar = "work-items-calendar";
     expect([...hiddenTypes(undefined, calendar)]).toEqual(["project", "activity"]);
-    expect([...hiddenTypes(undefined, "work-items-columns")]).toEqual(["project", "activity"]);
-    expect(hiddenTypes(undefined, "work-items-kanban").size).toBe(0);
+    expect([...hiddenTypes(undefined, "work-items-kanban")]).toEqual(["project", "activity"]);
+    expect(hiddenTypes(undefined, "work-items-gantt").size).toBe(0);
     expect(hiddenTypes(savedTypes(null, calendar), calendar).size).toBe(0);
-    expect(savedTypes(null, "work-items-kanban")).toBeNull();
+    expect(savedTypes(null, "work-items-gantt")).toBeNull();
     expect(savedTypes(["project"], calendar)).toEqual(["project"]);
   });
 });

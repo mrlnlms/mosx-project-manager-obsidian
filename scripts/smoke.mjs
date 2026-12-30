@@ -1023,7 +1023,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     };
     const picker = (el) => el.querySelector(".bases-toolbar-views-menu .text-button-label");
     await check("base: o seletor mostra o nome da visualização", async () => {
-      await board("Quadro", ".wi-kanban");
+      await board("Quadro", ".wi-board");
       const label = picker(leaf.view.containerEl);
       assert(label.textContent === "Quadro" && label.getBoundingClientRect().width > 0, label.textContent);
     });
@@ -1035,12 +1035,13 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const id = ids.find((x) => store.get(x).status === "todo");
       const card = () => c.viewContainerEl.querySelector(`.wi-card[data-id="${id}"]`);
       const dataTransfer = new DataTransfer();
-      const col = c.viewContainerEl.querySelector('[data-status="doing"]');
+      const col = c.viewContainerEl.querySelector('.wi-board > [data-column="Fazendo"]');
       card().dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
       col.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
       col.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+      card().dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer }));
       await until("status novo", () => store.get(id).status === "doing");
-      await until("cartão na outra coluna", () => card()?.closest('[data-status="doing"]'));
+      await until("cartão na outra coluna", () => card()?.closest('[data-column="Fazendo"]'));
       await store.undo?.();
     });
     await check("base quadro: New cria o item, que fica à vista", async () => {
@@ -1562,7 +1563,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     };
     await check("base: o seletor só oferece as nossas visualizações, e a nova é de itens", async () => {
       const { names, type, order } = await layouts(c);
-      assert(names.join() === "Tabela,Início,Quadro,Quadro novo,Calendário,Gantt", names.join());
+      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
       assert(type === "work-items-table" && order[0] === "note.title", `nasceu como ${type}`);
     });
     await check("base: a tabela original volta a mostrar arquivos", async () => {
@@ -1610,12 +1611,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const kept = { ...plugin.tabs };
       const shown = (sel) => leaf.view.containerEl.querySelector(`.markdown-preview-view ${sel}`);
       [...plugin.mounted].find((m) => m.scrollEl === shown(".bases-view")).queryController.selectView("Quadro");
-      await until("quadro na nota", () => shown(".wi-kanban"));
+      await until("quadro na nota", () => shown(".wi-board"));
       const file = leaf.view.file;
       await leaf.openFile(app.vault.getFileByPath(`${DIR}/table.md`), { state: { mode: "preview" } });
       await until("outra nota", () => !shown(".bases-view"));
       await leaf.openFile(file, { state: { mode: "preview" } });
-      await until("quadro de volta", () => shown(".wi-kanban") && picker(shown(".bases-header")).textContent === "Quadro");
+      await until("quadro de volta", () => shown(".wi-board") && picker(shown(".bases-header")).textContent === "Quadro");
       plugin.tabs = kept;
     });
     const HUB = "work-items-hub-base";
@@ -1626,9 +1627,9 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: abre sem arquivo, com as visualizações da base e o estilo da aba do Bases", async () => {
       const files = app.vault.getFiles().length;
       const h = await openHub();
-      assert(h.getQueryViewNames().join() === "Início,Tabela,Cronograma,Calendário,Quadro,Quadro novo", h.getQueryViewNames().join());
+      assert(h.getQueryViewNames().join() === "Início,Tabela,Cronograma,Calendário,Quadro", h.getQueryViewNames().join());
       await until("cartões", () => leaf.view.contentEl.querySelector(".wi-view-dashboard")?.childElementCount);
-      for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
+      for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Quadro", ".wi-board"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
         h.selectView(name);
         await until(`hub: ${name}`, () => h.viewContainerEl.querySelector(sel));
       }
@@ -1675,12 +1676,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     });
     await check("hub: o seletor só oferece as nossas visualizações", async () => {
       const { names } = await layouts(leaf.view.tab.controller);
-      assert(names.join() === "Tabela,Início,Quadro,Quadro novo,Calendário,Gantt", names.join());
+      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
     });
     await check("hub: as fixas ficam acima da linha, sem layout, duplicar, padrão nem excluir; as criadas entram embaixo", async () => {
       const h = leaf.view.tab.controller;
       const { menu } = h.viewMenu.toolbarItem;
-      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro,Quadro novo";
+      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
       const page = () => menu.pageStack.at(-1);
       const open = () => {
         menu.setOpen(false);
@@ -1758,7 +1759,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         page().addActions(del);
         del.items.at(-1).click();
         await until("excluiu", () => h.getQueryViewNames().join() === `${FIXED},Minha B`);
-        assert(plugin.hub.config.includes("Minha B") && plugin.hub.config.match(/fixed: true/g)?.length === 6, "não guardou");
+        assert(plugin.hub.config.includes("Minha B") && plugin.hub.config.match(/fixed: true/g)?.length === FIXED.split(",").length, "não guardou");
       } finally {
         menu.setOpen(false);
         plugin.hub = kept;
@@ -1879,7 +1880,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         for (const v of h.getQueryViewNames()) {
           h.selectView(v);
           // estes começam só com o que é do dia a dia
-          await shows(["Calendário", "Quadro novo"].includes(v) ? inside.filter((i) => ["task", "meeting"].includes(i.type)).length : inside.length, v);
+          await shows(["Calendário", "Quadro"].includes(v) ? inside.filter((i) => ["task", "meeting"].includes(i.type)).length : inside.length, v);
           assert(button("project").textContent === store.get(PROJECT).title && button("project").offsetParent, `${v}: botão`);
           assert(button("types").offsetParent && el.querySelectorAll(".bases-toolbar-result-count").length === 1, `${v}: contagem`);
           button("types").click();
@@ -1914,7 +1915,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await shows(work.filter((i) => i.type === "task").length, "só tarefas");
         // mesma visualização nativa, outra configuração
         h.selectView("Quadro");
-        await shows(inside.length, "o Quadro não muda");
+        await shows(work.length, "o Quadro não muda");
         h.selectView("Tabela");
         await shows(work.filter((i) => i.type === "task").length, "a Tabela lembra");
         if (kinds()) button("types").click();
@@ -1931,18 +1932,19 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         store.remove(made.id);
         await project("Sem projeto");
         h.selectView("Quadro");
-        await shows(all.filter((i) => !store.index.projectOf(i.id)).length, "sem projeto");
+        const daily = all.filter((i) => ["task", "meeting"].includes(i.type));
+        await shows(daily.filter((i) => !store.index.projectOf(i.id)).length, "sem projeto");
         await project("Todos os projetos");
-        await shows(all.length, "tudo de volta");
+        await shows(daily.length, "tudo de volta");
         // sem o Bases, os dois botões continuam valendo
         const bases = app.internalPlugins.getPluginById("bases");
         try {
           bases.disable();
-          await until("quadro sem o Bases", () => leaf.view.offline && el.querySelector(".wi-kanban [data-id]"));
+          await until("quadro sem o Bases", () => leaf.view.offline && el.querySelector(".wi-board [data-id]"));
           await project(store.get(PROJECT).title);
           button("types").click();
-          for (const t of ["project", "activity", "meeting"]) type(t);
-          const ids = () => [...new Set([...el.querySelectorAll(".wi-kanban [data-id]")].map((e) => e.dataset.id))];
+          type("meeting");
+          const ids = () => [...new Set([...el.querySelectorAll(".wi-board [data-id]")].map((e) => e.dataset.id))];
           await until("só tarefas do projeto", () => ids().length && ids().every((id) => store.get(id)?.type === "task" && store.index.projectOf(id)?.id === PROJECT));
           assert(kindCounts() === perKind(inside) && button("types").textContent === `${inside.filter((i) => i.type === "task").length} itens`, `sem o Bases: ${kindCounts()} ${button("types").textContent}`);
           button("types").click();
@@ -1960,7 +1962,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await sleep(100);
       }
     });
-    await check("hub: Group divide o Quadro em faixas e o Cronograma em blocos; Properties muda o cartão; botão sem efeito fica inativo", async () => {
+    await check("hub: Group divide o Cronograma e a Tabela em blocos; Properties muda o cartão do Quadro; botão sem efeito fica inativo", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
       const h = leaf.view.tab.controller;
@@ -1975,59 +1977,21 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       };
       const byProject = { groupBy: { property: "note.project", direction: "ASC" } };
       const title = store.get(PROJECT).title;
-      const lane = () => el.querySelector(`.wi-kanban[data-lane="${title}"]`);
       const inert = (which) => el.querySelector(`.bases-toolbar-${which}-menu .text-icon-button`).matches(".is-disabled");
-      const drag = (type, node, dataTransfer) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
       try {
         plugin.hub = null;
         leaf.view.reload();
         await show("Quadro", ".wi-card");
-        assert(!el.querySelector(".wi-kanban-lanes") && !inert("sort") && !inert("group") && !inert("properties"), "o Quadro já nasceu diferente");
-        change("Quadro", byProject);
-        await until("faixa do projeto", lane);
-        const all = () => [...el.querySelectorAll(".wi-kanban[data-lane] .wi-card")].map((e) => e.dataset.id);
-        const inside = [...lane().querySelectorAll(".wi-card")].map((e) => e.dataset.id);
-        assert(inside.length && inside.every((id) => store.index.projectOf(id)?.id === PROJECT), "cartão na faixa errada");
-        assert(new Set(all()).size === all().length && all().length > inside.length, "cartão repetido ou faltando");
-        const heads = [...el.querySelectorAll(".wi-kanban-heads .wi-kanban-count")].reduce((n, e) => n + Number(e.textContent), 0);
-        assert(heads === all().length, `cabeçalho conta ${heads} de ${all().length}`);
-
-        const id = inside.find((x) => store.get(x).type === "task" && store.get(x).status === "todo");
+        assert(!inert("sort") && !inert("group") && !inert("properties"), "o Quadro já nasceu diferente");
+        const id = store.index.all().find((x) => x.type === "task" && x.status === "todo" && store.index.projectOf(x.id)?.id === PROJECT).id;
         const card = () => el.querySelector(`.wi-card[data-id="${id}"]`);
-        card().scrollIntoView({ block: "center" });
-        await until("cartão preenchido", () => card().querySelector(".wi-card-title"));
-        const data = new DataTransfer();
-        drag("dragstart", card(), data);
-        const other = [...el.querySelectorAll(".wi-kanban[data-lane]")].find((l) => l !== lane());
-        assert(drag("dragover", other.querySelector('[data-status="doing"]'), data), "aceitou soltar em outra faixa");
-        const col = lane().querySelector('[data-status="doing"]');
-        assert(!drag("dragover", col, data), "recusou a própria faixa");
-        drag("drop", col, data);
-        await until("status novo na mesma faixa", () => store.get(id).status === "doing" && card()?.closest('[data-status="doing"]') && lane().contains(card()));
-        store.update(id, { status: "todo" });
-
-        lane().querySelector('[data-status="blocked"] .wi-add-btn').click();
-        const input = await until("cartão novo na faixa", () => lane().querySelector('[data-status="blocked"] .wi-draft-title'));
-        input.value = "Criada na faixa";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-        const made = await until("item novo", () => store.index.all().find((i) => i.title === "Criada na faixa"));
-        assert(made.parent_id === PROJECT && made.status === "blocked", `nasceu em ${made.parent_id}, ${made.status}`);
-        el.querySelector(".wi-draft-title")?.blur();
-        store.remove(made.id);
-
         const heading = () => [...el.querySelectorAll(".bases-group-heading")].find((e) => e.querySelector(".bases-group-value").textContent === title);
-        heading().click();
-        await until("faixa recolhida", () => heading() && !lane());
-        heading().click();
-        await until("faixa aberta", lane);
-
-        change("Quadro", { groupBy: undefined, order: ["note.title", "note.project"] });
-        await until("quadro sem faixas", () => !el.querySelector(".wi-kanban-lanes") && card());
+        change("Quadro", { order: ["note.title", "note.project"] });
+        await until("cartão da tarefa", card);
         card().scrollIntoView({ block: "center" });
         await until("cartão com o projeto", () => card()?.querySelector(".wi-card-field"));
         assert(card().querySelector(".wi-card-field").textContent === `Projeto: ${title}`, card().textContent);
-        assert(!card().querySelector(".wi-card-path") && !card().querySelector(".wi-card-dates").textContent, "sobrou caminho ou data");
+        assert(!card().querySelector(".wi-card-path") && !card().querySelector(".wi-card-dates"), "sobrou caminho ou data");
 
         await show("Cronograma", ".wi-gantt-body [data-id]");
         assert(!inert("properties") && !inert("sort") && !inert("group"), "Cronograma: botões");
@@ -2042,7 +2006,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         heading().click();
         await until("bloco aberto", () => rows() === n);
 
-        // abrir e fechar tudo, nas três
+        // abrir e fechar tudo, nas duas
         const foldAll = () => el.querySelector(".bases-view .wi-toggle-groups");
         foldAll().click();
         await until("Cronograma todo recolhido", () => rows() === 0 && !el.querySelector(".wi-gantt-body [data-id]"));
@@ -2051,15 +2015,6 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         assert(foldAll().getAttribute("aria-label") === "Expandir todos os grupos", "o botão não acompanhou");
         foldAll().click();
         await until("Cronograma todo aberto", () => rows() === n);
-
-        change("Quadro", byProject);
-        await show("Quadro", ".wi-kanban[data-lane]");
-        const lanes = () => el.querySelectorAll(".wi-kanban[data-lane]").length;
-        const open = lanes();
-        foldAll().click();
-        await until("Quadro todo recolhido", () => lanes() === 0 && el.querySelectorAll(".wi-kanban-lane-head").length === open);
-        foldAll().click();
-        await until("Quadro todo aberto", () => lanes() === open);
 
         change("Tabela", byProject);
         await show("Tabela", ".bases-tr");
@@ -2109,11 +2064,11 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await sleep(100);
       }
     });
-    await check("hub: Quadro novo, com colunas pelo Group, ocultas, recolhidas, faixas e arraste entre projetos", async () => {
+    await check("hub: Quadro, com colunas pelo Group, ocultas, recolhidas, faixas e arraste entre projetos", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
       const h = leaf.view.tab.controller;
-      const view = () => h.query.views.find((v) => v.name === "Quadro novo");
+      const view = () => h.query.views.find((v) => v.name === "Quadro");
       const names = () => [...el.querySelectorAll(".wi-board > .wi-board-col")].map((c) => c.dataset.column).join();
       const col = (key, inside = ".wi-board") => el.querySelector(`${inside} > .wi-board-col[data-column="${key}"]`);
       const hidden = (key) => el.querySelector(`.wi-board-hidden-col[data-column="${key}"]`);
@@ -2136,7 +2091,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       try {
         plugin.hub = null;
         leaf.view.reload();
-        h.selectView("Quadro novo");
+        h.selectView("Quadro");
         await until("colunas", () => names() === ALL && el.querySelector(".wi-card"));
         const show = (name, sel) => {
           h.selectView(name);
@@ -2341,6 +2296,21 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         head().click();
         await until("faixa recolhida", () => head()?.getAttribute("aria-expanded") === "false" && !cell(title, "A fazer"));
         view().set("folded", null);
+        await until("faixa aberta de novo", () => cell(title, "A fazer"));
+        const opened = el.querySelectorAll(".wi-board-row[data-lane]").length;
+        app.vault.setConfig("nativeMenus", false);
+        try {
+          const all = async (item) => {
+            el.querySelector('.wi-board-heads [aria-label="Opções da coluna"]').click();
+            (await until(item, () => [...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent === item))).click();
+          };
+          await all("Recolher todas as faixas");
+          await until("faixas recolhidas", () => !el.querySelector(".wi-board-row[data-lane]") && el.querySelectorAll(".wi-board-lane-head").length === opened);
+          await all("Abrir todas as faixas");
+          await until("faixas abertas", () => el.querySelectorAll(".wi-board-row[data-lane]").length === opened);
+        } finally {
+          app.vault.setConfig("nativeMenus", native);
+        }
 
         // escolher Projeto nas colunas passa os status para as faixas; a lixeira traz os status de volta
         h.groupMenu.open();
@@ -2399,7 +2369,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const el = leaf.view.contentEl;
         const hub = await until("hub sem o Bases", () => leaf.view.offline);
         assert(!command() && !el.querySelector(".bases-toolbar-filter-menu"), "sobrou algo do Bases");
-        for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-kanban [data-id]"], ["Quadro novo", ".wi-board [data-id]"]]) {
+        for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-board [data-id]"]]) {
           hub.select(name);
           await until(`sem o Bases: ${name}`, () => el.querySelector(sel));
           assert(picker(el).textContent === name && !!el.querySelector(".wi-hub-off-bar button") === (name !== "Início") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
@@ -2432,7 +2402,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       assert(!leaf.view.contentEl.querySelector(".wi-hub-off-bar") && command(), "não voltou por inteiro");
       await until("abas do Bases de volta", () => tabs() === before);
       const { names } = await layouts(h);
-      assert(names.join() === "Tabela,Início,Quadro,Quadro novo,Calendário,Gantt", names.join());
+      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
     });
     await check("hub: o calendário ocupa a altura e, com os projetos à vista, mostra folga, estouro e o planejado", async () => {
       const kept = plugin.hub;
@@ -2659,7 +2629,11 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const view = () => el.querySelector(".wi-cal-scroll");
         const title = () => el.querySelector(".wi-cal-title").textContent;
         const bar = () => el.querySelector(`.wi-cal-bar[data-id="${t.id}"]:not(.wi-cal-preview)`);
-        await until("calendário", () => view() && bar());
+        // já falhou sem causa conhecida: o estado diz se foi a altura, o mês ou o recorte
+        await until("calendário", () => view() && bar()).catch((e) => {
+          const days = [...el.querySelectorAll(".wi-cal-day")].map((d) => d.dataset.day).sort();
+          throw new Error(`${e.message}: ${el.querySelector(".wi-cal-title")?.textContent}, ${days[0]} a ${days.at(-1)}, ${el.clientHeight}px, ${leaf.view.tab.controller.results.size} itens, à vista: ${el.isShown()}`);
+        });
         assert(title() === name(0), `abriu em ${title()}`);
         const row = el.querySelector(".wi-cal-week").offsetHeight;
         const sorted = () => [...el.querySelectorAll(".wi-cal-week")].sort((a, b) => a.offsetTop - b.offsetTop).flatMap((w) => [...w.querySelectorAll(".wi-cal-day")].map((d) => d.dataset.day));
@@ -2797,7 +2771,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const names = () => boxes().map((e) => e.textContent).join();
       const box = (name) => boxes().find((e) => e.textContent === name);
       const active = () => el.querySelector(".wi-hub-tab.is-active")?.textContent;
-      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro,Quadro novo";
+      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
       try {
         plugin.hub = null;
         await toggle(".wi-hub-tabs");
@@ -2815,7 +2789,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         h.selectView("Início");
         box("Início").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
         assert(active() === "Início" && !box("Início").querySelector(".clickable-icon") && !menu._isOpen, "Início com configuração");
-        for (const [name, sel] of [["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Tabela", ".wi-bases-title"]]) {
+        for (const [name, sel] of [["Quadro", ".wi-board"], ["Cronograma", ".wi-gantt-row"], ["Tabela", ".wi-bases-title"]]) {
           box(name).querySelector("button").click();
           await until(name, () => active() === name && h.viewContainerEl.querySelector(sel));
         }
@@ -2870,7 +2844,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           bases.disable();
           await until("abas sem o Bases", () => leaf.view.offline && names() === `${FIXED},Aba B,Aba C`);
           box("Quadro").querySelector("button").click();
-          await until("quadro sem o Bases", () => active() === "Quadro" && el.querySelector(".wi-kanban"));
+          await until("quadro sem o Bases", () => active() === "Quadro" && el.querySelector(".wi-board"));
           assert(!el.querySelector(".wi-hub-tabs > .clickable-icon"), "oferece criar sem o Bases");
         } finally {
           await bases.enable();

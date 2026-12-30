@@ -3,7 +3,7 @@ import { parse } from "yaml";
 import { createIn, groupByValue, laneChoices, lanesOf, pickColumns, targetOf, turnLanes } from "../src/bases/columns";
 import type { Labels } from "../src/bases/fields";
 import { savedBase, savedGroups } from "../src/bases/offline";
-import { COLUMNS_TYPE, COLUMN_ORDER, FIXED, hubBase, withNewFixed } from "../src/bases/templates";
+import { COLUMNS_TYPE, COLUMN_ORDER, FIXED, hubBase, newBase, withNewFixed, withOneBoard } from "../src/bases/templates";
 import { boardOrder, canReach, doneOrder, isThere, placeOnBoard } from "../src/model/board";
 import { STATUSES, allStatuses, isOpenStatus } from "../src/model/types";
 import { parseConfig } from "../src/blocks/config";
@@ -28,7 +28,7 @@ async function base() {
   return { store, p, q, a, t, loose };
 }
 
-describe("colunas do quadro novo", () => {
+describe("colunas do quadro", () => {
   it("por status, mostra também os que não têm itens, na ordem de sempre", async () => {
     const { store } = await base();
     const { shown, hidden } = pickColumns(groupByValue(store.index.all(), "status", store.index, labels), "status", null, labels);
@@ -50,6 +50,9 @@ describe("colunas do quadro novo", () => {
     expect(COLUMN_ORDER).toEqual(STATUSES.map((s) => labels.status[s]));
     const view = savedBase(parse(hubBase())).views.find((v) => v.type === COLUMNS_TYPE);
     expect(view && savedGroups(view)).toEqual({ property: "status", order: COLUMN_ORDER, descending: false });
+    // base nova traz também os status criados pelo usuário, com qualquer nome
+    const own = savedBase(parse(newBase(["Sim: talvez"]))).views.find((v) => v.type === COLUMNS_TYPE);
+    expect(own && savedGroups(own).order).toEqual([...COLUMN_ORDER.slice(0, 3), "Sim: talvez", ...COLUMN_ORDER.slice(3)]);
   });
 });
 
@@ -136,13 +139,24 @@ describe("soltar numa coluna", () => {
   });
 });
 
-it("hub salvo antes do quadro novo o recebe uma vez, sem mexer no resto", () => {
+it("hub salvo sem uma das fixas a recebe uma vez, sem mexer no resto", () => {
   const all = parse(hubBase()).views as Record<string, unknown>[];
-  const old = [...all.filter((v) => v.type !== COLUMNS_TYPE), { type: "work-items-table", name: "Quadro novo" }];
+  const old = [...all.filter((v) => v.type !== COLUMNS_TYPE), { type: "work-items-table", name: "Quadro" }];
   const views = withNewFixed(old, all);
   expect(views.slice(0, old.length)).toEqual(old);
-  expect(views.slice(old.length).map((v) => [v.type, v.name, v[FIXED]])).toEqual([[COLUMNS_TYPE, "Quadro novo 2", true]]);
+  expect(views.slice(old.length).map((v) => [v.type, v.name, v[FIXED]])).toEqual([[COLUMNS_TYPE, "Quadro 2", true]]);
   expect(withNewFixed(views, all)).toHaveLength(views.length);
+});
+
+it("hub salvo com os dois quadros fica com o que esteve em teste, no nome e no tipo do antigo", () => {
+  const trial = { type: "work-items-columns", name: "Quadro novo", [FIXED]: true, groupOrder: ["Feito"], lanes: "type" };
+  const mine = { type: COLUMNS_TYPE, name: "Meu", groupBy: { property: "note.project", direction: "ASC" }, order: ["note.title"] };
+  const views = withOneBoard<Record<string, unknown>>([{ type: COLUMNS_TYPE, name: "Quadro", [FIXED]: true }, trial, mine]);
+  expect(views[0]).toEqual({ ...trial, type: COLUMNS_TYPE, name: "Quadro" });
+  // no antigo, o agrupamento eram as faixas
+  expect(views[1]).toMatchObject({ name: "Meu", lanes: "project", groupBy: { property: "note.status" }, groupOrder: COLUMN_ORDER, order: ["note.title"] });
+  expect(views).toHaveLength(2);
+  expect(withOneBoard(views)).toBe(views);
 });
 
 it("datas curtas do cartão: mês uma vez só, ano só quando está longe", () => {
