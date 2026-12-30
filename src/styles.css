@@ -742,7 +742,7 @@
   padding: 2px var(--size-4-1);
   border-radius: var(--radius-s);
   font-size: var(--font-ui-small);
-  cursor: grab;
+  cursor: default;
   touch-action: none;
   user-select: none;
 }
@@ -877,7 +877,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: grab;
+  cursor: default; /* a mãozinha só aparece ao segurar */
   touch-action: none;
   min-width: 0;
 }
@@ -916,7 +916,8 @@
   opacity: 0.85;
 }
 .wi-drag-active .wi-cal,
-.wi-drag-active .wi-cal * {
+.wi-drag-active .wi-cal *,
+.wi-drag-active .wi-cal-tray * {
   cursor: grabbing;
 }
 /* prazo × planejado dentro, como no Cronograma */
@@ -942,7 +943,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: var(--cursor-link);
+  cursor: default;
 }
 .wi-cal-plan.mod-over {
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text-error) 45%, transparent) 0 3px, color-mix(in srgb, var(--text-error) 12%, transparent) 3px 7px);
@@ -1234,7 +1235,7 @@
 .wi-gantt .wi-gantt-plan.mod-over {
   z-index: 1;
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text-error) 75%, transparent) 0 3px, color-mix(in srgb, var(--text-error) 20%, transparent) 3px 7px);
-  cursor: var(--cursor-link);
+  cursor: default;
 }
 .wi-gantt .wi-gantt-plan.mod-only {
   background: none;
@@ -1459,9 +1460,12 @@
 .wi-gantt-bar,
 .wi-gantt-milestone,
 .wi-gantt-point {
-  cursor: grab;
+  cursor: default; /* como no calendário: a mãozinha só aparece ao segurar */
   touch-action: none;
   z-index: 1;
+}
+:is(.wi-gantt-bar, .wi-gantt-milestone, .wi-gantt-point):active {
+  cursor: grabbing;
 }
 .wi-gantt-bar.wi-dragging,
 .wi-gantt-milestone.wi-dragging,

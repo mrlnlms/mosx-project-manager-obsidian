@@ -420,6 +420,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       bar.scrollIntoView({ block: "center", inline: "center" });
       await sleep(100);
       const [x, y] = center(bar);
+      assert(getComputedStyle(bar).cursor === "default" && getComputedStyle(bar.querySelector(".wi-gantt-handle")).cursor === "ew-resize", `cursor parado: ${getComputedStyle(bar).cursor}`);
       await drag(bar, x + 30, y); // zoom de semana: 10 px por dia
       await until("gravação", async () => (await disk(id)).start === addDays(old.start, 3) && (await disk(id)).end === addDays(old.end, 3));
     });
@@ -1942,7 +1943,10 @@ async function inApp(DIR, VIEWS, PROJECT) {
         // segurar perto da borda de baixo rola, e soltar grava em outro mês
         const [x, y] = center(bar());
         const edge = view().getBoundingClientRect().bottom - 6;
+        const cursor = () => getComputedStyle(bar()).cursor;
+        assert(cursor() === "default" && getComputedStyle(bar().querySelector(".wi-cal-handle")).cursor === "ew-resize", `cursor parado: ${cursor()}`);
         ptr(bar(), "pointerdown", x, y);
+        assert(cursor() === "grabbing", `cursor ao segurar: ${cursor()}`);
         ptr(document, "pointermove", x, y + 10);
         ptr(document, "pointermove", x, edge);
         await until("rolou dois meses", () => title() === name(2));
