@@ -3028,6 +3028,24 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const project = added("Smoke projeto novo");
         assert(project?.type === "project" && !project.note, "não criou o projeto");
         await until("projeto aberto", () => !panel.working && top.querySelector(".wi-item-title")?.value === project.title);
+        const action = (text) => [...top.querySelectorAll(".wi-item-actions button")].find((b) => b.textContent === text);
+        assert(action("Criar nota") && action("Vincular nota…"), "faltam os botões de nota");
+        // a nota abre numa aba própria do teste, e não por cima da que está em uso
+        const { projectFolder } = plugin.settings;
+        const tab = app.workspace.getLeaf("tab");
+        app.workspace.getLeaf = () => tab;
+        plugin.settings.projectFolder = DIR;
+        try {
+          action("Criar nota").click();
+          await until("nota criada e aberta", () => tab.view.file?.path === `${DIR}/${project.title}.md`);
+          // a aba da nota pode ter coberto o painel, que só se redesenha à vista
+          await app.workspace.revealLeaf(panel);
+          await until("botões da nota", () => action("Abrir nota") && action("Desvincular nota") && !action("Criar nota"));
+        } finally {
+          delete app.workspace.getLeaf;
+          plugin.settings.projectFolder = projectFolder;
+          tab.detach();
+        }
         top.querySelector(".wi-panel-path a").click();
         await until("de volta", () => !panel.working && group("project") && ids("project").includes(project.id));
         top.querySelector(`[data-id="${task.id}"]`).click();

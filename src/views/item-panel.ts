@@ -72,8 +72,10 @@ class ItemPanelBlock extends LiveBlock {
       });
     };
     if (item.note) button("file-text", "Abrir nota", (i) => void openNote(this.plugin, i));
-    else if (item.type === "project") button("link", "Vincular nota…", (i) => pickNote(this.plugin, i));
-    else button("file-plus", "Criar nota", (i) => void createNote(this.plugin, i));
+    else {
+      button("file-plus", "Criar nota", (i) => void createNote(this.plugin, i));
+      if (item.type === "project") button("link", "Vincular nota…", (i) => pickNote(this.plugin, i));
+    }
     if (item.type === "project" && has) button("unlink", "Desvincular nota", (i) => void unlinkNote(this.plugin, i));
     addChildButtons(actions, this.plugin, item);
   }
