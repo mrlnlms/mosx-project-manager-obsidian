@@ -212,7 +212,8 @@ export interface WeekSegment {
  * Barras de uma semana do calendário: cada item vira um segmento contínuo entre o primeiro
  * e o último dia em que aparece na semana, em faixas sem sobreposição. Quem começa antes fica em
  * cima, pelo período inteiro (com o que passa do prazo) e não só o da semana: assim a ordem é a mesma
- * em todas. No mesmo dia: o mais longo, tipo, reunião por horário, título.
+ * em todas. No mesmo dia: o mais longo, tipo, reunião por horário, título. Feitos e cancelados vêm
+ * depois de todos: na semana cheia, são os primeiros a sair da vista.
  */
 export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => PlanPart[] = () => []): WeekSegment[] {
   const first = week[0];
@@ -241,6 +242,8 @@ export function weekSegments(week: string[], items: Item[], field: DateField, pa
     });
   }
   segs.sort((x, y) => {
+    const over = Number(isOver(x.item)) - Number(isOver(y.item));
+    if (over) return over;
     if (x.start !== y.start) return x.start < y.start ? -1 : 1;
     if (x.length !== y.length) return y.length - x.length;
     const rx = TYPE_RANK[x.item.type];
@@ -265,6 +268,8 @@ export function weekSegments(week: string[], items: Item[], field: DateField, pa
     return { ...sg, lane };
   });
 }
+
+const isOver = (item: Item) => item.status === "done" || item.status === "cancelled";
 
 /** Quem fica acima no calendário quando o período é o mesmo. */
 const TYPE_RANK: Record<Item["type"], number> = { project: 0, activity: 1, meeting: 2, task: 3 };

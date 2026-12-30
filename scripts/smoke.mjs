@@ -446,7 +446,8 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(bars.every((b) => b.getBoundingClientRect().bottom <= bottom + 1), "barra fora da semana");
       const start = (b) => {
         const i = store.get(b.dataset.id);
-        return Date.parse((i.start ?? i.end).slice(0, 10));
+        // feitos e cancelados vêm depois de todos
+        return Date.parse((i.start ?? i.end).slice(0, 10)) + (["done", "cancelled"].includes(i.status) ? 1e15 : 0);
       };
       // a cor é o status, também na semana em que o item só continua; projeto e atividade, mais fortes
       const looks = new Map();

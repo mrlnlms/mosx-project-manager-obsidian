@@ -68,6 +68,12 @@ describe("barras da semana", () => {
     expect(ids([mk("act", "activity", "2026-12-01", "2026-12-05"), mk("p", "project", "2026-12-01", "2026-12-05")])).toEqual(["p", "act"]);
   });
 
+  it("feitos e cancelados ficam abaixo de todos, mesmo começando antes", () => {
+    const over = (id: string, status: Item["status"], start: string) => ({ ...mk(id, "project", start, "2026-12-20"), status });
+    const items = [over("cancelado", "cancelled", "2026-11-01"), over("feito", "done", "2026-11-02"), over("parado", "paused", "2026-11-20"), mk("t", "task", "2026-12-03", "2026-12-03")];
+    expect(weekSegments(week, items, "span").map((s) => [s.item.id, s.lane])).toEqual([["parado", 0], ["t", 1], ["cancelado", 2], ["feito", 3]]);
+  });
+
   it("no mesmo dia, reunião por horário e depois tarefa, abaixo da atividade longa", () => {
     const segs = weekSegments(
       week,

@@ -841,6 +841,19 @@
   color: var(--text-normal);
   font-weight: var(--font-semibold);
 }
+/* por cima das barras, que cobrem o dia inteiro quando há muitas */
+.wi-cal-is-today {
+  position: relative;
+}
+.wi-cal-is-today::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 2px solid var(--interactive-accent);
+  border-radius: var(--radius-s);
+  pointer-events: none;
+}
 .wi-cal-is-today .wi-cal-num {
   float: right;
   color: var(--text-on-accent);
