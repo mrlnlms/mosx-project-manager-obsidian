@@ -140,7 +140,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   let turn = (delta: number) => {
     if (mode !== "month") {
       if (!delta) state.hours = null;
-      go(mode, delta ? shiftPeriod(mode, day, delta, count) : ctx.today);
+      go(mode, delta ? shiftPeriod(mode, day, delta, count, weekends) : ctx.today);
       return;
     }
     state.month = delta ? shiftMonth(month, delta) : null;
@@ -219,7 +219,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   /** Sem sábado e domingo na tela, o que só está neles aparece aqui. */
   const weekendBtn = side.createEl("button", { cls: "wi-cal-undated" });
   const showWeekend = (from: string, to: string) => {
-    const off = weekends || !(timed ? mode === "week" : mode === "month");
+    const off = weekends || mode === "day" || mode === "year" || mode === "list";
     const list = off ? [] : items.filter((i) => {
       const own = calendarRange(i, field);
       const inside = (a: string, z: string) => a <= to && z >= from && isWeekend(a) && isWeekend(z) && diffDays(a, z) < 2;
@@ -254,7 +254,12 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
       run();
     });
 
-  showWeekend(shown[0] ?? `${month}-01`, timed ? addDays(startOfWeek(day, weekStart), 6) : `${month}-31`);
+  if (mode === "days") {
+    // o fim de semana logo depois do último dia não está em nenhum outro período
+    let to = shown[shown.length - 1];
+    while (isWeekend(addDays(to, 1))) to = addDays(to, 1);
+    showWeekend(day, to);
+  } else showWeekend(shown[0] ?? `${month}-01`, timed ? addDays(startOfWeek(day, weekStart), 6) : `${month}-31`);
   if (mode === "year" || mode === "list") {
     const box = main.createDiv({ cls: "wi-cal-page", attr: { "data-wi-scroll": mode } });
     const openDay = (to: string) => go("day", to);

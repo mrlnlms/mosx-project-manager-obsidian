@@ -33,6 +33,18 @@ export function readSlots(raw: unknown): Slot[] {
   return sortSlots(raw.filter(isSlot));
 }
 
+/** No frontmatter, cada horário é um texto "início/fim": o Obsidian mostra e edita como lista. */
+export function slotsToText(slots: readonly Slot[]): string[] {
+  return slots.map(({ start, end }) => `${start}/${end}`);
+}
+
+export function slotsFromText(texts: readonly string[]): Slot[] {
+  return readSlots(texts.map((t) => {
+    const [start, end] = t.split("/");
+    return { start, end };
+  }));
+}
+
 /** O horário levado para outro início, com a mesma duração. */
 export function moveSlot(slot: Slot, start: string): Slot {
   // em UTC: uma mudança de horário de verão no meio não muda a duração

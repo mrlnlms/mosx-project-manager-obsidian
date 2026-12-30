@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisDates, calendarDays, drawnDates, ganttSpan, monthGrid, placeOnCalendar } from "../src/model/calendar";
+import { axisDates, calendarDays, drawnDates, ganttSpan, monthGrid, periodDays, placeOnCalendar, shiftPeriod, weekSegments } from "../src/model/calendar";
 import { keepOrder, query, rememberOrder } from "../src/model/query";
 import { describeStep } from "../src/store/history";
 import { makeStore } from "./helpers";
@@ -11,6 +11,29 @@ const research = async () => {
   });
   return { store, items: rows.map((r) => r.item) };
 };
+
+describe("N dias sem fim de semana", () => {
+  const days = (day: string) => periodDays("days", day, 1, 3, false);
+  it("conta só os dias úteis", () => {
+    expect(days("2026-12-17")).toEqual(["2026-12-17", "2026-12-18", "2026-12-21"]);
+    expect(days("2026-12-19")).toEqual(["2026-12-21", "2026-12-22", "2026-12-23"]);
+    expect(periodDays("days", "2026-12-18", 1, 3, true)).toEqual(["2026-12-18", "2026-12-19", "2026-12-20"]);
+  });
+  it("avançar e voltar não repete nem pula dia útil", () => {
+    expect(shiftPeriod("days", "2026-12-17", 1, 3, false)).toBe("2026-12-22");
+    expect(shiftPeriod("days", "2026-12-22", -1, 3, false)).toBe("2026-12-17");
+    expect(shiftPeriod("days", "2026-12-19", 1, 3, false)).toBe("2026-12-24");
+    expect(shiftPeriod("days", "2026-12-19", -1, 3, false)).toBe("2026-12-16");
+  });
+  it("a barra atravessa o fim de semana escondido; o que só está nele fica de fora", async () => {
+    const { store } = await makeStore();
+    const week = days("2026-12-17");
+    const bar = (start: string, end: string) => weekSegments(week, [store.create({ type: "task", title: "Barra", start, end })], "span").map(({ from, to, before, after }) => ({ from, to, before, after }));
+    expect(bar("2026-12-18", "2026-12-21")).toEqual([{ from: 1, to: 2, before: false, after: false }]);
+    expect(bar("2026-12-19", "2026-12-21")).toEqual([{ from: 2, to: 2, before: true, after: false }]);
+    expect(bar("2026-12-19", "2026-12-20")).toEqual([]);
+  });
+});
 
 describe("calendário", () => {
   it("dezembro de 2026 no projeto de pesquisa (aceite M5)", async () => {

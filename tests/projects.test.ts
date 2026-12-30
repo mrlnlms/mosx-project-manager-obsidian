@@ -161,6 +161,28 @@ describe("store com projetos em notas", () => {
     expect(fileLines(storage).filter(Boolean).length).toBe(4);
   });
 
+  it("os horários da tarefa ficam na nota do projeto e voltam com ela", async () => {
+    const { store, storage, notes } = await setup();
+    const slots = [{ start: "2026-12-18T09:00", end: "2026-12-18T11:00" }, { start: "2026-12-19T14:00", end: "2026-12-19T15:30" }];
+    const p = store.changeType(store.create({ type: "task", title: "A", slots }).id, "project");
+    await store.moveProjectToNote(p.id);
+    await store.flush();
+    expect(notes.notes.get("Projetos/A.md")?.slots).toEqual(["2026-12-18T09:00/2026-12-18T11:00", "2026-12-19T14:00/2026-12-19T15:30"]);
+    const again = new Store(storage, { path: PATH, projects: notes });
+    await again.load();
+    for (const [path, fm] of notes.notes) again.syncProjectNote(path, projectFromFrontmatter(fm, { ...REF, path }));
+    expect(again.get(p.id)?.slots).toEqual(slots);
+    again.update(p.id, { status: "doing" });
+    expect(again.changeType(p.id, "task").slots).toEqual(slots);
+  });
+  it("horário escrito errado na nota não derruba a leitura nem é apagado", () => {
+    const fm: Frontmatter = { item_id: "prj-x", slots: ["amanhã", "2026-12-18T09:00/2026-12-18T11:00"] };
+    const p = read(fm)!;
+    expect(p.slots).toEqual([{ start: "2026-12-18T09:00", end: "2026-12-18T11:00" }]);
+    writeProjectFields(fm, { ...p, status: "doing" }, p);
+    expect(fm.slots).toEqual(["amanhã", "2026-12-18T09:00/2026-12-18T11:00"]);
+  });
+
   it("leitura do vault: adotar, editar por fora, duplicar, renomear, apagar", async () => {
     const { store } = await setup();
     let events = 0;

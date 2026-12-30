@@ -2,6 +2,7 @@
 // o título é o nome do arquivo e os campos são propriedades. `item_id` com prefixo
 // "prj-" é o que liga a gestão; nota sem ele nunca é tocada.
 import { DATE_RE } from "./dates";
+import { slotsFromText, slotsToText } from "./slots";
 import { STATUSES, type Item, type Status } from "./types";
 
 export type Frontmatter = Record<string, unknown>;
@@ -75,13 +76,14 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
     description: text(fm.description),
     category: text(fm.category),
     color: text(fm.color),
-    slots: [],
+    // projeto não mostra horários: guarda os da tarefa que ele foi
+    slots: slotsFromText(strings(fm.slots)),
   };
   if (problems.length) item.problems = problems;
   return item;
 }
 
-const FIELDS = ["status", "start", "end", "category", "color", "description", "depends_on", "order"] as const;
+const FIELDS = ["status", "start", "end", "category", "color", "description", "depends_on", "order", "slots"] as const;
 
 /**
  * Escreve no frontmatter só os campos que mudaram em relação a `base` (null = todos).
@@ -92,8 +94,8 @@ const FIELDS = ["status", "start", "end", "category", "color", "description", "d
 export function writeProjectFields(fm: Frontmatter, item: Item, base: Item | null): void {
   fm.item_id = item.id;
   for (const k of FIELDS) {
-    const v = item[k];
-    if (base && JSON.stringify(base[k]) === JSON.stringify(v)) continue;
+    if (base && JSON.stringify(base[k]) === JSON.stringify(item[k])) continue;
+    const v = k === "slots" ? slotsToText(item.slots) : item[k];
     if (v === null || (Array.isArray(v) && !v.length)) {
       if (base) delete fm[k];
     } else fm[k] = Array.isArray(v) ? [...v] : v;

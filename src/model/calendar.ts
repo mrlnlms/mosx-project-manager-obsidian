@@ -85,18 +85,29 @@ export function shiftMonth(month: string, delta: number): string {
   return formatDate(new Date(y, m - 1 + delta, 1)).slice(0, 7);
 }
 
-/** Os dias que o modo mostra em volta de `day`. Sem fim de semana, sobram cinco dias seguidos. */
+/** Os dias que o modo mostra em volta de `day`. Sem fim de semana, a semana fica com cinco e "N dias" conta só os úteis. */
 export function periodDays(mode: "day" | "days" | "week", day: string, weekStart: 0 | 1, count: number, weekends: boolean): string[] {
   if (mode === "day") return [day];
-  const first = mode === "week" ? startOfWeek(day, weekStart) : day;
-  const days = Array.from({ length: mode === "week" ? 7 : count }, (_, i) => addDays(first, i));
-  return mode === "week" && !weekends ? days.filter((d) => !isWeekend(d)) : days;
+  const visible = (d: string) => weekends || !isWeekend(d);
+  if (mode === "week") return Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day, weekStart), i)).filter(visible);
+  const days: string[] = [];
+  for (let d = day; days.length < count; d = addDays(d, 1)) if (visible(d)) days.push(d);
+  return days;
 }
 
 /** O dia em que o modo fica ao avançar `delta` períodos. */
-export function shiftPeriod(mode: Exclude<CalendarMode, "month">, day: string, delta: number, count: number): string {
+export function shiftPeriod(mode: Exclude<CalendarMode, "month">, day: string, delta: number, count: number, weekends: boolean): string {
   // 29 de fevereiro iria para 1º de março
   if (mode === "year") return `${Number(day.slice(0, 4)) + delta}-${day.slice(5) === "02-29" ? "02-28" : day.slice(5)}`;
+  if (mode === "days" && !weekends) {
+    let to = day;
+    while (isWeekend(to)) to = addDays(to, 1);
+    for (let left = Math.abs(delta) * count; left > 0; ) {
+      to = addDays(to, Math.sign(delta));
+      if (!isWeekend(to)) left--;
+    }
+    return to;
+  }
   return addDays(day, delta * (mode === "day" ? 1 : mode === "days" ? count : 7));
 }
 
@@ -268,20 +279,20 @@ export interface WeekSegment {
  * e o último dia em que aparece na semana, em faixas sem sobreposição. Quem começa antes fica em
  * cima, pelo período inteiro (com o que passa do prazo) e não só o da semana: assim a ordem é a mesma
  * em todas. No mesmo dia: o mais longo, tipo, reunião por horário, título. Feitos e cancelados vêm
- * depois de todos: na semana cheia, são os primeiros a sair da vista.
+ * depois de todos: na semana cheia, são os primeiros a sair da vista. `week` pode pular dias (o fim de
+ * semana): o que só está neles não vira segmento.
  */
 export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => (PlanPart | SlotPart)[] = () => []): WeekSegment[] {
-  const first = week[0];
-  const last = week[week.length - 1];
   const segs: (Omit<WeekSegment, "lane"> & { start: string; length: number })[] = [];
   for (const item of items) {
     const own = calendarRange(item, field);
     const all = [...(own ? [{ kind: "own" as const, ...own }] : []), ...partsOf(item)];
-    const pieces = all.flatMap(({ kind, from: a, to: z, ...rest }): WeekPiece[] =>
-      z < first || a > last
-        ? []
-        : [{ ...rest, kind, from: a < first ? 0 : diffDays(first, a), to: z > last ? week.length - 1 : diffDays(first, z), before: a < first, after: z > last }],
-    );
+    const pieces = all.flatMap(({ kind, from: a, to: z, ...rest }): WeekPiece[] => {
+      const inside = week.flatMap((d, i) => (d >= a && d <= z ? [i] : []));
+      if (!inside.length) return [];
+      const [from, to] = [inside[0], inside[inside.length - 1]];
+      return [{ ...rest, kind, from, to, before: a < week[from], after: z > week[to] }];
+    });
     if (!pieces.length) continue;
     const start = all.reduce((d, p) => (p.from < d ? p.from : d), all[0].from);
     const end = all.reduce((d, p) => (p.to > d ? p.to : d), all[0].to);

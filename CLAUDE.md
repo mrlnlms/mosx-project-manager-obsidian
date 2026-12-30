@@ -56,7 +56,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Data de projeto e atividade é a que o usuário põe. O planejado (`model/plan.ts`) é calculado das tarefas e reuniões de dentro, aparece ao lado e nunca é gravado nem preenche a data.
 - Cor das barras (`barColor` em `views/shared.ts`): status, ou projeto com `color_by: project`, em teste. A cor é do projeto (`color`, opcional); vermelho não entra, porque marca o que passa do prazo.
-- Horário de tarefa (`slots`) é tempo reservado, separado do prazo: nunca muda `start`, `end`, planejado ou folga. Só tarefa mostra; outros tipos guardam. O horário inválido no arquivo é preservado (`extra.slots`).
+- Horário de tarefa (`slots`) é tempo reservado, separado do prazo: nunca muda `start`, `end`, planejado ou folga. Só tarefa mostra; outros tipos guardam, e o projeto com nota os leva no frontmatter, como textos `início/fim`. O horário inválido no arquivo é preservado (`extra.slots`).
 - O Ano conta prazos e reuniões do dia, nunca o período inteiro, que pintaria tudo.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
 - Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início e nos modos Ano e Lista do calendário, que abrem uma janela (`ui/new-item.ts`).

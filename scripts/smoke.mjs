@@ -725,6 +725,28 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       assert(text.includes("Texto que não pode mudar."), "o texto mudou");
       assert((await disk(p.id)).status === "doing", "o projeto não voltou para o JSONL");
     });
+    await check("nota: os horários da tarefa que vira projeto ficam nela e voltam com a tarefa", async () => {
+      const day = nowDay();
+      const kept = [{ start: `${day}T09:00`, end: `${day}T10:30` }, { start: `${day}T14:00`, end: `${day}T15:00` }];
+      const file = await app.vault.create(`${DIR}/Com horários.md`, "Texto.\n");
+      let id = store.create({ type: "task", title: "Com horários", slots: kept }).id;
+      try {
+        id = store.changeType(id, "project").id;
+        await store.moveProjectToNote(id, file.path);
+        await store.flush();
+        const fm = await until("propriedade na nota", () => app.metadataCache.getFileCache(file)?.frontmatter?.slots && app.metadataCache.getFileCache(file).frontmatter);
+        assert(JSON.stringify(fm.slots) === JSON.stringify(kept.map((s) => `${s.start}/${s.end}`)), `gravou ${JSON.stringify(fm.slots)}`);
+        // relido da nota, como ao abrir o Obsidian
+        await app.fileManager.processFrontMatter(file, (f) => void (f.status = "doing"));
+        await until("releitura", () => store.get(id).status === "doing");
+        id = store.changeType(id, "task").id;
+        await store.flush();
+        assert(JSON.stringify((await disk(id)).slots) === JSON.stringify(kept), "os horários não voltaram");
+      } finally {
+        store.remove(id);
+        await store.flush();
+      }
+    });
     // ---------- Bases ----------
     const baseFile = await until("arquivo da base", () => app.vault.getFileByPath(`${DIR}/itens.base`), 8000);
     await leaf.openFile(baseFile);
@@ -1474,6 +1496,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         view.set("weekends", false);
         c.query.save();
         await until("cinco dias", () => c.viewContainerEl.querySelectorAll(".wi-time-day").length === 5);
+        view.set("mode", "days");
+        c.query.save();
+        await until("três dias úteis", () => {
+          const on = [...c.viewContainerEl.querySelectorAll(".wi-time-day")].map((d) => new Date(`${d.dataset.day}T12:00`).getDay());
+          return on.length === 3 && on.every((d) => d % 6);
+        });
         view.set("mode", "month");
         c.query.save();
         await until("mês de cinco dias", () => c.viewContainerEl.querySelector(".wi-cal-week:not(.wi-time *)")?.querySelectorAll(".wi-cal-day").length === 5);
