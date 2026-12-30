@@ -63,9 +63,9 @@ export function barColor({ plugin, config }: ViewContext, item: Item): string {
   return `wi-bar-by-project wi-tone-${item.type}${color ? ` wi-bar-${color}` : ""}`;
 }
 
-/** O que é e como está, numa marca só: o ícone do tipo na cor do status. */
+/** O ícone do tipo antes do nome, na cor do texto. */
 export function itemMark(parent: HTMLElement, item: Item): void {
-  typeIcon(parent.createSpan({ cls: `wi-mark wi-bar-${item.status}` }), item.type);
+  typeIcon(parent.createSpan({ cls: "wi-mark" }), item.type);
 }
 
 /** Seta de abrir/recolher; `collapsed` null = item sem nada dentro, só guarda o espaço. */

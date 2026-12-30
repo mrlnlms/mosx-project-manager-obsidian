@@ -9,7 +9,7 @@ import type { Inside } from "../model/tree";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
-import { STATUS_LABEL, barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, itemMark, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
+import { STATUS_LABEL, barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
 import { LazyRows } from "./lazy";
 import { mark as markBar, markable } from "./mark";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
@@ -299,11 +299,6 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
     mark = track.createDiv({ cls: `wi-gantt-${span.shape} ${barColor(ctx, item)}`, attr: { "data-shape": span.shape } });
     mark.style.left = `${geo.x(from) + geo.px / 2}px`;
     endX = geo.x(from) + geo.px / 2 + 5;
-  }
-  // por status, a barra já diz como está, e a tabela ao lado diz o que é
-  if (ctx.config.color_by === "project") {
-    if (span.shape === "bar") itemMark(mark, item);
-    else mark.createSpan({ cls: `wi-mark-dot wi-bar-${item.status}` }); // no losango não cabe o ícone
   }
   mark.title = tip;
   markable(mark, item, ctx);

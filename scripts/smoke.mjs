@@ -2135,7 +2135,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         leaf.view.reload();
       }
     });
-    await check("hub: cor por projeto no Calendário e no Cronograma, escolhida no painel, com a marca de tipo e status", async () => {
+    await check("hub: cor por projeto no Calendário e no Cronograma, escolhida no painel; o ícone do tipo tem a cor do nome e, com a tabela à vista, não se repete na barra", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
       const today = new Date();
@@ -2154,7 +2154,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         const change = (name, key, value) => h.query.views.find((v) => v.name === name).set(key, value);
         const look = (id, sel) => {
           const bar = el.querySelector(`${sel}[data-id="${id}"], [data-id="${id}"] ${sel}`);
-          return bar && { bar: getComputedStyle(bar).getPropertyValue("--wi-bar"), back: getComputedStyle(bar).backgroundColor, mark: !!bar.querySelector(".wi-mark.wi-bar-blocked svg"), slack: !!bar.querySelector(".wi-cal-slack, .wi-gantt-slack") };
+          return bar && { bar: getComputedStyle(bar).getPropertyValue("--wi-bar"), back: getComputedStyle(bar).backgroundColor, mark: !!bar.querySelector(".wi-mark svg"), slack: !!bar.querySelector(".wi-cal-slack, .wi-gantt-slack") };
         };
         const theme = (name) => getComputedStyle(document.body).getPropertyValue(`--color-${name}`);
         h.selectView("Calendário");
@@ -2170,7 +2170,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
           h.selectView(name);
           if (name === "Cronograma") change(name, "color_by", "project");
           await until(`a cor do projeto: ${name}`, () => [p, t].every((i) => look(i.id, sel)?.bar === theme("purple")));
-          assert(look(t.id, sel).mark && look(p.id, sel).slack, `${name}: marca ou folga`);
+          assert(look(t.id, sel).mark === (name === "Calendário") && look(p.id, sel).slack, `${name}: ícone ou folga`);
+          if (name === "Calendário") {
+            const [icon, title] = [".wi-mark svg", ".wi-chip-title"].map((s) => getComputedStyle(el.querySelector(`.wi-cal-bar[data-id="${t.id}"] ${s}, [data-id="${t.id}"] .wi-cal-bar ${s}`)).color);
+            assert(icon === title, `ícone ${icon}, nome ${title}`);
+            assert(el.querySelector(`.wi-cal-bar[data-id="${t.id}"]`).title.includes("Bloqueado"), "a dica não diz o status");
+          }
           assert(look(t.id, sel).back !== look(p.id, sel).back, `${name}: mesmo tom em tipos diferentes`);
         }
         change("Cronograma", "color_by", "status");

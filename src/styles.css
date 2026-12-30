@@ -1141,7 +1141,7 @@
 .wi-bar-done { --wi-bar: var(--color-green); }
 .wi-bar-cancelled { --wi-bar: var(--background-modifier-border); }
 
-/* cor por projeto (cinza sem cor): um tom por tipo, e a marca com o tipo e o status */
+/* cor por projeto (cinza sem cor): um tom por tipo */
 .wi-bar-by-project { --wi-bar: var(--text-faint); }
 .wi-bar-orange { --wi-bar: var(--color-orange); }
 .wi-bar-yellow { --wi-bar: var(--color-yellow); }
@@ -1157,44 +1157,21 @@
 .wi-gantt .wi-bar-by-project {
   background: color-mix(in srgb, var(--wi-bar) var(--wi-level), var(--background-primary));
 }
-/* sobre o fundo da nota: a cor do status se lê em cima de qualquer barra */
-.wi-gantt .wi-mark,
+/* ícone do tipo antes do nome, na cor dele */
 .wi-mark {
   position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
   margin-inline-end: 4px;
   vertical-align: -2px;
-  border-radius: 3px;
-  background: var(--background-primary);
 }
 .wi-mark .wi-type-icon {
   display: flex;
   margin: 0;
-  color: var(--wi-bar);
-}
-.wi-mark.wi-bar-cancelled .wi-type-icon {
-  color: var(--text-faint);
+  color: inherit;
 }
 .wi-mark .wi-type-icon svg {
-  width: 11px;
-  height: 11px;
-  stroke-width: 2.5;
-}
-.wi-gantt .wi-gantt-bar > .wi-mark {
-  position: absolute;
-  inset-inline-start: clamp(0px, 50% - 7px, 3px);
-  top: calc(50% - 7px);
-  margin: 0;
-}
-.wi-mark-dot {
-  position: absolute;
-  inset: 2.5px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--background-primary);
+  width: 13px;
+  height: 13px;
 }
 .wi-bar-by-project > .wi-chip-time {
   color: inherit;

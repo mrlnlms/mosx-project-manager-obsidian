@@ -9,7 +9,7 @@ import { DayListModal } from "../ui/day-list";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { planTip, undatedLabel } from "./gantt";
 import { mark, markable } from "./mark";
-import { barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext } from "./shared";
+import { STATUS_LABEL, barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -183,7 +183,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         continue;
       }
       const plan = near.get(item)?.plan ?? null;
-      const tip = [plugin.store.index.pathOf(item.id).text, fmtRange(item), plan && planTip(item, plan)].filter(Boolean).join("\n");
+      const tip = [plugin.store.index.pathOf(item.id).text, [STATUS_LABEL[item.status], fmtRange(item)].filter(Boolean).join(" — "), plan && planTip(item, plan)].filter(Boolean).join("\n");
       const own = pieces.find((p) => p.kind === "own");
       const note = plan?.undated ? ` · ${undatedLabel(plan)}` : "";
       const place = (piece: WeekPiece, cls: string) => {
