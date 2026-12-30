@@ -3015,6 +3015,14 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const tops = new Set(parts().map((p) => Math.round(p.getBoundingClientRect().top)));
         assert(page.offsetWidth < 760 || tops.size === 1, `não ficaram na mesma linha: ${[...tops]}`);
         assert(Math.max(...parts().map((p) => p.getBoundingClientRect().bottom)) <= page.querySelector(".wi-desc").getBoundingClientRect().top, "a descrição não está embaixo delas");
+        // as notas: aba, botões à direita e o texto embaixo
+        const noteHead = page.querySelector(".wi-note-head");
+        const actions = [...noteHead.querySelectorAll(".text-icon-button")];
+        assert(noteHead.querySelector(".wi-note-tab").textContent === "Notas" && actions.length && !page.querySelector(".wi-item-actions"), "as notas não têm a aba e os botões");
+        const middle = (x) => x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2;
+        assert(actions.every((b) => Math.abs(middle(b) - middle(noteHead.querySelector(".wi-note-tab"))) < 3), "os botões não estão na linha da aba");
+        const right = page.getBoundingClientRect().right - actions.at(-1).getBoundingClientRect().right;
+        assert(right < 30 && noteHead.getBoundingClientRect().bottom <= page.querySelector(".wi-desc").getBoundingClientRect().top + 1, `botões a ${right}px da borda, ou o texto não está embaixo`);
         for (const [i, want] of [[1, "false,false,false"], [2, "true,true,true"]]) {
           parts()[i].querySelector(".wi-summary-head").click();
           assert(shut() === want, `um clique deixou ${shut()}`);

@@ -94,27 +94,57 @@ class ItemBlock extends LiveBlock {
         const reading = () => renderInsights(place(parent, "insights"), item, this.plugin, today, inPanel ? this.insights : row, inPanel);
         if (inPanel) reading();
         renderSummary(place(parent, "items"), item, this.menu, today, inPanel ? this.summary : row);
-        if (!inPanel) reading();
+        if (inPanel) return;
+        reading();
+        this.noteHead(parent, item);
       },
     });
 
-    const actions = el.createDiv({ cls: "wi-item-actions" });
-    const has = !!item.note && !!noteFile(this.plugin, item);
-    const button = (icon: string, text: string, run: (cur: Item) => void) => {
-      const b = actions.createEl("button", { cls: "wi-add-child-btn" });
-      setIcon(b.createSpan({ cls: "wi-btn-icon" }), icon);
-      b.createSpan({ text });
-      b.addEventListener("click", () => {
-        const cur = store.get(item.id);
+    if (inPanel) {
+      const actions = el.createDiv({ cls: "wi-item-actions" });
+      this.noteActions(item, (icon, text, run) => {
+        const b = actions.createEl("button", { cls: "wi-add-child-btn" });
+        setIcon(b.createSpan({ cls: "wi-btn-icon" }), icon);
+        b.createSpan({ text });
+        b.addEventListener("click", run);
+      });
+    }
+  }
+
+  /** O alto da descrição no hub: uma aba como as das visualizações, que ficam embaixo dela, com os botões da nota na mesma linha. */
+  private noteHead(parent: HTMLElement, item: Item): void {
+    const box = parent.createDiv({ cls: "wi-hub-tabs wi-note-head" });
+    const tab = box.createDiv({ cls: "wi-hub-tab is-active wi-note-tab", attr: { role: "heading", "aria-level": "2" } });
+    setIcon(tab.createSpan({ cls: "wi-btn-icon" }), "notebook-pen");
+    tab.createSpan({ text: "Notas" });
+    const bar = box.createDiv({ cls: "wi-note-actions" });
+    this.noteActions(item, (icon, text, run) => {
+      const b = bar.createDiv({ cls: "text-icon-button tappable", attr: { role: "button", tabindex: "0" } });
+      setIcon(b.createSpan({ cls: "text-button-icon" }), icon);
+      b.createSpan({ cls: "text-button-label", text });
+      b.addEventListener("click", run);
+      b.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        run();
+      });
+    });
+  }
+
+  /** O que dá para fazer com a nota do item. */
+  private noteActions(item: Item, add: (icon: string, text: string, run: () => void) => void): void {
+    const { plugin } = this;
+    const button = (icon: string, text: string, run: (cur: Item) => void) =>
+      add(icon, text, () => {
+        const cur = plugin.store.get(item.id);
         if (cur) run(cur);
       });
-    };
-    if (item.note) button("file-text", "Abrir nota", (i) => void openNote(this.plugin, i));
+    if (item.note) button("file-text", "Abrir nota", (i) => void openNote(plugin, i));
     else {
-      button("file-plus", "Criar nota", (i) => void createNote(this.plugin, i));
-      if (item.type === "project") button("link", "Vincular nota…", (i) => pickNote(this.plugin, i));
+      button("file-plus", "Criar nota", (i) => void createNote(plugin, i));
+      if (item.type === "project") button("link", "Vincular nota…", (i) => pickNote(plugin, i));
     }
-    if (item.type === "project" && has) button("unlink", "Desvincular nota", (i) => void unlinkNote(this.plugin, i));
+    if (item.type === "project" && item.note && noteFile(plugin, item)) button("unlink", "Desvincular nota", (i) => void unlinkNote(plugin, i));
   }
 }
 

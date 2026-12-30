@@ -930,12 +930,6 @@
   border-radius: 0;
   background-color: var(--background-primary);
 }
-/* no hub, o fundo da página já é o de uma nota: a descrição ganha o outro */
-.wi-hub-page .wi-desc-editor {
-  margin-inline: 0;
-  border-radius: var(--radius-m);
-  background-color: var(--background-secondary);
-}
 /* o editor nativo foi feito para ocupar uma nota inteira */
 .wi-desc-editor .markdown-source-view.mod-cm6 {
   height: auto;
@@ -2184,6 +2178,28 @@
 .wi-hub-crumb:hover {
   color: var(--text-normal);
   background-color: var(--background-modifier-hover);
+}
+/* de borda a borda, como as visualizações embaixo */
+.wi-note-head {
+  margin: var(--size-4-4) calc(-1 * var(--size-4-3)) 0;
+}
+.wi-hub-tab.wi-note-tab {
+  gap: var(--size-2-3);
+  padding: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+.wi-note-tab .wi-btn-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+.wi-note-actions {
+  display: flex;
+  flex: none;
+  gap: var(--size-4-1);
+  margin-inline-start: auto;
+}
+.wi-note-head + .wi-desc {
+  margin-top: 0;
 }
 body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path {
   display: none;
