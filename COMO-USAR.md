@@ -108,6 +108,11 @@ Dá para marcar as datas na tabela ou direto no Cronograma e no Calendário.
 - **Apagar as datas, no Cronograma e no Calendário:** clique na barra e ela ganha um contorno; `Delete` (ou a tecla de apagar) tira as datas, e o item continua. A barra que você acabou de arrastar já fica marcada. O aviso traz **Desfazer**, e `Esc` desmarca. No Cronograma, a linha fica livre para marcar de novo; no Calendário, o item vai para a lista "sem data", que se abre. Reunião não fica sem data.
 - **Uma data só:** no Cronograma, só o início é uma bolinha e só o fim é um losango; no Calendário, o item ocupa aquele dia.
 - **Datas no painel:** o que você digita é gravado ao sair do campo ou com Enter. Data incompleta volta à que estava; para apagar, limpe dia, mês e ano.
+- **Modos do calendário:** no cabeçalho, **Dia**, **3 dias**, **Semana**, **Mês**, **Ano** e **Lista**; cada calendário lembra o seu. Clique no título para ir a uma data. Teclas, com o calendário em uso: `D`, `N`, `S`, `M`, `A` e `L` trocam de modo; `J`/`K` ou as setas avançam e voltam; `H` vai para hoje; `G` escolhe a data.
+  - **Dia, 3 dias e Semana:** em cima, a faixa "dia todo", com as mesmas barras do mês; embaixo, as horas. Reuniões ficam na hora delas. Arraste para mudar de hora ou de dia, e as bordas de cima e de baixo para mudar a duração, de 15 em 15 minutos. O que coincide fica lado a lado. Clique ou arraste no vazio para criar uma reunião ou uma tarefa já com horário. No toque, segure antes de arrastar.
+  - **Ano:** a cor de cada dia é a quantidade de prazos e reuniões nele (1, 2, 3 ou 4, 5 ou mais). Clique no dia ou no nome do mês para abri-lo.
+  - **Lista:** os próximos dias que têm algo: primeiro o que tem hora, depois prazos e inícios.
+- **Horário de tarefa:** reserva um tempo para fazer a tarefa, sem mudar o início, o prazo nem a folga. Arraste a tarefa da faixa "dia todo" ou da lista "sem data" para uma hora, ou use **Horários** no painel lateral. Ela pode ter vários, e aparecem com contorno tracejado. Para tirar um, arraste-o para a faixa de cima, ou marque-o e aperte `Delete`. No mês, o horário só aparece quando cai fora do período da tarefa. Tarefa que vira reunião fica com o primeiro horário.
 - **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique na barra abre o painel lateral; clique num dia cria um item nele. A cor é o status, como no Cronograma (ou o projeto, ver **Cor por** em "Itens no Bases"): forte em projeto e atividade, clara em tarefa e reunião. O ícone antes do nome é o do tipo. O dia de hoje tem um contorno, por cima das barras. Quem começa antes fica em cima; no mesmo dia, o mais longo (e, no empate, projeto, atividade, reunião e tarefa, nessa ordem). Feitos e cancelados vão para baixo de todos. A semana cresce com o que tem, até 8 linhas; "+N" lista o que não coube, e "N sem data" abre uma lista para arrastar até um dia.
 
 Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depende de `Assinar contrato`:
@@ -270,6 +275,10 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 | `new_type` | tipo sugerido por "+ Adicionar" | `task` |
 | `zoom` (Gantt) | `day`, `week`, `month` | `week` |
 | `show_undated` (Gantt) | `true`/`false` | `true` |
+| `mode` (Calendário) | `day`, `days`, `week`, `month`, `year`, `list`; o que for escolhido no cabeçalho vale no lugar | `month` |
+| `days` (Calendário) | quantos dias o modo `days` mostra, de 2 a 10 | `3` |
+| `weekends` (Calendário) | `true`, `false`: sábado e domingo, na semana e no mês | `true` |
+| `week_numbers` (Calendário) | `true`, `false` | `false` |
 | `date_field` (Calendário) | `start`, `end`, `span` | `span` |
 | `color_by` (Calendário e Gantt) | `status`, `project` | `status` |
 | `width` | `readable`, `full` (largura do painel) | `readable` |

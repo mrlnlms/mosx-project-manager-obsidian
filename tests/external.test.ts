@@ -123,7 +123,7 @@ describe("falha de disco", () => {
 
 describe("ciclo de pais nos dados", () => {
   const item = (id: string, parent_id: string | null): Item => ({
-    ...(JSON.parse(SAMPLE.split("\n")[0]) as Item), id, parent_id, type: "task", title: id, note: null, depends_on: [], order: null, description: null, category: null,
+    ...(JSON.parse(SAMPLE.split("\n")[0]) as Item), id, parent_id, type: "task", title: id, note: null, depends_on: [], order: null, description: null, category: null, slots: [],
   });
   const items = [item("c", "b"), item("b", "a"), item("a", "c"), item("d", "b"), item("e", "e"), item("f", null)];
 

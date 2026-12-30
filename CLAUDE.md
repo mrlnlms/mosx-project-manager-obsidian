@@ -9,7 +9,7 @@ Plugin (`id: work-items`) de gestão de projetos: projetos, atividades, reuniõe
 - `npm run dev`: build em watch, direto em `Vault/.obsidian/plugins/work-items/`; o `hot-reload` recarrega o plugin.
 - `npm run build`: checagem de tipos e build de produção.
 - `npm test`: vitest, com `samples/items.jsonl` (120 itens) como fixture.
-- `npm run smoke`: views no Obsidian real, em ~6 s. Precisa do app aberto em `Vault/` e do build feito. Usa `Vault/_smoke/`, que apaga no fim.
+- `npm run smoke [-- texto]`: views no Obsidian real; com um texto, só os cenários que o têm no nome (os do hub dependem uns dos outros). Logo depois do build, esperar o hot-reload. Precisa do app aberto em `Vault/` e do build feito. Usa `Vault/_smoke/`, que apaga no fim.
 - `npm run stress [-- 500 2000 5000]`: tempo de cada view com bases grandes e 12 subníveis. Usa `Vault/_stress/`, que apaga no fim.
 - `npm run seed`: põe no vault (fora do git) os dados de demonstração de `scripts/demo.mjs`, com datas em torno de hoje. Sobrescreve o que gera, inclusive o `items.jsonl` em uso, e não apaga o resto.
 
@@ -56,8 +56,10 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Data de projeto e atividade é a que o usuário põe. O planejado (`model/plan.ts`) é calculado das tarefas e reuniões de dentro, aparece ao lado e nunca é gravado nem preenche a data.
 - Cor das barras (`barColor` em `views/shared.ts`): status, ou projeto com `color_by: project`, em teste. A cor é do projeto (`color`, opcional); vermelho não entra, porque marca o que passa do prazo.
+- Horário de tarefa (`slots`) é tempo reservado, separado do prazo: nunca muda `start`, `end`, planejado ou folga. Só tarefa mostra; outros tipos guardam. O horário inválido no arquivo é preservado (`extra.slots`).
+- O Ano conta prazos e reuniões do dia, nunca o período inteiro, que pintaria tudo.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
-- Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início, que abre uma janela (`ui/new-item.ts`).
+- Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início e nos modos Ano e Lista do calendário, que abrem uma janela (`ui/new-item.ts`).
 - Fora do escopo: sincronização própria, recorrência, anexos, multiusuário.
 
 ## Blocos
@@ -86,7 +88,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Base de itens é a que tem alguma visualização nossa. Só ela oferece as nossas, e só as nossas (`offerOnlyOurViews`); nas de notas elas não aparecem (`hideFromOtherBases`). O Bases reaproveita controlador e contêiner ao trocar de base na mesma aba: desfazer tudo ao sair.
 - Filtro, ordem e colunas leem as propriedades e os valores das notas do vault; `offerItemProperties` troca pelos dos itens enquanto a visualização é nossa. Campo novo entra em `FIELD_TYPES` (`fields.ts`) e em `PROPERTIES` (`templates.ts`).
 - Recorte do hub (`scope.ts`, botões em `hub-scope.ts`): projeto em `hubBase.project`, para todas as visualizações; tipos na chave `types` de cada uma, escolhidos no popover da contagem nativa (`extendResults`). Sem a chave, vale o padrão: tudo, menos no calendário, que começa com reuniões e tarefas (`hiddenTypes`). O hub o entrega por `controller.hubScope`, e o `source.ts` o soma ao filtro. Fora do hub não existe.
-- Calendário numa aba própria é contínuo (`endless` em `views/calendar.ts`): cada semana tem lugar fixo numa página de cem anos, e só existem as que estão perto da tela. Os períodos dos itens são calculados uma vez por desenho, nunca por semana. Nas notas continua um mês por vez, para não prender a rolagem da página.
+- Modos do calendário (`mode`): o cabeçalho e o mês estão em `views/calendar.ts`; horas, ano e lista em `calendar-time.ts`, `calendar-year.ts` e `calendar-list.ts`. A faixa "dia todo" é a mesma semana do mês (`drawWeek`), com quantos dias forem. O modo escolhido fica na configuração da visualização (base e hub) ou no `data.json` (blocos). A sobreposição (`model/timegrid.ts`) conta com a altura mínima do bloco no CSS.
+- Calendário numa aba própria é contínuo, no mês (`endless` em `views/calendar.ts`): cada semana tem lugar fixo numa página de cem anos, e só existem as que estão perto da tela. Os períodos dos itens são calculados uma vez por desenho, nunca por semana. Nas notas continua um mês por vez, para não prender a rolagem da página.
 - Grupos no quadro (faixas) vêm de `data.groupedData`, com o título e os recolhidos nativos (`groupHeading`). Botão da barra sem efeito numa visualização fica inativo, não some (`inert` em `BOARDS`).
 - Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.

@@ -688,7 +688,20 @@
   margin-bottom: var(--size-4-2);
   flex-wrap: wrap;
 }
-.wi-cal-title {
+/* em tela estreita, as setas continuam ao lado do título */
+.wi-cal-period {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+}
+.wi-block button.wi-cal-title {
+  white-space: normal;
+  height: auto;
+  padding: 2px var(--size-4-1);
+  background: transparent;
+  box-shadow: none;
+  font-size: inherit;
   font-weight: var(--font-semibold);
   min-width: 10em;
   text-align: center;
@@ -696,12 +709,51 @@
 .wi-cal-today {
   font-size: var(--font-ui-smaller);
 }
-.wi-cal-undated {
-  margin-inline-start: auto;
+.wi-cal-modes {
+  display: flex;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
+.wi-block .wi-cal-modes button {
+  height: auto;
+  padding: 2px var(--size-4-2);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
-.wi-cal-undated + .wi-add-top {
-  margin-inline-start: 0;
+.wi-block .wi-cal-modes button:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.wi-block .wi-cal-modes button.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.wi-cal-side {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-inline-start: auto;
+}
+/* só o calendário que ele abre interessa: o campo fica atrás do título */
+.wi-block input.wi-cal-pick {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  margin-inline-start: -1em;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.wi-cal-main:focus {
+  outline: none;
+}
+.wi-cal-undated {
+  font-size: var(--font-ui-smaller);
 }
 .wi-block .wi-cal-undated.is-active {
   background: var(--interactive-accent);
@@ -803,7 +855,7 @@
 .wi-cal-weekdays,
 .wi-cal-week {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--wi-cols, 7), minmax(0, 1fr));
 }
 .wi-cal-weekday {
   color: var(--text-muted);
@@ -997,6 +1049,456 @@
   font-size: var(--font-ui-smaller);
   padding: 0 4px;
   height: auto;
+}
+
+/* ---------- calendário: grade de horas ---------- */
+
+.wi-time {
+  --wi-hour: 3.4em; /* MIN_MINUTES em views/calendar-time.ts conta com ela */
+  --wi-gutter: 4em;
+}
+.wi-time-scroll {
+  position: relative;
+  max-height: 40em;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.wi-time-row {
+  display: grid;
+  grid-template-columns: var(--wi-gutter) minmax(0, 1fr);
+  min-width: calc(var(--wi-gutter) + var(--wi-cols) * 6.5em);
+}
+.wi-time-top {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  min-width: min-content;
+  background: var(--background-primary);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.wi-time-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  padding: 2px 4px;
+  color: var(--text-muted);
+  background: var(--background-primary);
+  border-right: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+  text-align: end;
+}
+.wi-time-cols {
+  display: grid;
+  grid-template-columns: repeat(var(--wi-cols), minmax(0, 1fr));
+  min-width: 0;
+}
+.wi-block button.wi-time-name {
+  height: auto;
+  justify-content: center;
+  gap: var(--size-4-1);
+  padding: 2px;
+  background: transparent;
+  border-radius: 0;
+  border-right: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--background-modifier-border);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-block button.wi-time-name:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-time-num {
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+}
+.wi-time-name.mod-today .wi-time-num {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+/* a faixa "dia todo" é uma semana sem os números, que já estão nos nomes */
+.wi-time .wi-cal-week {
+  grid-template-rows: 0 repeat(var(--wi-lanes, 1), 1.5em) minmax(0.6em, auto);
+  min-height: 0;
+}
+.wi-time .wi-cal-week :is(.wi-cal-num, .wi-cal-weekno) {
+  display: none;
+}
+.wi-time .wi-cal-day {
+  border-bottom: none;
+}
+.wi-time .wi-cal-is-today::after {
+  content: none;
+}
+.wi-time .wi-time-off {
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+.wi-time-body {
+  height: calc(24 * var(--wi-hour));
+}
+.wi-time-body > .wi-time-gutter {
+  z-index: 3;
+}
+.wi-time-hour {
+  position: absolute;
+  inset-inline-end: 4px;
+  transform: translateY(-50%);
+  font-variant-numeric: tabular-nums;
+}
+.wi-time-day {
+  position: relative;
+  min-width: 0;
+  border-right: 1px solid var(--background-modifier-border);
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--wi-hour) - 1px), var(--background-modifier-border) calc(var(--wi-hour) - 1px) var(--wi-hour));
+}
+.wi-time-day.mod-weekend {
+  background-color: var(--background-secondary);
+}
+.wi-time-block {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  min-height: 1.5em;
+  padding: 1px 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--wi-bar) var(--wi-tone, 20%), var(--background-primary));
+  border: 1px solid var(--background-primary); /* separa um do outro */
+  border-inline-start: 3px solid var(--wi-bar);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.35;
+  cursor: default;
+  user-select: none;
+}
+.wi-time-block:hover {
+  background: color-mix(in srgb, var(--wi-bar) calc(var(--wi-tone, 20%) + 10%), var(--background-primary));
+}
+/* tempo reservado para a tarefa: tracejado, para não parecer compromisso com alguém */
+.wi-time-block.mod-slot {
+  border: 1px dashed var(--wi-bar);
+  border-inline-start: 3px solid var(--wi-bar);
+}
+.wi-cal-bar.mod-slot {
+  border-inline-start-style: dashed;
+}
+.wi-time-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wi-time-block .wi-chip-time {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wi-time-block.mod-line {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+.wi-time-block.mod-line .wi-time-title {
+  flex: 0 1 auto;
+}
+/* vários ao mesmo tempo numa semana: o pouco espaço é do nome */
+.wi-time-block {
+  container-type: inline-size;
+}
+@container (max-width: 7.5em) {
+  .wi-time-title > .wi-mark,
+  .wi-time-block.mod-line .wi-chip-time {
+    display: none;
+  }
+}
+.wi-time-block.wi-cont-before {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.wi-time-block.wi-cont-after {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.wi-time-block.wi-status-done { color: var(--text-muted); }
+.wi-time-block.wi-status-cancelled { text-decoration: line-through; color: var(--text-faint); }
+.wi-time-block.wi-dragging {
+  opacity: 0.3;
+}
+.wi-time-block.wi-time-preview {
+  z-index: 2;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--interactive-accent) 85%, transparent);
+  border-color: var(--interactive-accent-hover);
+  color: var(--text-on-accent);
+}
+.wi-time-preview .wi-chip-time {
+  margin-inline-start: 4px;
+  color: inherit;
+}
+.wi-time-handle {
+  position: absolute;
+  inset-inline: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+.wi-time-handle.wi-handle-start { top: 0; }
+.wi-time-handle.wi-handle-end { bottom: 0; }
+.wi-time-block:hover .wi-time-handle {
+  background: color-mix(in srgb, var(--text-normal) 12%, transparent);
+}
+.wi-time-now {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  border-top: 2px solid var(--text-error);
+  pointer-events: none;
+}
+.wi-time-now::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  inset-inline-start: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-error);
+}
+.wi-time-day > .wi-cal-draft {
+  position: absolute;
+  inset-inline-start: 2px;
+  z-index: 5;
+}
+.wi-time-day > .wi-cal-draft-end {
+  inset-inline: auto 2px;
+}
+.wi-cal-page {
+  flex: 1 1 30em;
+  min-width: 0;
+}
+.wi-cal-weekno {
+  float: left;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* ---------- calendário: ano ---------- */
+
+.wi-year-grid {
+  --wi-year-gap: var(--size-4-6);
+  display: grid;
+  /* de uma a quatro colunas */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15em, (100% - 3 * var(--wi-year-gap)) / 4)), 1fr));
+  gap: var(--wi-year-gap);
+}
+.wi-year-month {
+  min-width: 0;
+}
+.wi-year button.wi-year-name {
+  height: auto;
+  margin-bottom: var(--size-4-1);
+  padding: var(--size-2-1) var(--size-4-1);
+  background: transparent;
+  box-shadow: none;
+  font-weight: var(--font-semibold);
+}
+.wi-year button.wi-year-name:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-year-name::first-letter {
+  text-transform: uppercase;
+}
+.wi-year-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.wi-year-weekday {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+}
+/* os tons valem para os dias e para a legenda */
+.wi-year-level-1 { --wi-year-fill: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-primary)); }
+.wi-year-level-2 { --wi-year-fill: color-mix(in srgb, var(--interactive-accent) 30%, var(--background-primary)); }
+.wi-year-level-3 { --wi-year-fill: color-mix(in srgb, var(--interactive-accent) 48%, var(--background-primary)); }
+.wi-year-level-4 { --wi-year-fill: var(--interactive-accent); }
+.wi-year button.wi-year-day {
+  --no-tooltip: true; /* a dica é a nativa, com os nomes; sem isto o Obsidian mostra também o aria-label */
+  height: 2em;
+  min-width: 0;
+  padding: 0;
+  color: var(--text-normal);
+  background: var(--wi-year-fill, transparent);
+  border-radius: var(--radius-s);
+  box-shadow: none;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+.wi-year button.wi-year-day.wi-year-level-0 {
+  color: var(--text-muted);
+}
+.wi-year button.wi-year-day.wi-year-level-4 {
+  color: var(--text-on-accent);
+}
+.wi-year button.wi-year-day:hover {
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+/* por fora do quadrado: na cor mais forte, a borda não se veria */
+.wi-year button.wi-year-day.wi-year-today {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+.wi-year button.wi-year-day.wi-year-today.wi-year-level-4 {
+  color: var(--text-on-accent);
+}
+.wi-year button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--text-normal);
+}
+.wi-year-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--size-4-1);
+  margin-top: var(--size-4-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-year-swatch {
+  width: 1em;
+  height: 1em;
+  background: var(--wi-year-fill, transparent);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+
+/* ---------- calendário: lista ---------- */
+
+.wi-list {
+  container: wi-list / inline-size;
+  max-width: 60em;
+}
+.wi-list-day {
+  margin-bottom: var(--size-4-4);
+}
+.wi-list button.wi-list-head {
+  display: flex;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: var(--size-4-2);
+  width: 100%;
+  height: auto;
+  padding: var(--size-4-1) var(--size-4-2);
+  background: transparent;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.wi-list button.wi-list-head:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-list-date {
+  font-weight: var(--font-semibold);
+}
+.wi-list-weekday,
+.wi-list-near {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-list-head.mod-today :is(.wi-list-date, .wi-list-near) {
+  color: var(--text-accent);
+}
+.wi-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  cursor: var(--cursor);
+}
+.wi-list-row:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-list button:focus-visible,
+.wi-list-row:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: -2px;
+}
+.wi-list-when {
+  flex: none;
+  width: 7.5em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+.wi-list-when.mod-time {
+  color: var(--text-normal);
+}
+.wi-list-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wi-list-row.wi-status-done .wi-list-title {
+  color: var(--text-muted);
+}
+.wi-list-row.wi-status-cancelled .wi-list-title {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+/* o caminho cede espaço antes do nome */
+.wi-list-path {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wi-list-row > .wi-badge {
+  flex: none;
+  margin-inline-start: auto;
+}
+.wi-list button.wi-list-more {
+  height: auto;
+  padding: var(--size-4-1) var(--size-4-2);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+.wi-list button.wi-list-more:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+@container wi-list (max-width: 479px) {
+  .wi-list-path {
+    display: none;
+  }
+  .wi-list-when {
+    width: 6.5em;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- horários da tarefa, no painel ---------- */
+.wi-slots {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.wi-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--size-4-1);
+  max-width: 100%;
+}
+.wi-slot-sep {
+  color: var(--text-muted);
 }
 
 .wi-day-list-row {

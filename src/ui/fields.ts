@@ -1,11 +1,12 @@
 // Campos editáveis de um item (título, status, início, fim, descrição…): bloco `item` e painel lateral.
 import { setIcon, type Component } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
-import { PROJECT_COLORS, STATUSES, type Item } from "../model/types";
+import { moveSlot, suggestSlot } from "../model/slots";
+import { PROJECT_COLORS, STATUSES, type Item, type Slot } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
 import { pickDependency } from "./actions";
-import { dateInput } from "./date-input";
+import { dateField, dateInput } from "./date-input";
 import { markdownEditor } from "./markdown-editor";
 
 /** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
@@ -78,6 +79,58 @@ function renderColor(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin
   mark();
 }
 
+/** Horários reservados para a tarefa: um par de campos por horário. Não mexem nas datas dela. */
+function renderSlots(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin): void {
+  const box = parent.createDiv({ cls: "wi-slots", attr: { role: "group", "aria-label": "Horários" } });
+  const all = () => (store.get(item.id) ?? item).slots;
+  const write = (slots: Slot[]) => !!guard(() => store.update(item.id, { slots }));
+  /** O clique grava antes o campo em edição; sem isto o redesenho trocaria o botão no meio do clique. */
+  const onPress = (b: HTMLElement, run: () => void) => {
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.addEventListener("click", () => {
+      const field = b.doc.activeElement;
+      if (field instanceof HTMLElement && field !== b) field.blur();
+      run();
+    });
+  };
+
+  for (const first of all()) {
+    let slot = first; // o campo com foco sobrevive à gravação
+    const same = (s: Slot) => s.start === slot.start && s.end === slot.end;
+    const line = box.createDiv({ cls: "wi-slot" });
+    const change = (next: Slot) => {
+      if (!all().some(same) || !write(all().map((s) => (same(s) ? next : s)))) return false;
+      slot = next;
+      show();
+      return true;
+    };
+    const start = dateField(line, { type: "datetime-local", value: () => slot.start, save: (v) => !!v && change(moveSlot(slot, v)) });
+    start.setAttr("aria-label", "Início do horário");
+    line.createSpan({ cls: "wi-slot-sep", text: "–" });
+    const end = dateField(line, { type: "datetime-local", value: () => slot.end, save: (v) => !!v && change({ ...slot, end: v }) });
+    end.setAttr("aria-label", "Fim do horário");
+    const remove = line.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Remover horário" } });
+    setIcon(remove, "x");
+    onPress(remove, () => {
+      if (all().some(same)) write(all().filter((s) => !same(s)));
+    });
+    // a chave é o próprio horário: mudar o início pode mudar a posição na lista
+    const show = () => {
+      start.value = slot.start;
+      end.value = slot.end;
+      for (const [el, part] of [[start, "start"], [end, "end"], [remove, "remove"]] as const) el.setAttr("data-wi-key", `slot:${slot.start}/${slot.end}:${part}`);
+    };
+    show();
+  }
+
+  const add = box.createEl("button", { cls: "wi-add-child-btn wi-slot-add", attr: { "data-wi-key": "slot:add" } });
+  setIcon(add.createSpan({ cls: "wi-btn-icon" }), "plus");
+  add.createSpan({ text: "Adicionar horário" });
+  onPress(add, () => {
+    write([...all(), suggestSlot(new Date(), (store.get(item.id) ?? item).start, all())]);
+  });
+}
+
 /** O que o painel lateral põe entre os campos. */
 interface FieldSlots {
   besideTitle?: (row: HTMLElement) => void;
@@ -136,6 +189,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
     dateInput(row(label), item, field, store);
   }
+  if (item.type === "task") renderSlots(row("Horários"), item, plugin);
 
   renderDepends(row("Depende de"), item, plugin);
 

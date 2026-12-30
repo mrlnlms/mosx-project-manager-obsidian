@@ -622,6 +622,23 @@
 .wi-cal-scroll::-webkit-scrollbar {
   display: none;
 }
+/* fora do fluxo, como as semanas do mês: as 24 horas não podem empurrar a altura da tela */
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-main > .wi-time {
+  position: relative;
+  min-height: 20em;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-time-scroll {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-main:has(> .wi-cal-page) {
+  flex-wrap: nowrap;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-page {
+  min-height: 0;
+  overflow: auto;
+}
 /* fora do fluxo: a altura de todas as semanas não pode empurrar a da tela */
 .wi-cal-body {
   position: absolute;

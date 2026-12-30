@@ -1,5 +1,6 @@
 // Posicionamento de itens no calendário e no Gantt. Puro.
 import { addDays, dayOf, diffDays, formatDate, parseDate } from "./dates";
+import type { CalendarMode } from "../blocks/config";
 import type { PlanPart } from "./plan";
 import type { Item } from "./types";
 
@@ -82,6 +83,31 @@ export function startOfWeek(day: string, weekStart: 0 | 1): string {
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split("-").map(Number);
   return formatDate(new Date(y, m - 1 + delta, 1)).slice(0, 7);
+}
+
+/** Os dias que o modo mostra em volta de `day`. Sem fim de semana, sobram cinco dias seguidos. */
+export function periodDays(mode: "day" | "days" | "week", day: string, weekStart: 0 | 1, count: number, weekends: boolean): string[] {
+  if (mode === "day") return [day];
+  const first = mode === "week" ? startOfWeek(day, weekStart) : day;
+  const days = Array.from({ length: mode === "week" ? 7 : count }, (_, i) => addDays(first, i));
+  return mode === "week" && !weekends ? days.filter((d) => !isWeekend(d)) : days;
+}
+
+/** O dia em que o modo fica ao avançar `delta` períodos. */
+export function shiftPeriod(mode: Exclude<CalendarMode, "month">, day: string, delta: number, count: number): string {
+  // 29 de fevereiro iria para 1º de março
+  if (mode === "year") return `${Number(day.slice(0, 4)) + delta}-${day.slice(5) === "02-29" ? "02-28" : day.slice(5)}`;
+  return addDays(day, delta * (mode === "day" ? 1 : mode === "days" ? count : 7));
+}
+
+export function isWeekend(day: string): boolean {
+  return parseDate(day).getDay() % 6 === 0;
+}
+
+/** Número ISO da semana: a primeira do ano é a que tem a primeira quinta-feira. */
+export function weekNumber(day: string): number {
+  const thursday = addDays(startOfWeek(day, 1), 3);
+  return Math.floor(diffDays(`${thursday.slice(0, 4)}-01-01`, thursday) / 7) + 1;
 }
 
 export type GanttShape = "bar" | "milestone" | "point" | "none";
@@ -194,9 +220,30 @@ export function calendarDrag(item: Item, mode: DragMode, days: number): { start:
   return { start: s0, end: e };
 }
 
-/** Um trecho da faixa de um item: as datas dele ou a diferença para o que está planejado dentro. */
+/** `slot` = horário reservado num dia fora do período do item; `slot` diz qual. */
+export interface SlotPart {
+  kind: "slot";
+  from: string;
+  to: string;
+  slot: number;
+}
+
+/** Um dia por horário reservado que a barra do item ainda não cobre: sem isto ele sumiria do mês. */
+export function slotParts(item: Item, own: { from: string; to: string } | null): SlotPart[] {
+  if (item.type !== "task") return [];
+  const seen = new Set<string>();
+  return item.slots.flatMap(({ start }, slot) => {
+    const day = dayOf(start);
+    if (seen.has(day) || (own && own.from <= day && day <= own.to)) return [];
+    seen.add(day);
+    return [{ kind: "slot" as const, from: day, to: day, slot }];
+  });
+}
+
+/** Um trecho da faixa de um item: as datas dele, a diferença para o planejado dentro ou um horário reservado. */
 export interface WeekPiece {
-  kind: "own" | PlanPart["kind"];
+  kind: "own" | PlanPart["kind"] | "slot";
+  slot?: number;
   from: number;
   to: number;
   /** Continua antes/depois desta semana. */
@@ -223,17 +270,17 @@ export interface WeekSegment {
  * em todas. No mesmo dia: o mais longo, tipo, reunião por horário, título. Feitos e cancelados vêm
  * depois de todos: na semana cheia, são os primeiros a sair da vista.
  */
-export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => PlanPart[] = () => []): WeekSegment[] {
+export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => (PlanPart | SlotPart)[] = () => []): WeekSegment[] {
   const first = week[0];
   const last = week[week.length - 1];
   const segs: (Omit<WeekSegment, "lane"> & { start: string; length: number })[] = [];
   for (const item of items) {
     const own = calendarRange(item, field);
     const all = [...(own ? [{ kind: "own" as const, ...own }] : []), ...partsOf(item)];
-    const pieces = all.flatMap(({ kind, from: a, to: z }): WeekPiece[] =>
+    const pieces = all.flatMap(({ kind, from: a, to: z, ...rest }): WeekPiece[] =>
       z < first || a > last
         ? []
-        : [{ kind, from: a < first ? 0 : diffDays(first, a), to: z > last ? week.length - 1 : diffDays(first, z), before: a < first, after: z > last }],
+        : [{ ...rest, kind, from: a < first ? 0 : diffDays(first, a), to: z > last ? week.length - 1 : diffDays(first, z), before: a < first, after: z > last }],
     );
     if (!pieces.length) continue;
     const start = all.reduce((d, p) => (p.from < d ? p.from : d), all[0].from);

@@ -1,7 +1,7 @@
 // O hub com o Bases desligado: mesma aparência e mesmas visualizações. O que é do Bases (tabela e botões da barra) dá lugar a um aviso.
 import { Component, Menu, parseYaml, setIcon, stringifyYaml } from "obsidian";
 import type WorkItemsPlugin from "../main";
-import type { Item, ItemType } from "../model/types";
+import type { Item } from "../model/types";
 import { newViewState, type ViewState } from "../views/shared";
 import { BOARDS, BoardBlock, cardFields, clickAdd, drawBoard, nameColumn, tableColumnSize } from "./boards";
 import { allFields } from "./fields";
@@ -89,7 +89,7 @@ export class OfflineHub extends Component {
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
     const hidden = () => (view.type === HOME_TYPE ? null : hiddenTypes(view.options[TYPES_KEY], view.type));
     const scope = (): HubScope => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
-    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.saveTypes(view, savedTypes(types, view.type)) }, true));
+    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.save(view, TYPES_KEY, savedTypes(types, view.type)) }, true));
     const partial = board && !view.exact;
     // no Início não há botões a substituir
     if (partial || !isHubHome(view.type, view.options[FIXED])) this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);
@@ -109,7 +109,7 @@ export class OfflineHub extends Component {
     this.states.set(view.name, state);
     const sizes = tableColumnSize(this.base.views.find((v) => v.type === TABLE_VIEW)?.options.columnSize);
     this.block = this.addChild(
-      new BoardBlock(el, plugin, (box) => {
+      new BoardBlock(el, plugin, (box, owner) => {
         const { index } = plugin.store;
         const now = scope();
         enterScope(state, now);
@@ -124,6 +124,11 @@ export class OfflineHub extends Component {
         this.scopeBar?.count(counts);
         drawBoard(box, {
           plugin,
+          owner,
+          saveMode: (mode) => {
+            this.save(view, "mode", mode);
+            this.block?.schedule();
+          },
           board,
           found,
           rootId: scopeRoot(now),
@@ -143,11 +148,12 @@ export class OfflineHub extends Component {
     );
   }
 
-  private saveTypes(view: SavedView, types: ItemType[] | null): void {
+  /** `value` null = volta ao padrão. */
+  private save(view: SavedView, key: string, value: unknown): void {
     const raw = parseYaml(this.plugin.hub?.config ?? hubBase()) as { views: Record<string, unknown>[] };
     for (const options of [view.options, ...raw.views.filter((v) => v.name === view.name)]) {
-      if (types) options[TYPES_KEY] = types;
-      else delete options[TYPES_KEY];
+      if (value === null) delete options[key];
+      else options[key] = value;
     }
     this.plugin.saveHub({ config: stringifyYaml(raw) });
   }

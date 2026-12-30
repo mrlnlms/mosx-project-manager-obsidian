@@ -275,9 +275,12 @@ export class ItemsBlock extends LiveBlock {
       },
       { showCancelled: this.plugin.settings.showCancelled },
     );
+    const { mode = config.mode } = this.plugin.getTableLayout(layoutKey);
     const ctx: ViewContext = {
       plugin: this.plugin,
-      config,
+      owner: this.drawing,
+      config: { ...config, mode },
+      saveMode: (next) => this.plugin.setTableLayout(layoutKey, { ...this.plugin.getTableLayout(layoutKey), mode: next }),
       rows,
       rootId,
       sourcePath: this.sourcePath,

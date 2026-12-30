@@ -2,7 +2,7 @@
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import { ITEM_TYPES, STATUSES, type Item } from "../model/types";
-import { COLUMNS, type Column } from "./config";
+import { CALENDAR_MODES, COLUMNS, type CalendarMode, type Column } from "./config";
 
 export interface TableSort {
   column: Column;
@@ -20,6 +20,8 @@ export interface TableLayout {
   filters: Partial<Record<Column, ColumnFilter>>;
   /** Em em. Vazio = larguras automáticas. */
   widths: Partial<Record<Column, number>>;
+  /** Modo escolhido no cabeçalho do calendário; ausente = o do bloco. */
+  mode?: CalendarMode;
 }
 
 export const FILTER_KIND: Record<Column, ColumnFilter["kind"]> = {
@@ -65,6 +67,8 @@ export function parseLayout(raw: unknown): TableLayout {
   const out = emptyLayout();
   if (!isObject(raw)) return out;
   const { sort, filters, widths } = raw;
+  const mode = CALENDAR_MODES.find((m) => m === raw.mode);
+  if (mode) out.mode = mode;
   if (isObject(sort)) {
     const column = COLUMNS.find((c) => c === sort.column);
     if (column) out.sort = { column, desc: sort.desc === true };
@@ -79,7 +83,7 @@ export function parseLayout(raw: unknown): TableLayout {
 }
 
 export function isEmptyLayout(l: TableLayout): boolean {
-  return !l.sort && !Object.keys(l.filters).length && !Object.keys(l.widths).length;
+  return !l.mode && !l.sort && !Object.keys(l.filters).length && !Object.keys(l.widths).length;
 }
 
 /** Clique no nome da coluna: crescente, decrescente, ordem do bloco. */

@@ -75,6 +75,7 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
     description: text(fm.description),
     category: text(fm.category),
     color: text(fm.color),
+    slots: [],
   };
   if (problems.length) item.problems = problems;
   return item;

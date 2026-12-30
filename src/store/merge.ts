@@ -31,6 +31,7 @@ function mergeItem(base: Item | null, mine: Item, disk: Item): Item {
     description: pick("description"),
     category: pick("category"),
     color: pick("color"),
+    slots: pick("slots"),
   };
   const extra = pick("extra");
   if (extra) out.extra = extra;

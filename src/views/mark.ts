@@ -7,9 +7,10 @@ import { guard, type ViewContext } from "./shared";
 /**
  * Marcada é a barra com o foco: o contorno só aparece enquanto Delete vale para ela, e o redesenho
  * a devolve por `data-wi-key`. Um item em várias semanas tem um pedaço em cada, e todos acendem.
+ * `own`: a barra não é das datas do item, e sim de um horário reservado, que é o que Delete tira.
  */
-export function markable(el: HTMLElement, item: Item, ctx: ViewContext): void {
-  const key = `dates:${item.id}`;
+export function markable(el: HTMLElement, item: Item, ctx: ViewContext, own?: { key: string; clear: () => void }): void {
+  const key = `dates:${own?.key ?? item.id}`;
   el.setAttrs({ tabindex: "-1", "data-wi-key": key });
   // semana que entra na tela com o item já marcado
   if (el.doc.activeElement?.getAttribute("data-wi-key") === key) el.addClass("wi-marked");
@@ -21,7 +22,7 @@ export function markable(el: HTMLElement, item: Item, ctx: ViewContext): void {
   el.addEventListener("keydown", (e) => {
     if (e.key === "Escape") el.blur();
     // no Mac, a tecla delete é Backspace
-    else if (e.key === "Delete" || e.key === "Backspace") clearDates(item, ctx);
+    else if (e.key === "Delete" || e.key === "Backspace") own ? own.clear() : clearDates(item, ctx);
     else return;
     e.preventDefault();
     e.stopPropagation();

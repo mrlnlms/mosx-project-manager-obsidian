@@ -2,3 +2,4 @@ node_modules/
 Vault/
 *.log
 .DS_Store
+private/

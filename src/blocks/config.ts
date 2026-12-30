@@ -10,6 +10,10 @@ export const ZOOMS = ["day", "week", "month"] as const;
 export type Zoom = (typeof ZOOMS)[number];
 export const DATE_FIELDS = ["start", "end", "span"] as const;
 export type DateField = (typeof DATE_FIELDS)[number];
+export const CALENDAR_MODES = ["day", "days", "week", "month", "year", "list"] as const;
+export type CalendarMode = (typeof CALENDAR_MODES)[number];
+/** Quantos dias o modo "days" mostra. */
+export const DAYS = { min: 2, max: 10, default: 3 };
 export const COLOR_BY = ["status", "project"] as const;
 export type ColorBy = (typeof COLOR_BY)[number];
 export const WIDTHS = ["readable", "full"] as const;
@@ -35,6 +39,12 @@ export interface BlockConfig {
   date_field: DateField;
   /** O que a cor das barras diz, no calendário e no Gantt. */
   color_by: ColorBy;
+  /** Calendário: o que ele mostra enquanto ninguém troca no cabeçalho. */
+  mode: CalendarMode;
+  days: number;
+  /** Mostrar sábado e domingo, na semana e no mês. */
+  weekends: boolean;
+  week_numbers: boolean;
   /** "full": ocupa a largura do painel mesmo com "Readable line length" ligado. */
   width: Width;
 }
@@ -43,7 +53,7 @@ export const DEFAULT_COLUMNS: Column[] = ["title", "status", "start", "end", "pa
 
 const KEYS = [
   "view", "scope", "include_self", "types", "status", "category", "unassigned", "depth", "sort",
-  "columns", "new_type", "zoom", "show_undated", "date_field", "color_by", "width",
+  "columns", "new_type", "zoom", "show_undated", "date_field", "color_by", "mode", "days", "weekends", "week_numbers", "width",
 ] as const;
 
 function oneOf<T extends string>(key: string, v: unknown, allowed: readonly T[]): T {
@@ -86,6 +96,10 @@ export function parseConfig(raw: unknown): BlockConfig {
     show_undated: true,
     date_field: "span",
     color_by: "status",
+    mode: "month",
+    days: DAYS.default,
+    weekends: true,
+    week_numbers: false,
     width: "readable",
   };
   if (raw === null || raw === undefined) return cfg;
@@ -119,6 +133,14 @@ export function parseConfig(raw: unknown): BlockConfig {
   if (o.show_undated !== undefined) cfg.show_undated = bool("show_undated", o.show_undated);
   if (o.date_field !== undefined) cfg.date_field = oneOf("date_field", o.date_field, DATE_FIELDS);
   if (o.color_by !== undefined) cfg.color_by = oneOf("color_by", o.color_by, COLOR_BY);
+  if (o.mode !== undefined) cfg.mode = oneOf("mode", o.mode, CALENDAR_MODES);
+  if (o.days !== undefined) {
+    if (typeof o.days !== "number" || !Number.isInteger(o.days) || o.days < DAYS.min || o.days > DAYS.max)
+      throw new Error(`days: esperado um inteiro de ${DAYS.min} a ${DAYS.max}.`);
+    cfg.days = o.days;
+  }
+  if (o.weekends !== undefined) cfg.weekends = bool("weekends", o.weekends);
+  if (o.week_numbers !== undefined) cfg.week_numbers = bool("week_numbers", o.week_numbers);
   if (o.width !== undefined) cfg.width = oneOf("width", o.width, WIDTHS);
   return cfg;
 }

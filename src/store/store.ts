@@ -2,9 +2,10 @@
 import { formatDate, formatStamp } from "../model/dates";
 import { noteTitle } from "../model/project";
 import { siblingsAsSeen } from "../model/query";
+import { sortSlots } from "../model/slots";
 import { ItemIndex } from "../model/tree";
 import { sanitizeFileName } from "../notes/paths";
-import type { Item, ItemType, Status } from "../model/types";
+import type { Item, ItemType, Slot, Status } from "../model/types";
 import { fieldErrors, serializeItem } from "../model/validate";
 import { takeBack, trimStep, type Step } from "./history";
 import { newId } from "./ids";
@@ -23,11 +24,13 @@ export interface NewItem {
   start?: string | null;
   end?: string | null;
   description?: string;
+  /** Horários reservados. Projeto não tem. */
+  slots?: Slot[];
   /** Posição entre os irmãos; sem isto vale a ordem natural (siblingOrder). */
   place?: "first" | "last";
 }
 
-export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "note" | "description" | "category" | "color">>;
+export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "note" | "description" | "category" | "color" | "slots">>;
 
 export interface StoreOptions {
   /** Caminho do arquivo, a partir da raiz do vault. */
@@ -314,7 +317,9 @@ export class Store {
       description: input.description?.trim() || null,
       category: input.type === "project" ? (input.category ?? null) : null,
       color: null,
+      slots: sortSlots(input.slots ?? []),
     };
+    if (item.type === "project" && item.slots.length) throw new Error("Projeto não tem horários.");
     this.assertValid(item);
     this.touch(item.id);
     this.lines.push({ raw: serializeItem(item), item });
@@ -334,6 +339,8 @@ export class Store {
         throw new Error('O título do projeto é o nome da nota e não pode ter \\ / : * ? " < > | # ^ [ ].');
       if (patch.category !== undefined) next.category = patch.category?.trim() || null;
       if (patch.description !== undefined) next.description = patch.description?.trim() || null;
+      next.slots = patch.slots ? sortSlots(patch.slots) : cur.slots;
+      if (cur.type === "project" && patch.slots?.length) throw new Error("Projeto não tem horários.");
       this.assertValid(next);
       this.replace(next);
       this.commit();
@@ -364,10 +371,11 @@ export class Store {
       }
       const next: Item = { ...cur, type, updated: formatStamp(this.now()) };
       if (type === "meeting") {
-        // reunião exige início e fim com hora: o dia do item (ou hoje), 09:00–10:00
+        // reunião exige início e fim com hora: o primeiro horário reservado, ou o dia do item (ou hoje), 09:00–10:00
         const day = (cur.start ?? cur.end ?? formatDate(this.now())).slice(0, 10);
-        next.start = `${day}T09:00`;
-        next.end = `${day}T10:00`;
+        next.start = cur.slots[0]?.start ?? `${day}T09:00`;
+        next.end = cur.slots[0]?.end ?? `${day}T10:00`;
+        next.slots = [];
       } else if (cur.type === "meeting") {
         next.start = cur.start?.slice(0, 10) ?? null;
         next.end = cur.end?.slice(0, 10) ?? null;

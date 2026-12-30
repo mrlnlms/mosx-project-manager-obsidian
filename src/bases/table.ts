@@ -279,6 +279,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const columns = (this.config?.getOrder() ?? []).map((p) => COLUMN_NAMES[p.replace(/^note\./, "")]).filter((c): c is Column => !!c);
       return {
         plugin,
+        owner: this,
+        saveMode: () => {},
         config: { ...parseConfig(null), scope: rootId ?? "all", columns: ["title", ...columns] },
         rows: rows.map((e) => ({ item: e.wi.item, depth: e.wi.depth })),
         rootId,
@@ -664,7 +666,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       }
       const item: Item = {
         id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, note: null, event_id: null,
-        created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null, color: null,
+        created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null, color: null, slots: [],
       };
       entries.splice(at, 0, this.source.entry(item, { depth, draft: true }));
     }

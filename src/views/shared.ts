@@ -1,10 +1,10 @@
 // Peças comuns às views.
-import { Menu, Notice, setIcon } from "obsidian";
-import type { BlockConfig, Column } from "../blocks/config";
+import { Menu, Notice, setIcon, type Component } from "obsidian";
+import type { BlockConfig, CalendarMode, Column } from "../blocks/config";
 import type { TableLayout } from "../blocks/table-layout";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
-import { PROJECT_COLORS, type Item, type ItemType, type Status } from "../model/types";
+import { PROJECT_COLORS, type Item, type ItemType, type Slot, type Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { newRowHeights, type RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
@@ -31,7 +31,11 @@ export interface CardFields {
 
 export interface ViewContext {
   plugin: WorkItemsPlugin;
+  /** Dono dos timers deste desenho: sai a cada redesenho e com o bloco. */
+  owner: Component;
   config: BlockConfig;
+  /** Guarda o modo do calendário desta visualização, o que a redesenha. */
+  saveMode: (mode: CalendarMode) => void;
   rows: Row[];
   /** Pai dos itens novos: raiz do escopo (this/<id>) ou null (all). */
   rootId: string | null;
@@ -89,6 +93,12 @@ export interface ViewState {
   month: string | null;
   /** Calendário contínuo: a semana no alto da tela e quanto dela já subiu (0 a 1). */
   week: { day: string; part: number } | null;
+  /** O dia em que o calendário está, fora do modo mês; null = hoje. */
+  day: string | null;
+  /** Quanto a grade de horas está rolada; null = ainda não se mexeu nela. */
+  hours: number | null;
+  /** Lista do calendário: quantos dias já foram abertos. */
+  listDays?: number;
   /** Linha aberta por "+ Adicionar", ainda não gravada. */
   draft: Draft | null;
   /** Lista "sem data" do calendário; null = abre sozinha se não houver nada com data. */
@@ -111,6 +121,8 @@ export function newViewState(collapsed: Iterable<string> = []): ViewState {
     collapsed: new Set(collapsed),
     month: null,
     week: null,
+    day: null,
+    hours: null,
     draft: null,
     tray: null,
     ganttOrder: new Map(),
@@ -133,6 +145,8 @@ export interface Draft {
   place?: "first" | "last";
   /** Dia do calendário em que foi aberto. */
   day?: string;
+  /** Horário marcado na grade: o da reunião, ou o reservado para a tarefa. */
+  time?: Slot;
 }
 
 /** O que o menu de um item precisa (o painel lateral não tem bloco). */
@@ -319,7 +333,7 @@ export function creatableTypes(ctx: ViewContext, parentId = ctx.rootId): ItemTyp
 }
 
 /** Grava o rascunho no contexto do bloco, com status e categoria que passam nos filtros. */
-export function createHere(ctx: ViewContext, { type, title, status, parent, place, day }: Draft): Item | undefined {
+export function createHere(ctx: ViewContext, { type, title, status, parent, place, day, time }: Draft): Item | undefined {
   const { config } = ctx;
   return guard(() =>
     ctx.plugin.store.create({
@@ -327,8 +341,9 @@ export function createHere(ctx: ViewContext, { type, title, status, parent, plac
       title,
       parent_id: parent ?? ctx.rootId,
       place,
-      start: day && type === "meeting" ? `${day}T09:00` : day,
-      end: day && type === "meeting" ? `${day}T10:00` : day,
+      start: type !== "meeting" ? day : (time?.start ?? (day && `${day}T09:00`)),
+      end: type !== "meeting" ? day : (time?.end ?? (day && `${day}T10:00`)),
+      slots: time && type === "task" ? [time] : undefined,
       // com filtro de status sem "A fazer", o item nasce no primeiro status do filtro
       status: status ?? (config.status && !config.status.includes("todo") ? config.status[0] : undefined),
       category: config.category[0],

@@ -21,6 +21,7 @@ const NAMES = {
   description: "descrição",
   category: "categoria",
   color: "cor",
+  slots: "horários",
   order: "ordem",
 } as const;
 const FIELDS = Object.keys(NAMES) as (keyof typeof NAMES)[];

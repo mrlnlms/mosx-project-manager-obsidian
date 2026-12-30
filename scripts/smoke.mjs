@@ -1,6 +1,7 @@
 // Smoke das views no Obsidian real (o app precisa estar aberto com o vault Vault/).
 // Usa dados próprios em Vault/_smoke/, pasta criada aqui e apagada no fim: os dados e as configurações do usuário não são alterados.
-// Uso: npm run build && npm run smoke
+// Uso: npm run build && npm run smoke. Com um texto (npm run smoke -- calendário), só os cenários que o têm no nome.
+// Logo depois do build, espere o hot-reload: ele troca o plugin no meio do teste.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { runInApp } from "./obsidian.mjs";
 
@@ -51,7 +52,7 @@ writeFileSync(`Vault/${DIR}/base-em-nota.md`, `---\nitem_id: act-recrutamento\n-
 writeFileSync(`Vault/${DIR}/Projeto smoke.md`, "Texto que não pode mudar.\n");
 
 // ---------- roda dentro do Obsidian ----------
-async function inApp(DIR, VIEWS, PROJECT) {
+async function inApp(DIR, VIEWS, PROJECT, only) {
   const app = window.app;
   const plugin = app.plugins.plugins["work-items"];
   const results = [];
@@ -67,6 +68,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
     if (!ok) throw new Error(what);
   };
   const check = async (name, fn) => {
+    if (only && !name.includes(only)) return;
     try {
       results.push({ name, ok: true, info: (await fn()) ?? "" });
     } catch (e) {
@@ -475,6 +477,185 @@ async function inApp(DIR, VIEWS, PROJECT) {
       await drag(bar, x + dir * w, y);
       const key = old.end ? "end" : "start";
       await until("gravação", async () => (await disk(id))[key] === addDays(old[key], dir));
+    });
+
+    // ---------- modos do calendário ----------
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const nowDay = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    };
+    const calMode = async (mode, sel) => {
+      if (!root.querySelector(`.wi-cal-modes [data-mode="${mode}"].is-active`)) root.querySelector(`.wi-cal-modes [data-mode="${mode}"]`).click();
+      return until(`modo ${mode}`, () => root.querySelector(`.wi-cal-modes [data-mode="${mode}"].is-active`) && root.querySelector(sel));
+    };
+    /** Põe a hora no meio da área que rola e diz onde ela está na tela. */
+    const hourAt = async (day, minutes) => {
+      await sleep(100); // o redesenho pendente troca as colunas
+      const column = root.querySelector(`.wi-time-day[data-day="${day}"]`);
+      const view = root.querySelector(".wi-time-scroll");
+      view.scrollTop = (minutes / 1440) * column.offsetHeight - view.clientHeight / 2;
+      root.scrollIntoView({ block: "start" });
+      await sleep(50);
+      const c = column.getBoundingClientRect();
+      return [c.left + c.width / 2, c.top + (minutes / 1440) * c.height];
+    };
+    const slots = (id) => store.get(id).slots.map((s) => `${s.start} ${s.end}`).join();
+    await check("calendário, modos: cada um se desenha, as teclas trocam e a escolha fica", async () => {
+      await show("calendar");
+      assert(root.querySelector('[data-mode="month"].is-active'), "não abriu no mês");
+      for (const [mode, sel, n] of [["day", ".wi-time-day", 1], ["days", ".wi-time-day", 3], ["week", ".wi-time-day", 7], ["year", ".wi-year-month", 12], ["list", ".wi-cal-page > *", 1], ["month", ".wi-cal-weekdays", 1]]) {
+        await calMode(mode, sel);
+        assert(root.querySelectorAll(sel).length === n, `${mode}: ${root.querySelectorAll(sel).length} de ${n}`);
+      }
+      const press = (key) => root.querySelector(".wi-cal-main").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      press("s");
+      await until("S = semana", () => root.querySelectorAll(".wi-time-day").length === 7);
+      const first = () => root.querySelector(".wi-time-day").dataset.day;
+      const was = first();
+      press("j");
+      assert(first() === addDays(was, 7), "J não avançou uma semana");
+      press("h");
+      assert(first() === was && root.querySelector(".wi-time-now"), "H não voltou a hoje");
+      await show("kanban");
+      await show("calendar");
+      assert(root.querySelectorAll(".wi-time-day").length === 7, "esqueceu o modo");
+      root.querySelector(`.wi-time-name[data-day="${nowDay()}"]`).click();
+      await until("nome do dia abre o dia", () => root.querySelectorAll(".wi-time-day").length === 1);
+    });
+    await check("calendário, modos: tarefa ganha, move, estica e perde o horário sem mudar as datas; reunião muda de hora", async () => {
+      await show("calendar");
+      const day = nowDay();
+      const t = store.create({ type: "task", title: "Com horário", parent_id: PROJECT, start: day, end: day });
+      const m = store.create({ type: "meeting", title: "Encontro", parent_id: PROJECT, start: `${day}T10:10`, end: `${day}T11:10` });
+      try {
+        await calMode("day", ".wi-time-day");
+        const block = (id) => root.querySelector(`.wi-time-block[data-id="${id}"]:not(.wi-dragging)`);
+        const chip = await until("na faixa dia todo", () => root.querySelector(`.wi-time-top .wi-cal-bar[data-id="${t.id}"]`));
+        assert(!root.querySelector(`.wi-time-top [data-id="${m.id}"]`) && block(m.id), "a reunião não está só na grade");
+        // "+N" pode esconder a barra; aqui ela está à vista
+        const [x, y] = await hourAt(day, 14 * 60 + 5);
+        await drag(chip, x, y);
+        await until("horário reservado", () => slots(t.id) === `${day}T14:00 ${day}T15:00` && block(t.id));
+        await until("no disco", async () => (await disk(t.id))?.slots?.length === 1);
+        const hour = root.querySelector(".wi-time-day").offsetHeight / 24;
+        let [bx, by] = center(block(t.id));
+        await drag(block(t.id), bx, by + hour * 1.5);
+        await until("moveu", () => slots(t.id) === `${day}T15:30 ${day}T16:30` && block(t.id));
+        await hourAt(day, 16 * 60 + 30); // perto da borda, a grade rolaria
+        const end = block(t.id).querySelector('[data-mode="end"]');
+        [bx, by] = center(end);
+        await drag(end, bx, by + hour / 2);
+        await until("esticou", () => slots(t.id) === `${day}T15:30 ${day}T17:00` && block(t.id));
+        assert(store.get(t.id).start === day && store.get(t.id).end === day, "mexeu nas datas");
+        // levado para a faixa de cima, deixa de ter hora
+        const top = center(root.querySelector(".wi-time-top .wi-cal-week"));
+        await drag(block(t.id), ...top);
+        await until("sem horário", () => !slots(t.id) && !block(t.id));
+        store.undo();
+        await until("desfeito", () => slots(t.id) && block(t.id));
+        block(t.id).focus();
+        block(t.id).dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+        await until("Delete tira o horário", () => !slots(t.id));
+        assert(store.get(t.id).end === day, "Delete apagou a data");
+        await hourAt(day, 11 * 60);
+        [bx, by] = center(block(m.id));
+        await drag(block(m.id), bx, by + hour);
+        await until("reunião", () => store.get(m.id).start === `${day}T11:10` && store.get(m.id).end === `${day}T12:10`);
+      } finally {
+        document.querySelectorAll(".notice").forEach((n) => n.remove());
+        store.remove(t.id);
+        store.remove(m.id);
+      }
+    });
+    await check("calendário, modos: horários no painel; mudar o início mantém a duração", async () => {
+      const day = nowDay();
+      const t = store.create({ type: "task", title: "No painel", start: day, end: day, slots: [{ start: `${day}T09:00`, end: `${day}T10:30` }] });
+      const side = app.workspace.getRightLeaf(true);
+      try {
+        await side.setViewState({ type: "work-items-item", state: { item: t.id } });
+        await app.workspace.revealLeaf(side);
+        const box = () => side.view.containerEl.querySelector(".wi-slots");
+        const input = await until("campo", () => box()?.querySelector("input"));
+        input.value = `${day}T13:00`;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await until("mudou junto", () => slots(t.id) === `${day}T13:00 ${day}T14:30`);
+        (await until("adicionar", () => box()?.querySelector(".wi-slot-add"))).click();
+        await until("dois horários", () => store.get(t.id).slots.length === 2 && box().querySelectorAll(".wi-slot").length === 2);
+        box().querySelector('.wi-slot [aria-label="Remover horário"]').click();
+        await until("um horário", () => store.get(t.id).slots.length === 1 && box().querySelectorAll(".wi-slot").length === 1);
+        assert(store.get(t.id).end === day, "mexeu no prazo");
+      } finally {
+        document.querySelectorAll(".notice").forEach((n) => n.remove());
+        side.detach();
+        store.remove(t.id);
+      }
+    });
+    await check("calendário, modos: marcar no vazio cria com a hora marcada; quem se sobrepõe fica lado a lado", async () => {
+      await show("calendar");
+      const day = nowDay();
+      const made = [];
+      try {
+        await calMode("day", ".wi-time-day");
+        for (const [type, a, b, title] of [["meeting", 180, 270, "Marcada"], ["task", 210, 240, "Reservada"]]) {
+          const [x, y] = await hourAt(day, a + 2);
+          const h = root.querySelector(".wi-time-day").offsetHeight / 1440;
+          const column = root.querySelector(".wi-time-day");
+          // com outro bloco no caminho, começa ao lado dele
+          ptr(column, "pointerdown", x, y);
+          ptr(document, "pointermove", x, y + 10);
+          ptr(document, "pointermove", x, y + (b - a - 4) * h);
+          ptr(document, "pointerup", x, y + (b - a - 4) * h);
+          const input = await until("rascunho", () => root.querySelector(".wi-time-day .wi-draft-title"));
+          const select = root.querySelector(".wi-draft select");
+          assert(select.value === "meeting", "não sugeriu reunião");
+          select.value = type;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          input.value = title;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          const item = await until("gravado", () => store.index.all().find((i) => i.title === title));
+          made.push(item.id);
+          root.querySelector(".wi-draft-title")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          const time = type === "meeting" ? `${item.start} ${item.end}` : slots(item.id);
+          assert(time === `${day}T${pad2(Math.floor(a / 60))}:${pad2(a % 60)} ${day}T${pad2(Math.floor(b / 60))}:${pad2(b % 60)}`, `${type}: ${time}`);
+          if (type === "task") assert(!item.start && !item.end, "a tarefa ganhou prazo sozinha");
+        }
+        const [one, two] = await until("os dois", () => {
+          const r = made.map((id) => root.querySelector(`.wi-time-block[data-id="${id}"]`)?.getBoundingClientRect());
+          return r.every(Boolean) && r;
+        });
+        assert(one.right <= two.left + 1 || two.right <= one.left + 1, "um por cima do outro");
+        // sem datas, mas com horário: aparece no mês, com a hora
+        await calMode("month", ".wi-cal-weekdays");
+        const slot = await until("no mês", () => root.querySelector(`.wi-cal-bar.mod-slot[data-id="${made[1]}"]`));
+        assert(slot.textContent.includes("03:30"), slot.textContent);
+      } finally {
+        for (const id of made) store.remove(id);
+      }
+    });
+    await check("calendário, modos: o ano conta prazos e abre o dia; a lista põe o que tem hora antes dos prazos", async () => {
+      await show("calendar");
+      const day = nowDay();
+      const long = store.create({ type: "task", title: "Longa", parent_id: PROJECT, start: addDays(day, -40), end: day });
+      const m = store.create({ type: "meeting", title: "Da lista", parent_id: PROJECT, start: `${day}T10:00`, end: `${day}T11:00` });
+      try {
+        await calMode("year", ".wi-year-month");
+        const cell = (d) => root.querySelector(`.wi-year-day[data-day="${d}"]`);
+        await until("conta", () => cell(day)?.title.includes("Longa"));
+        const before = addDays(day, -20);
+        assert(!cell(before)?.title.includes("Longa"), "contou o período inteiro");
+        await calMode("list", ".wi-list-day");
+        const rows = [...root.querySelector(`.wi-list-day[data-day="${day}"]`).querySelectorAll(".wi-list-row")].map((e) => e.textContent);
+        const at = (t) => rows.findIndex((x) => x.includes(t));
+        assert(at("Da lista") >= 0 && at("Da lista") < at("Longa"), rows.join(" | "));
+        await calMode("year", ".wi-year-month");
+        cell(day).click();
+        await until("abriu o dia", () => root.querySelector(`.wi-time-day[data-day="${day}"]`));
+      } finally {
+        store.remove(long.id);
+        store.remove(m.id);
+      }
     });
 
     /** A janela de item novo, quando abrir. */
@@ -1273,6 +1454,39 @@ async function inApp(DIR, VIEWS, PROJECT) {
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       assert(!c.viewContainerEl.querySelector(".wi-add-btn"), "botão de adicionar repetido");
     });
+    await check("base calendário, modos: a escolha fica na visualização, a grade ocupa a altura e o fim de semana some", async () => {
+      await board("Calendário", ".wi-cal");
+      const el = c.viewContainerEl;
+      const view = c.query.views.find((v) => v.name === "Calendário");
+      try {
+        el.querySelector('[data-mode="week"]').click();
+        const grid = await until("semana", () => c.viewContainerEl.querySelectorAll(".wi-time-day").length === 7 && c.viewContainerEl.querySelector(".wi-time-scroll"));
+        assert(view.get("mode") === "week", `guardou ${view.get("mode")}`);
+        const gap = c.viewContainerEl.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom;
+        assert(gap >= -1 && gap < 30 && grid.scrollHeight > grid.clientHeight, `sobram ${gap} px`);
+        // estreito, como no celular: rola para os lados, com hoje inteiro à vista
+        c.viewContainerEl.style.maxWidth = "360px";
+        [...plugin.mounted].find((m) => c.viewContainerEl.contains(m.containerEl)).render();
+        const seen = c.viewContainerEl.querySelector(`.wi-time-day[data-day="${nowDay()}"]`).getBoundingClientRect();
+        const hours = c.viewContainerEl.querySelector(".wi-time-body > .wi-time-gutter").getBoundingClientRect();
+        assert(seen.left >= hours.right - 1 && seen.right <= c.viewContainerEl.getBoundingClientRect().right + 1, `hoje de ${seen.left} a ${seen.right}, horas até ${hours.right}`);
+        c.viewContainerEl.style.maxWidth = "";
+        view.set("weekends", false);
+        c.query.save();
+        await until("cinco dias", () => c.viewContainerEl.querySelectorAll(".wi-time-day").length === 5);
+        view.set("mode", "month");
+        c.query.save();
+        await until("mês de cinco dias", () => c.viewContainerEl.querySelector(".wi-cal-week:not(.wi-time *)")?.querySelectorAll(".wi-cal-day").length === 5);
+        view.set("mode", "nada");
+        c.query.save();
+        await until("erro dentro do bloco", () => c.viewContainerEl.querySelector(".wi-error")?.textContent.includes("mode"));
+      } finally {
+        c.viewContainerEl.style.maxWidth = "";
+        view.set("weekends", null);
+        view.set("mode", null);
+        c.query.save();
+      }
+    });
     await check("base Início: New abre a janela, com lugar e datas conforme o tipo", async () => {
       await board("Início", ".wi-dash-card");
       c.newItemMenu.open();
@@ -1884,6 +2098,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
           await until(`sem o Bases: ${name}`, () => el.querySelector(sel));
           assert(picker(el).textContent === name && !!el.querySelector(".wi-hub-off-bar button") === (name !== "Início") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
         }
+        hub.select("Calendário");
+        const mode = (m) => until(`modo ${m} sem o Bases`, () => el.querySelector(`.wi-cal-modes [data-mode="${m}"]`));
+        (await mode("week")).click();
+        await until("semana sem o Bases", () => el.querySelectorAll(".wi-time-day").length === 7 && plugin.hub.config.includes("mode: week"));
+        (await mode("month")).click();
+        await until("mês sem o Bases", () => el.querySelector(".wi-cal-scroll"));
         el.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
         const input = await until("linha nova", () => el.querySelector(".wi-draft-title"));
         input.value = "Criado sem o Bases";
@@ -2442,7 +2662,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
   return results;
 }
 
-const results = await runInApp(inApp, [DIR, VIEWS, PROJECT]);
+const results = await runInApp(inApp, [DIR, VIEWS, PROJECT, process.argv[2] ?? ""], 90);
 rmSync(`Vault/${DIR}`, { recursive: true, force: true });
 for (const r of results) console.log(`${r.ok ? "✓" : "✗"} ${r.name}${r.info ? ` — ${r.info}` : ""}`);
 process.exit(results.every((r) => r.ok) ? 0 : 1);

@@ -10,7 +10,7 @@ const { store } = await makeStore();
 const template = store.index.all()[0];
 const item = (id: string, parent_id: string | null, patch: Partial<Item> = {}): Item => ({
   ...template, id, parent_id, type: "task", title: id, status: "todo", start: null, end: null, note: null, order: null,
-  depends_on: [], category: null, created: `2026-12-01T10:00:00`, ...patch,
+  depends_on: [], category: null, slots: [], created: `2026-12-01T10:00:00`, ...patch,
 });
 
 const index = new ItemIndex([

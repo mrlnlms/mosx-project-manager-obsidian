@@ -31,7 +31,14 @@ export const KNOWN_KEYS = [
   "description",
   "category",
   "color",
+  "slots",
 ] as const;
+
+/** Um horário reservado para fazer a tarefa, "YYYY-MM-DDTHH:mm". */
+export interface Slot {
+  start: string;
+  end: string;
+}
 
 export interface Item {
   id: string;
@@ -62,6 +69,8 @@ export interface Item {
   category: string | null;
   /** Cor do projeto (PROJECT_COLORS). Outro valor fica como está e vale como sem cor. Só é gravada quando existe. */
   color: string | null;
+  /** Horários reservados para a tarefa, em ordem. Não mudam o prazo. Só é gravado quando não está vazio. */
+  slots: Slot[];
   /** Propriedades da nota de projeto que o plugin não entendeu. Só em memória. */
   problems?: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */

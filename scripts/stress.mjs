@@ -141,7 +141,7 @@ async function inApp(DIR, VIEWS) {
       });
     }
     leaf.view.controller.selectView("calendar");
-    const cal = await until("base calendar", () => leaf.view.containerEl.querySelector(".wi-cal-scroll .wi-cal-bar")?.closest(".wi-cal-scroll"));
+    const cal = await until("base calendar", () => leaf.view.containerEl.querySelector(".wi-cal-scroll :is(.wi-cal-bar, .wi-cal-plan)")?.closest(".wi-cal-scroll"));
     const row = cal.querySelector(".wi-cal-week").offsetHeight;
     // o pior de cada tipo de passo: é o que se sente ao rolar
     const worst = (weeks) => {
@@ -157,6 +157,25 @@ async function inApp(DIR, VIEWS) {
     };
     out.push({ what: "base calendar: 1 semana", ms: worst(1), nodes: cal.querySelectorAll("*").length });
     out.push({ what: "base calendar: 1 tela", ms: worst(-5) });
+    const c = leaf.view.controller;
+    c.viewContainerEl.querySelector(".wi-cal-today").click(); // a rolagem parou anos atrás, onde não há nada
+    await sleep(100);
+    for (const [mode, sel] of [["week", ".wi-time-day"], ["year", ".wi-year"], ["list", ".wi-list"]]) {
+      c.viewContainerEl.querySelector(`.wi-cal-modes [data-mode="${mode}"]`).click();
+      await until(`modo ${mode}`, () => c.viewContainerEl.querySelector(sel));
+      const block = [...plugin.mounted].find((m) => c.viewContainerEl.contains(m.containerEl));
+      let ms = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const a = performance.now();
+        block.render();
+        void block.containerEl.offsetHeight;
+        ms = Math.min(ms, performance.now() - a);
+      }
+      out.push({ what: `base calendar: ${mode}`, ms, nodes: block.containerEl.querySelectorAll("*").length });
+    }
+    // o modo fica gravado na base, e o próximo tamanho a reabre
+    c.viewContainerEl.querySelector('.wi-cal-modes [data-mode="month"]').click();
+    await until("de volta ao mês", () => c.viewContainerEl.querySelector(".wi-cal-scroll"));
   } catch (e) {
     out.push({ what: `ERRO ${e?.message ?? e}`, ms: 0 });
   } finally {

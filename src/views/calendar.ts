@@ -1,14 +1,21 @@
-// Calendário mensal, com barras de vários dias e arrastar como nos apps de calendário.
+// Calendário: cabeçalho com os modos, e o mês, com barras de vários dias. Horas, ano e lista estão em calendar-*.ts.
 import { setIcon } from "obsidian";
-import { calendarDays, calendarDrag, calendarRange, monthGrid, placeOnCalendar, shiftMonth, startOfWeek, weekSegments, type DragMode, type WeekPiece } from "../model/calendar";
-import { addDays, diffDays, timeOf } from "../model/dates";
+import { CALENDAR_MODES, type CalendarMode } from "../blocks/config";
+import { calendarDays, calendarDrag, calendarRange, isWeekend, monthGrid, periodDays, placeOnCalendar, shiftMonth, shiftPeriod, slotParts, startOfWeek, weekNumber, weekSegments, type DragMode, type WeekPiece } from "../model/calendar";
+import { addDays, dayOf, diffDays, parseDate, timeOf } from "../model/dates";
 import { planOf, planParts } from "../model/plan";
-import type { Item } from "../model/types";
-import { editItem } from "../ui/actions";
+import { at, timeBlocks } from "../model/timegrid";
+import type { Item, Slot } from "../model/types";
+import { editItem, undoNotice } from "../ui/actions";
 import { DayListModal } from "../ui/day-list";
+import { NewItemModal } from "../ui/new-item";
+import { renderList } from "./calendar-list";
+import { fmtSlot, renderHours, saveSlot, type Hours } from "./calendar-time";
+import { renderYear } from "./calendar-year";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { planTip, undatedLabel } from "./gantt";
 import { mark, markable } from "./mark";
+import { DRAG_THRESHOLD, edgeScroll } from "./pointer";
 import { STATUS_LABEL, barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -17,13 +24,14 @@ const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const MIN_LANES = 3;
 /** Numa nota a página rola, e a semana cresce com o que tem, até aqui. */
 const NOTE_LANES = 8;
+/** A faixa "dia todo" cresce até aqui: abaixo dela ainda têm de caber as horas. */
+const BAND_LANES = { min: 1, max: 5 };
 /** Numa aba própria as semanas rolam sem fim, na altura da janela (bases.css). */
 const FILLS = '.workspace-leaf-content[data-type="bases"] .bases-view';
 /** Alturas do CSS: cada faixa, e o número do dia mais o "+N"; em em, com 2 px entre elas. */
 const LANE_EM = 1.5;
 const EDGES_EM = 3;
 const LANE_GAP = 2;
-const DRAG_THRESHOLD = 3;
 /** Semanas na altura da tela, no calendário contínuo, e a altura mínima de cada uma (cabem MIN_LANES). */
 const ROWS = 5;
 const MIN_WEEK_EM = 8.5;
@@ -34,9 +42,18 @@ const AHEAD = 2;
 const KEEP = 4;
 /** Até esta distância o calendário desliza; mais longe, pula. */
 const GLIDE_WEEKS = 30;
-/** Arrastar um item até aqui perto da borda rola o calendário. */
-const EDGE_PX = 36;
-const EDGE_SPEED = 14;
+
+export const MODE_LABEL: Record<CalendarMode, string> = { day: "Dia", days: "Dias", week: "Semana", month: "Mês", year: "Ano", list: "Lista" };
+/** Teclas dos modos: a inicial, menos "Dias", que divide a dela com "Dia". */
+const MODE_KEY: Record<CalendarMode, string> = { day: "d", days: "n", week: "s", month: "m", year: "a", list: "l" };
+const STEP_LABEL: Record<CalendarMode, [string, string]> = {
+  day: ["Dia anterior", "Próximo dia"],
+  days: ["Dias anteriores", "Próximos dias"],
+  week: ["Semana anterior", "Próxima semana"],
+  month: ["Mês anterior", "Próximo mês"],
+  year: ["Ano anterior", "Próximo ano"],
+  list: ["Uma semana antes", "Uma semana depois"],
+};
 
 interface Week {
   el: HTMLElement;
@@ -48,6 +65,8 @@ interface Grid {
   weeks: Week[];
   view: HTMLElement;
   scrolls: boolean;
+  /** A grade de horas embaixo da faixa "dia todo": soltar uma tarefa ali reserva um horário. */
+  hours?: Hours;
 }
 
 /** A altura da tela mudou desde o desenho? */
@@ -56,117 +75,250 @@ export function calendarOutgrown(el: HTMLElement): boolean {
   return !!view?.clientHeight && String(view.clientHeight) !== view.dataset.height;
 }
 
-const monthName = (month: string) => `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
+const monthName = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
+
+function periodName(mode: Exclude<CalendarMode, "month">, day: string, days: string[]): string {
+  if (mode === "year") return day.slice(0, 4);
+  const long = (d: string) => `${Number(d.slice(8))} de ${monthName(d)}`;
+  if (mode === "list") return `a partir de ${long(day)}`;
+  if (mode === "day") return `${WEEKDAYS[parseDate(day).getDay()]}, ${long(day)}`;
+  const [a, z] = [days[0], days[days.length - 1]];
+  const start = a.slice(0, 7) === z.slice(0, 7) ? String(Number(a.slice(8))) : a.slice(0, 4) === z.slice(0, 4) ? long(a).replace(/ de \d+$/, "") : long(a);
+  return `${start} – ${long(z)}`;
+}
 
 export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   const { plugin, state } = ctx;
-  const field = ctx.config.date_field;
+  const { mode, days: count, weekends, date_field: field } = ctx.config;
   const weekStart = plugin.settings.weekStart;
   const fills = !!el.closest(FILLS);
   /** O mês do título: o escolhido ou, no contínuo, o que está no meio da tela. */
   let month = (!fills && state.month) || ctx.today.slice(0, 7);
+  const day = state.day ?? ctx.today;
+  const timed = mode === "day" || mode === "days" || mode === "week";
+  const shown = timed ? periodDays(mode, day, weekStart, count, weekends) : [];
   const items = ctx.rows.map((r) => r.item);
-  const undated = items.filter((i) => !calendarRange(i, field)).length;
+  // a tarefa sem datas que já tem horário reservado está no calendário
+  const isUndated = (i: Item) => !calendarRange(i, field) && !(i.type === "task" && i.slots.length);
+  const undated = mode === "year" || mode === "list" ? 0 : items.filter(isUndated).length;
 
   const redraw = () => {
+    const inside = el.contains(el.doc.activeElement);
     el.empty();
     renderCalendar(el, ctx);
+    if (inside) el.querySelector<HTMLElement>(".wi-cal-main")?.focus({ preventScroll: true });
   };
+  /** Vai para um dia, no mesmo modo ou em outro. */
+  const go = (next: CalendarMode, to: string) => {
+    if (state.draft) saveDraft(ctx, state.draft);
+    state.draft = null;
+    if (next === "month") {
+      state.month = to.slice(0, 7);
+      // no mês de hoje o contínuo sabe onde abrir
+      state.week = state.month === ctx.today.slice(0, 7) ? null : { day: `${state.month}-01`, part: 0 };
+    } else state.day = to === ctx.today ? null : to;
+    state.listDays = undefined;
+    if (next === mode) redraw();
+    else ctx.saveMode(next);
+  };
+  /** O dia que continua à vista ao trocar de modo. */
+  const anchor = () => (mode !== "month" ? day : ctx.today.startsWith(month) ? ctx.today : `${month}-01`);
+
   const types = creatableTypes(ctx);
   if (state.draft && !types.includes(state.draft.type)) state.draft = null;
-  const openDraft = (day: string) => {
-    if (state.draft?.day !== day) {
-      if (state.draft) saveDraft(ctx, state.draft);
-      state.draft = newDraft(ctx, types, { day });
+  const openDraft = (where: { day: string } | { time: Slot }) => {
+    const old = state.draft;
+    if ("time" in where || old?.day !== where.day) {
+      if (old) saveDraft(ctx, old);
+      state.draft = newDraft(ctx, types, where);
+      if ("time" in where) state.draft.type = types.includes("meeting") ? "meeting" : "task";
       redraw();
     }
     focusDraft(el);
   };
-  /** Trocar de mês pelos botões: 0 = hoje. O contínuo desliza até lá. */
+  /** Trocar de período pelos botões: 0 = hoje. O mês contínuo desliza até lá. */
   let turn = (delta: number) => {
+    if (mode !== "month") {
+      if (!delta) state.hours = null;
+      go(mode, delta ? shiftPeriod(mode, day, delta, count) : ctx.today);
+      return;
+    }
     state.month = delta ? shiftMonth(month, delta) : null;
     redraw();
   };
 
   const head = el.createDiv({ cls: "wi-cal-head" });
+  const period = head.createDiv({ cls: "wi-cal-period" });
   const nav = (icon: string, label: string, fn: () => void) => {
-    const b = head.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": label } });
+    const b = period.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": label, "data-wi-key": `cal:${icon}` } });
     setIcon(b, icon);
     b.addEventListener("click", fn);
   };
-  nav("chevron-left", "Mês anterior", () => turn(-1));
-  const title = head.createSpan({ cls: "wi-cal-title", text: monthName(month) });
-  nav("chevron-right", "Próximo mês", () => turn(1));
-  const todayBtn = head.createEl("button", { cls: "wi-cal-today", text: "Hoje" });
-  todayBtn.addEventListener("click", () => turn(0));
-  // no mês de hoje, abre hoje; em outro, no primeiro dia
-  const add = () => {
-    const day = ctx.today.startsWith(month) ? ctx.today : `${month}-01`;
-    reveal(day);
-    openDraft(day);
+  nav("chevron-left", STEP_LABEL[mode][0], () => turn(-1));
+  const title = period.createEl("button", { cls: "wi-cal-title", text: mode === "month" ? monthName(month) : periodName(mode, day, shown), attr: { "aria-label": "Ir para data (G)" } });
+  const picker = period.createEl("input", { type: "date", cls: "wi-cal-pick", attr: { tabindex: "-1", "aria-hidden": "true" } });
+  picker.addEventListener("change", () => {
+    // digitando, o ano passa por 0002 e 0020
+    if (picker.value < "1900") return;
+    const to = picker.value;
+    picker.blur(); // com ele em foco, o bloco não se redesenharia
+    go(mode, to);
+  });
+  const pickDate = () => {
+    picker.value = anchor();
+    picker.showPicker();
   };
+  title.addEventListener("click", pickDate);
+  nav("chevron-right", STEP_LABEL[mode][1], () => turn(1));
+  const todayBtn = head.createEl("button", { cls: "wi-cal-today", text: "Hoje", attr: { "aria-label": "Hoje (H)" } });
+  todayBtn.addEventListener("click", () => turn(0));
+  const modes = head.createDiv({ cls: "wi-cal-modes", attr: { role: "group", "aria-label": "Mostrar" } });
+  for (const m of CALENDAR_MODES) {
+    const b = modes.createEl("button", { text: m === "days" ? `${count} dias` : MODE_LABEL[m], attr: { "aria-pressed": String(m === mode), "aria-label": `${m === "days" ? `${count} dias` : MODE_LABEL[m]} (${MODE_KEY[m].toUpperCase()})`, "data-mode": m, "data-wi-key": `cal-mode:${m}` } });
+    b.toggleClass("is-active", m === mode);
+    b.addEventListener("click", () => m !== mode && go(m, anchor()));
+  }
+  const add = () => {
+    if (timed) {
+      const now = new Date();
+      const here = shown.includes(ctx.today) && now.getHours() < 23;
+      const on = here ? ctx.today : shown[0];
+      const from = here ? (now.getHours() + 1) * 60 : 9 * 60;
+      if (hourTypes.length) openDraft({ time: { start: at(on, from), end: at(on, from + 60) } });
+      else openDraft({ day: on });
+      return;
+    }
+    if (mode !== "month") {
+      // no ano e na lista não há um lugar onde escrever
+      const { config, rootId } = ctx;
+      new NewItemModal(plugin, {
+        types,
+        type: types.includes(config.new_type) ? config.new_type : types[0],
+        rootId,
+        status: config.status && !config.status.includes("todo") ? config.status[0] : undefined,
+        category: config.category[0],
+        onCreate: (item) => {
+          state.filtered.fresh.add(item.id);
+          plugin.emitChange();
+        },
+      }).open();
+      return;
+    }
+    // no mês de hoje, abre hoje; em outro, no primeiro dia
+    let on = anchor();
+    while (!weekends && isWeekend(on)) on = addDays(on, 1);
+    reveal(on);
+    openDraft({ day: on });
+  };
+  const hourTypes = types.filter((t) => t === "meeting" || t === "task");
   /** Põe o dia à vista antes de abrir o rascunho nele. */
   let reveal = (_day: string) => {};
   const inBar = toolbarButton(ctx, types.length ? add : null);
   const trayOpen = undated > 0 && (state.tray ?? undated === items.length);
+  const side = head.createDiv({ cls: "wi-cal-side" });
+  /** Sem sábado e domingo na tela, o que só está neles aparece aqui. */
+  const weekendBtn = side.createEl("button", { cls: "wi-cal-undated" });
+  const showWeekend = (from: string, to: string) => {
+    const off = weekends || !(timed ? mode === "week" : mode === "month");
+    const list = off ? [] : items.filter((i) => {
+      const own = calendarRange(i, field);
+      const inside = (a: string, z: string) => a <= to && z >= from && isWeekend(a) && isWeekend(z) && diffDays(a, z) < 2;
+      return (own && inside(own.from, own.to)) || slotParts(i, own).some((p) => inside(p.from, p.to));
+    });
+    weekendBtn.toggle(list.length > 0);
+    weekendBtn.setText(`${list.length} no fim de semana`);
+    weekendBtn.onclick = () => new DayListModal(plugin.app, plugin, "No fim de semana", list).open();
+  };
   if (undated) {
-    const b = head.createEl("button", { cls: "wi-cal-undated", text: `${undated} sem data`, attr: { "aria-expanded": String(trayOpen) } });
+    const b = side.createEl("button", { cls: "wi-cal-undated", text: `${undated} sem data`, attr: { "aria-expanded": String(trayOpen) } });
     b.toggleClass("is-active", trayOpen);
     b.addEventListener("click", () => {
       state.tray = !trayOpen;
       redraw();
     });
   }
-  if (types.length && !inBar) addButton(head, add).addClass("wi-add-top");
+  if (types.length && !inBar) addButton(side, add).addClass("wi-add-top");
 
-  const main = el.createDiv({ cls: "wi-cal-main" });
+  // o foco volta para cá depois de um redesenho, e as teclas continuam valendo
+  const main = el.createDiv({ cls: "wi-cal-main", attr: { tabindex: "-1", "data-wi-key": "cal" } });
+  main.addEventListener("click", () => main.contains(main.doc.activeElement) || main.focus({ preventScroll: true }));
+  const keys: Record<string, () => void> = { h: () => turn(0), g: pickDate, j: () => turn(1), k: () => turn(-1), arrowright: () => turn(1), arrowleft: () => turn(-1) };
+  for (const m of CALENDAR_MODES) keys[MODE_KEY[m]] = () => m !== mode && go(m, anchor());
+  for (const box of [head, main])
+    box.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.target as HTMLElement).matches("input, select, textarea")) return;
+      const run = keys[e.key.toLowerCase()];
+      if (!run) return;
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    });
+
+  showWeekend(shown[0] ?? `${month}-01`, timed ? addDays(startOfWeek(day, weekStart), 6) : `${month}-31`);
+  if (mode === "year" || mode === "list") {
+    const box = main.createDiv({ cls: "wi-cal-page", attr: { "data-wi-scroll": mode } });
+    const openDay = (to: string) => go("day", to);
+    if (mode === "year") renderYear(box, ctx, { year: Number(day.slice(0, 4)), weekStart, openDay, openMonth: (to) => go("month", `${to}-01`) });
+    else renderList(box, ctx, { from: day, openDay });
+    return;
+  }
   const cal = main.createDiv({ cls: "wi-cal" });
-  const names = cal.createDiv({ cls: "wi-cal-weekdays" });
-  for (let i = 0; i < 7; i++) names.createDiv({ cls: "wi-cal-weekday", text: WEEKDAYS[(weekStart + i) % 7] });
+  const weekOf = (all: string[]) => (weekends ? all : all.filter((d) => !isWeekend(d)));
+  if (!timed) {
+    cal.style.setProperty("--wi-cols", weekends ? "7" : "5");
+    const names = cal.createDiv({ cls: "wi-cal-weekdays" });
+    for (let i = 0; i < 7; i++) if (weekends || (weekStart + i) % 7 % 6) names.createDiv({ cls: "wi-cal-weekday", text: WEEKDAYS[(weekStart + i) % 7] });
+  }
 
-  const view = fills ? cal.createDiv({ cls: "wi-cal-scroll" }) : cal;
-  const body = fills ? view.createDiv({ cls: "wi-cal-body" }) : cal;
-  const grid: Grid = { weeks: [], view, scrolls: fills };
+  const view = timed ? cal : fills ? cal.createDiv({ cls: "wi-cal-scroll" }) : cal;
+  const body = fills && !timed ? view.createDiv({ cls: "wi-cal-body" }) : cal;
+  const grid: Grid = { weeks: [], view, scrolls: fills && !timed };
   // a diferença só se vê quando a barra é o período inteiro; na tarefa com subitens, a cor pesaria no meio das outras
   const planned = (item: Item) => (field === "span" && (item.type === "project" || item.type === "activity") ? planOf(plugin.store.index, item) : null);
   // o período de cada item é visto uma vez só: cada semana que entra na tela pega os dela
+  const blocks = timed ? timeBlocks(items) : [];
+  // reunião com hora fica só na grade; a de dia inteiro, ou com datas que não fecham, na faixa
+  const inHours = new Set(blocks.filter((b) => b.slot === null).map((b) => b.item));
   const dated = items.flatMap((item) => {
+    if (inHours.has(item)) return [];
     const plan = planned(item);
-    const parts = planParts(item, plan);
     const own = calendarRange(item, field);
+    const parts = [...planParts(item, plan), ...(timed ? [] : slotParts(item, own))];
     const all = own ? [own, ...parts] : parts;
     if (!all.length) return [];
     return [{ item, plan, parts, from: all.reduce((d, p) => (p.from < d ? p.from : d), all[0].from), to: all.reduce((d, p) => (p.to > d ? p.to : d), all[0].to) }];
   });
 
-  /** `fit`: quantas faixas cabem; null = a semana cresce com o que tem. */
-  const drawWeek = (days: string[], fit: number | null): Week => {
+  /** `fit`: quantas faixas cabem, ou entre quantas a semana cresce com o que tem. */
+  const drawWeek = (days: string[], fit: number | { min: number; max: number }): Week => {
+    const lastDay = days[days.length - 1];
     const row = createDiv({ cls: "wi-cal-week" });
     days.forEach((day, i) => {
       const cell = row.createDiv({ cls: "wi-cal-day", attr: { "data-day": day } });
       cell.style.gridColumn = String(i + 1);
-      cell.toggleClass("wi-cal-out", day.slice(0, 7) !== month);
+      cell.toggleClass("wi-cal-out", !timed && day.slice(0, 7) !== month);
       if (day === ctx.today) cell.addClass("wi-cal-is-today");
       const first = day.endsWith("-01");
       cell.createDiv({ cls: `wi-cal-num${first ? " mod-first" : ""}`, text: first ? `1 ${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)}` : String(Number(day.slice(8))) });
+      if (!i && !timed && ctx.config.week_numbers) cell.createDiv({ cls: "wi-cal-weekno", text: `S${weekNumber(day)}` });
       if (!types.length) return;
       cell.addClass("wi-cal-can-add");
       // mesmo motivo do addButton: não fechar o rascunho aberto antes do clique
       cell.addEventListener("mousedown", (e) => e.preventDefault());
-      cell.addEventListener("click", () => openDraft(day));
+      cell.addEventListener("click", () => openDraft({ day }));
     });
 
-    const near = new Map(dated.filter((d) => d.from <= days[6] && d.to >= days[0]).map((d) => [d.item, d]));
+    const near = new Map(dated.filter((d) => d.from <= lastDay && d.to >= days[0]).map((d) => [d.item, d]));
     const segments = weekSegments(days, [...near.keys()], field, (i) => near.get(i)?.parts ?? []);
-    const needed = segments.reduce((n, sg) => Math.max(n, sg.lane + 1), MIN_LANES);
-    const maxLanes = fit ?? Math.min(needed, NOTE_LANES);
+    const needed = segments.reduce((n, sg) => Math.max(n, sg.lane + 1), typeof fit === "number" ? fit : fit.min);
+    const maxLanes = typeof fit === "number" ? fit : Math.min(needed, fit.max);
     row.dataset.lanes = String(maxLanes);
     row.style.setProperty("--wi-lanes", String(maxLanes));
-    const at = state.draft?.day ? days.indexOf(state.draft.day) : -1;
-    if (state.draft && at >= 0) {
+    const draftAt = state.draft?.day ? days.indexOf(state.draft.day) : -1;
+    if (state.draft && draftAt >= 0) {
       const box = row.createDiv({ cls: "wi-cal-draft wi-draft" });
-      box.style.gridColumn = String(at + 1);
-      if (at > 3) box.addClass("wi-cal-draft-end");
+      box.style.gridColumn = String(draftAt + 1);
+      if (draftAt >= days.length / 2) box.addClass("wi-cal-draft-end");
       const title = draftTitle(box, state.draft);
       const foot = box.createDiv({ cls: "wi-cal-draft-foot" });
       const type = draftType(foot, state.draft, types);
@@ -174,12 +326,12 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
       bindDraft(box, title, type, ctx);
     }
 
-    const hidden = new Array<number>(7).fill(0);
+    const hidden = new Array<number>(days.length).fill(0);
     // se falta só uma faixa, ela entra no lugar do "+1"
     const lanes = segments.every((sg) => sg.lane <= maxLanes) ? maxLanes + 1 : maxLanes;
     for (const { item, pieces, lane } of segments) {
       if (lane >= lanes) {
-        for (let c = 0; c < 7; c++) if (covers(pieces, c)) hidden[c]++;
+        for (let c = 0; c < days.length; c++) if (covers(pieces, c)) hidden[c]++;
         continue;
       }
       const plan = near.get(item)?.plan ?? null;
@@ -194,7 +346,13 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         part.toggleClass("wi-cont-before", piece.before);
         part.toggleClass("wi-cont-after", piece.after);
         part.title = tip;
-        if (item.start || item.end) markable(part, item, ctx);
+        const time = piece.slot === undefined ? null : item.slots[piece.slot];
+        if (time)
+          markable(part, item, ctx, {
+            key: `${item.id}:${time.start}`,
+            clear: () => saveSlot(ctx, item.id, time, null) && undoNotice(plugin, `Horário de "${item.title}" retirado.`),
+          });
+        else if (item.start || item.end) markable(part, item, ctx);
         return part;
       };
       pieces.filter((p) => p.kind === "over" || p.kind === "only").forEach((piece, i) => {
@@ -209,6 +367,15 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
           void editItem(plugin, item);
         });
       });
+      for (const piece of pieces) {
+        if (piece.slot === undefined) continue;
+        const part = place(piece, `wi-cal-bar mod-slot ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`);
+        itemMark(part, item);
+        part.createSpan({ cls: "wi-chip-time", text: timeOf(item.slots[piece.slot].start) ?? "" });
+        part.createSpan({ cls: "wi-chip-title", text: item.title });
+        part.title = `${tip}\nHorário reservado: ${fmtSlot(item.slots[piece.slot])}`;
+        part.addEventListener("pointerdown", (e) => startDrag(e, part, item, grid, ctx, item.slots[piece.slot as number]));
+      }
       if (!own) continue;
       const bar = place(own, `wi-cal-bar ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`);
       if (plan?.start) {
@@ -245,27 +412,42 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
     return { el: row, days };
   };
 
-  if (fills) {
+  if (timed) {
+    const week = drawWeek(shown, BAND_LANES);
+    grid.view = week.el;
+    grid.weeks.push(week);
+    grid.hours = renderHours(cal, ctx, {
+      days: shown,
+      blocks: blocks.filter((b) => dayOf(b.start) <= shown[shown.length - 1] && dayOf(b.end) >= shown[0]),
+      band: week.el,
+      types: hourTypes,
+      corner: ctx.config.week_numbers ? `S${weekNumber(shown[0])}` : "",
+      weekdays: shown.map((d) => WEEKDAYS[parseDate(d).getDay()]),
+      openDay: (to) => go("day", to),
+      openDraft: (time) => openDraft({ time }),
+    });
+  } else if (fills) {
     const setMonth = (next: string) => {
       if (next === month) return;
       month = next;
       title.setText(monthName(month));
+      showWeekend(`${month}-01`, `${month}-31`);
       for (const w of grid.weeks) w.el.findAll(".wi-cal-day").forEach((cell) => cell.toggleClass("wi-cal-out", !cell.dataset.day?.startsWith(month)));
     };
-    ({ turn, reveal } = endless(grid, body, ctx, weekStart, drawWeek, setMonth, () => month));
+    ({ turn, reveal } = endless(grid, body, ctx, weekStart, (days, fit) => drawWeek(weekOf(days), fit), setMonth, () => month));
   } else
     for (const days of monthGrid(Number(month.slice(0, 4)), Number(month.slice(5)), weekStart)) {
-      const week = drawWeek(days, null);
+      const week = drawWeek(weekOf(days), { min: MIN_LANES, max: NOTE_LANES });
       cal.append(week.el);
       grid.weeks.push(week);
     }
 
   if (!trayOpen) return;
   const tray = main.createDiv({ cls: "wi-cal-tray" });
-  tray.createDiv({ cls: "wi-cal-tray-head", text: "Arraste para um dia" });
+  tray.createDiv({ cls: "wi-cal-tray-head", text: timed ? "Arraste para um dia ou uma hora" : "Arraste para um dia" });
   const list = tray.createDiv({ cls: "wi-cal-tray-list", attr: { "data-wi-scroll": "tray" } });
   for (const item of items) {
-    if (calendarDays(item, field).length) continue;
+    if (!isUndated(item)) continue;
     const chip = list.createDiv({ cls: `wi-cal-chip wi-status-${item.status}`, attr: { "data-id": item.id } });
     typeIcon(chip, item.type);
     const text = chip.createDiv({ cls: "wi-cal-chip-text" });
@@ -367,39 +549,13 @@ function endless(
   };
 }
 
-/** Durante um arraste: perto da borda o calendário rola, e a cada rolagem `moved` refaz a prévia. */
-function edgeScroll({ view, scrolls }: Grid, moved: () => void): { at: (y: number) => void; stop: () => void } {
-  let speed = 0;
-  let frame = 0;
-  const step = () => {
-    frame = 0;
-    if (!speed) return;
-    view.scrollTop += speed;
-    frame = view.win.requestAnimationFrame(step);
-  };
-  view.addEventListener("scroll", moved);
-  return {
-    at: (y) => {
-      if (!scrolls) return;
-      const r = view.getBoundingClientRect();
-      const inside = Math.min(y - r.top, r.bottom - y);
-      speed = inside >= EDGE_PX ? 0 : Math.ceil(EDGE_SPEED * Math.min(1, 1 - inside / EDGE_PX)) * (y - r.top < r.bottom - y ? -1 : 1);
-      if (speed && !frame) frame = view.win.requestAnimationFrame(step);
-    },
-    stop: () => {
-      view.removeEventListener("scroll", moved);
-      view.win.cancelAnimationFrame(frame);
-    },
-  };
-}
-
 /** Dia sob o ponto, o mais próximo se estiver fora da grade. */
 function dayAt({ weeks, view }: Grid, x: number, pointY: number): string {
   const area = view.getBoundingClientRect();
   const y = Math.max(area.top, Math.min(area.bottom - 1, pointY));
   const w = weeks.find((wk) => y < wk.el.getBoundingClientRect().bottom) ?? weeks[weeks.length - 1];
   const r = w.el.getBoundingClientRect();
-  return w.days[Math.max(0, Math.min(6, Math.floor(((x - r.left) / r.width) * 7)))];
+  return w.days[Math.max(0, Math.min(w.days.length - 1, Math.floor(((x - r.left) / r.width) * w.days.length)))];
 }
 
 /** Barra de pré-visualização: um pedaço por semana que o intervalo cobre, já com as datas novas. */
@@ -413,7 +569,7 @@ function drawPreview({ weeks }: Grid, next: Item, ctx: ViewContext, gridRow: str
     p.style.gridColumn = `${cols[0] + 1} / ${cols[cols.length - 1] + 2}`;
     p.style.gridRow = gridRow;
     if (wk.days[0] > days[0]) p.addClass("wi-cont-before");
-    if (wk.days[6] < days[days.length - 1]) p.addClass("wi-cont-after");
+    if (wk.days[wk.days.length - 1] < days[days.length - 1]) p.addClass("wi-cont-after");
     p.createSpan({ cls: "wi-chip-title", text: next.title });
     p.createSpan({ cls: "wi-cal-preview-dates", text: fmtRange(next) });
     out.push(p);
@@ -432,29 +588,34 @@ function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, grid: 
   if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
   let ghost: HTMLElement | null = null;
   let day: string | null = null;
+  let time: Slot | null = null;
   let previews: HTMLElement[] = [];
   const clear = () => {
     for (const p of previews) p.remove();
     previews = [];
+    grid.hours?.preview(item, null);
   };
 
   let last = down;
   const preview = () => {
     clear();
-    if (day) previews = drawPreview(grid, { ...item, start: day, end: day }, ctx, "2");
+    if (time) grid.hours?.preview(item, time);
+    else if (day) previews = drawPreview(grid, { ...item, start: day, end: day }, ctx, "2");
   };
   const follow = () => {
     // no contínuo, os nomes dos dias ficam fora da área; na nota, dentro dela
     const top = grid.scrolls ? grid.view.getBoundingClientRect().top : grid.weeks[0].el.getBoundingClientRect().top;
     const r = grid.view.getBoundingClientRect();
+    const over = item.type === "task" ? (grid.hours?.slotAt(last.clientX, last.clientY) ?? null) : null;
     const inside = last.clientX >= r.left && last.clientX <= r.right && last.clientY >= top && last.clientY <= r.bottom;
-    edge.at(inside ? last.clientY : (r.top + r.bottom) / 2);
-    const next = inside ? dayAt(grid, last.clientX, last.clientY) : null;
-    if (next === day) return;
+    edge.at(inside || over ? last.clientY : (r.top + r.bottom) / 2);
+    const next = inside && !over ? dayAt(grid, last.clientX, last.clientY) : null;
+    if (next === day && over?.start === time?.start) return;
     day = next;
+    time = over;
     preview();
   };
-  const edge = edgeScroll(grid, () => ghost && follow());
+  const edge = grid.hours?.edge(() => ghost && follow()) ?? edgeScroll(grid, () => ghost && follow());
   const onMove = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
     last = e;
@@ -487,24 +648,29 @@ function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, grid: 
       markable(previews[0], item, ctx);
       mark(previews[0]);
     }
-    if (!dropped || !day || !guard(() => ctx.plugin.store.update(item.id, { start: day, end: day }))) clear();
+    if (dropped && time) {
+      if (!saveSlot(ctx, item.id, null, time)) clear();
+    } else if (!dropped || !day || !guard(() => ctx.plugin.store.update(item.id, { start: day, end: day }))) clear();
   };
   doc.addEventListener("pointermove", onMove);
   doc.addEventListener("pointerup", finish);
   doc.addEventListener("pointercancel", finish);
 }
 
-/** Arrastar a barra (move) ou uma borda (start/end). Clique sem arrastar abre o painel lateral. */
+/** Arrastar a barra (move) ou uma borda (start/end), ou um horário reservado para outro dia. Clique sem arrastar abre o painel lateral. */
 function startDrag(
   down: PointerEvent,
   bar: HTMLElement,
   item: Item,
   grid: Grid,
   ctx: ViewContext,
+  slot: Slot | null = null,
 ): void {
   if (down.button !== 0) return;
   down.preventDefault();
   down.stopPropagation();
+  // o que anda é o horário reservado, com a hora dele, e não as datas da tarefa
+  const held: Item = slot ? { ...item, type: "meeting", ...slot } : item;
   const doc = bar.ownerDocument;
   const block = bar.closest(".wi-block");
   const handle = (down.target as HTMLElement).closest<HTMLElement>(".wi-cal-handle");
@@ -526,14 +692,23 @@ function startDrag(
   };
 
   let last = down;
+  /** Sobre a grade de horas: soltar reserva este horário, e as datas ficam. */
+  let time: Slot | null = null;
   /** `anyway`: o calendário rolou, e há semanas novas à vista. */
   const follow = (anyway: boolean) => {
+    const over = mode === "move" && item.type === "task" ? (grid.hours?.slotAt(last.clientX, last.clientY) ?? null) : null;
+    if (over || time) {
+      grid.hours?.preview(item, over);
+      time = over;
+      delta = -Infinity;
+      if (over) return preview(null);
+    }
     const d = diffDays(from, dayAt(grid, last.clientX, last.clientY));
     if (d === delta && !anyway) return;
     delta = d;
-    preview({ ...item, ...calendarDrag(item, mode, delta) });
+    preview({ ...held, ...calendarDrag(held, mode, delta) });
   };
-  const edge = edgeScroll(grid, () => started && follow(true));
+  const edge = grid.hours?.edge(() => started && follow(true)) ?? edgeScroll(grid, () => started && follow(true));
   const onMove = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
     last = e;
@@ -552,6 +727,7 @@ function startDrag(
     doc.removeEventListener("pointercancel", finish);
     edge.stop();
     preview(null);
+    grid.hours?.preview(item, null);
     bar.removeClass("wi-dragging");
     block?.removeClass("wi-drag-active");
     if (e.type !== "pointerup") return;
@@ -560,7 +736,12 @@ function startDrag(
       void editItem(ctx.plugin, item);
       return;
     }
-    if (delta !== 0 && delta !== -Infinity) guard(() => ctx.plugin.store.update(item.id, calendarDrag(item, mode, delta)));
+    if (time) saveSlot(ctx, item.id, null, time);
+    else if (delta !== 0 && delta !== -Infinity) {
+      const { start, end } = calendarDrag(held, mode, delta);
+      if (slot && start && end) saveSlot(ctx, item.id, slot, { start, end });
+      else guard(() => ctx.plugin.store.update(item.id, { start, end }));
+    }
   };
   // no documento: o soltar chega mesmo se o bloco for redesenhado no meio
   doc.addEventListener("pointermove", onMove);

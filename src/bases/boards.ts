@@ -1,13 +1,13 @@
 // Início, quadro, calendário e Gantt como visualizações do Bases: os mesmos desenhos dos blocos `items`, com filtro, ordem e busca do Bases.
-import { BasesView, type BasesAllOptions, type BasesPropertyId, type IconName, type QueryController } from "obsidian";
-import { parseConfig, type BlockConfig } from "../blocks/config";
+import { BasesView, type Component, type BasesAllOptions, type BasesPropertyId, type IconName, type QueryController } from "obsidian";
+import { DAYS, parseConfig, type BlockConfig, type CalendarMode } from "../blocks/config";
 import { LiveBlock } from "../blocks/items-block";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
 import { STATUSES, STOPPED, type Item, type Status } from "../model/types";
-import { calendarOutgrown, renderCalendar } from "../views/calendar";
+import { MODE_LABEL, calendarOutgrown, renderCalendar } from "../views/calendar";
 import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
 import { renderKanban } from "../views/kanban";
@@ -46,6 +46,10 @@ export const BOARDS: Board[] = [
     render: renderCalendar,
     inert: { buttons: ["sortMenu", "groupMenu", "propertyMenu"], why: "O calendário já é organizado pelas datas" },
     options: [
+      { type: "dropdown", key: "mode", displayName: "Mostrar", default: "month", options: MODE_LABEL },
+      { type: "slider", key: "days", displayName: 'Dias, no modo "Dias"', default: DAYS.default, min: DAYS.min, max: DAYS.max, step: 1 },
+      { type: "toggle", key: "weekends", displayName: "Fim de semana", default: true },
+      { type: "toggle", key: "week_numbers", displayName: "Número da semana", default: false },
       {
         type: "dropdown",
         key: "date_field",
@@ -95,7 +99,7 @@ export function nameColumn(parent: HTMLElement, label: string, size: number, add
   };
 }
 
-interface BoardContext extends Pick<ViewContext, "plugin" | "rootId" | "sourcePath" | "state" | "nameColumn" | "card" | "foldGroups"> {
+interface BoardContext extends Pick<ViewContext, "plugin" | "owner" | "saveMode" | "rootId" | "sourcePath" | "state" | "nameColumn" | "card" | "foldGroups"> {
   board: Board;
   /** Os itens que passam no filtro, na ordem da base. */
   found: Item[];
@@ -133,6 +137,8 @@ export function drawBoard(el: HTMLElement, ctx: BoardContext): void {
   toolbar.empty();
   board.render(el.createDiv(), {
     plugin,
+    owner: ctx.owner,
+    saveMode: ctx.saveMode,
     config,
     rows,
     rootId,
@@ -193,7 +199,7 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       // fora da tela: o desenho põe aqui o "+ Adicionar" de cima, que na base é o botão New
       const toolbar = createDiv();
       this.source = new ItemSource(plugin, controller, states, () => clickAdd(toolbar, el));
-      this.block = new BoardBlock(el, plugin, (body) => this.draw(body, toolbar));
+      this.block = new BoardBlock(el, plugin, (body, owner) => this.draw(body, toolbar, owner));
       // soltar um arquivo aqui faria o Bases escrever propriedades na nota solta
       for (const type of ["dragenter", "dragover", "drop"] as const) this.registerDomEvent(el, type, (e) => e.stopPropagation());
     }
@@ -218,7 +224,7 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       this.block.schedule();
     }
 
-    private draw(el: HTMLElement, toolbar: HTMLElement): void {
+    private draw(el: HTMLElement, toolbar: HTMLElement, owner: Component): void {
       const { data, source } = this;
       if (!data) return;
       const c = controller as NativeController;
@@ -241,6 +247,11 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
       const entries = new Map(data.data.map((e) => [(e as ItemEntry).wi.item.id, e]));
       drawBoard(el, {
         plugin,
+        owner,
+        saveMode: (mode: CalendarMode) => {
+          this.config.set("mode", mode);
+          this.block.schedule();
+        },
         board,
         found,
         rootId,
@@ -274,7 +285,7 @@ export class BoardBlock extends LiveBlock {
   constructor(
     el: HTMLElement,
     plugin: WorkItemsPlugin,
-    private readonly drawBoard: (el: HTMLElement) => void,
+    private readonly drawBoard: (el: HTMLElement, owner: Component) => void,
   ) {
     super(el, plugin, "", null);
   }
@@ -290,6 +301,6 @@ export class BoardBlock extends LiveBlock {
   }
 
   protected draw(el: HTMLElement): void {
-    this.drawBoard(el);
+    this.drawBoard(el, this.drawing);
   }
 }
