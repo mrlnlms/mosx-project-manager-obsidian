@@ -565,7 +565,7 @@
   font-weight: var(--bases-group-heading-value-weight);
 }
 
-/* calendário numa aba própria: as semanas dividem a altura que sobra */
+/* calendário numa aba própria: ocupa a altura que sobra, e as semanas rolam dentro dele */
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-view-calendar {
   display: flex;
   flex-direction: column;
@@ -575,19 +575,42 @@
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-view-calendar > div {
   display: flex;
   flex: 1;
+  min-height: 0;
   flex-direction: column;
 }
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-main {
   flex: 1;
+  min-height: 0;
   align-items: stretch;
 }
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-main > .wi-cal {
   display: flex;
   flex-direction: column;
 }
-.workspace-leaf-content[data-type="bases"] .bases-view .wi-cal-week {
-  flex: 1 0 0;
-  min-height: 8.5em;
+.wi-cal-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 17em;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none; /* em cem anos de semanas, a barra não diria nada */
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.wi-cal-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* fora do fluxo: a altura de todas as semanas não pode empurrar a da tela */
+.wi-cal-body {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.wi-cal-body > .wi-cal-week {
+  position: absolute;
+  inset-inline: 0;
+}
+/* no toque, para baixo rola o calendário e para os lados muda o dia */
+.wi-cal-scroll .wi-cal-bar {
+  touch-action: pan-y;
 }
 
 /* quadro em faixas, numa aba própria: quem rola é ele, para o nome das colunas ficar */

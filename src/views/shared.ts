@@ -85,6 +85,8 @@ export interface ViewState {
   collapsed: Set<string>;
   /** Mês exibido no calendário, "YYYY-MM". */
   month: string | null;
+  /** Calendário contínuo: a semana no alto da tela e quanto dela já subiu (0 a 1). */
+  week: { day: string; part: number } | null;
   /** Linha aberta por "+ Adicionar", ainda não gravada. */
   draft: Draft | null;
   /** Lista "sem data" do calendário; null = abre sozinha se não houver nada com data. */
@@ -106,6 +108,7 @@ export function newViewState(collapsed: Iterable<string> = []): ViewState {
   return {
     collapsed: new Set(collapsed),
     month: null,
+    week: null,
     draft: null,
     tray: null,
     ganttOrder: new Map(),

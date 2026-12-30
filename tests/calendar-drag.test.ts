@@ -61,9 +61,10 @@ describe("barras da semana", () => {
     expect(lane).toEqual({ a: 0, b: 1, c: 0 });
   });
 
-  it("o mais longo fica em cima, pelo período inteiro; no empate, o projeto antes da atividade", () => {
+  it("quem começa antes fica em cima, pelo período inteiro; no mesmo dia, o mais longo; no empate, o projeto antes da atividade", () => {
     const ids = (items: Item[]) => weekSegments(week, items, "span").map((s) => s.item.id);
-    expect(ids([mk("act", "activity", "2026-12-01", "2026-12-20"), mk("p", "project", "2026-11-01", "2026-12-02"), mk("t", "task", "2026-11-30", "2026-12-06")])).toEqual(["p", "act", "t"]);
+    expect(ids([mk("act", "activity", "2026-12-01", "2026-12-20"), mk("p", "project", "2026-11-01", "2026-12-02"), mk("t", "task", "2026-11-30", "2026-12-06")])).toEqual(["p", "t", "act"]);
+    expect(ids([mk("curto", "task", "2026-12-01", "2026-12-02"), mk("longo", "task", "2026-12-01", "2026-12-20"), mk("antes", "task", "2026-11-29", "2026-12-01")])).toEqual(["antes", "longo", "curto"]);
     expect(ids([mk("act", "activity", "2026-12-01", "2026-12-05"), mk("p", "project", "2026-12-01", "2026-12-05")])).toEqual(["p", "act"]);
   });
 

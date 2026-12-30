@@ -435,7 +435,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       assert(store.get(id).start === old.start, "o início mudou");
     });
 
-    await check("calendário: na nota a semana cresce com o que tem, com o mais longo em cima", async () => {
+    await check("calendário: na nota a semana cresce com o que tem, com quem começa antes em cima", async () => {
       await show("calendar");
       const weeks = [...root.querySelectorAll(".wi-cal-week")];
       const lanes = weeks.map((w) => Number(w.dataset.lanes));
@@ -444,9 +444,9 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const bars = [...full.querySelectorAll(".wi-cal-bar")];
       const bottom = full.getBoundingClientRect().bottom;
       assert(bars.every((b) => b.getBoundingClientRect().bottom <= bottom + 1), "barra fora da semana");
-      const length = (b) => {
+      const start = (b) => {
         const i = store.get(b.dataset.id);
-        return Date.parse((i.end ?? i.start).slice(0, 10)) - Date.parse((i.start ?? i.end).slice(0, 10));
+        return Date.parse((i.start ?? i.end).slice(0, 10));
       };
       // a cor é o status, também na semana em que o item só continua; projeto e atividade, mais fortes
       const looks = new Map();
@@ -458,7 +458,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const colors = [...looks.values()].map((c) => [...c].join());
       assert([...looks.values()].every((c) => c.size === 1) && new Set(colors).size === colors.length, `cores: ${[...looks.keys()].join()} = ${colors.join(" | ")}`);
       const top = bars.filter((b) => b.style.gridRow.startsWith("2"));
-      assert(top.some((b) => length(b) === Math.max(...bars.map(length))), "o mais longo não está em cima");
+      assert(top.some((b) => start(b) === Math.min(...bars.map(start))), "quem começa antes não está em cima");
     });
     await check("calendário: arrastar a barra muda o dia", async () => {
       await show("calendar");
@@ -1841,7 +1841,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
         await until("só a tarefa", () => bars(t.id).length && !bars(p.id).length);
         const weeks = [...el.querySelectorAll(".wi-cal-week")];
         const view = h.viewContainerEl.querySelector(".bases-view") ?? h.viewContainerEl;
-        const gap = view.getBoundingClientRect().bottom - weeks.at(-1).getBoundingClientRect().bottom;
+        const gap = view.getBoundingClientRect().bottom - el.querySelector(".wi-cal-scroll").getBoundingClientRect().bottom;
         assert(gap < 30, `sobram ${gap} px embaixo do calendário`);
         const fits = Number(weeks[0].dataset.lanes);
         assert(weeks[0].scrollHeight <= weeks[0].clientHeight + 1 && fits >= 3, "as faixas não cabem na semana");
@@ -1876,6 +1876,90 @@ async function inApp(DIR, VIEWS, PROJECT) {
       } finally {
         el.style.height = "";
         document.querySelector(".wi-hub-pop")?.remove();
+        store.remove(p.id);
+        plugin.hub = kept;
+        leaf.view.reload();
+      }
+    });
+    await check("hub: o calendário rola sem fim, com o título no mês à vista e poucas semanas de cada vez; arrastar até a borda muda de mês", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const now = new Date();
+      const month = (n) => new Date(now.getFullYear(), now.getMonth() + n, 1);
+      const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const name = (n) => month(n).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+      const p = store.create({ type: "project", title: "Projeto da rolagem", start: null, end: null });
+      const start = iso(new Date(now.getFullYear(), now.getMonth(), 15));
+      const t = store.create({ type: "task", title: "Viajante", parent_id: p.id, start, end: start });
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        plugin.saveHub({ project: p.id });
+        plugin.emitChange();
+        leaf.view.tab.controller.selectView("Calendário");
+        const view = () => el.querySelector(".wi-cal-scroll");
+        const title = () => el.querySelector(".wi-cal-title").textContent;
+        const bar = () => el.querySelector(`.wi-cal-bar[data-id="${t.id}"]:not(.wi-cal-preview)`);
+        await until("calendário", () => view() && bar());
+        assert(title() === name(0), `abriu em ${title()}`);
+        const row = el.querySelector(".wi-cal-week").offsetHeight;
+        const sorted = () => [...el.querySelectorAll(".wi-cal-week")].sort((a, b) => a.offsetTop - b.offsetTop).flatMap((w) => [...w.querySelectorAll(".wi-cal-day")].map((d) => d.dataset.day));
+
+        // rolar: o título e os dias apagados acompanham, sem dia repetido nem faltando
+        const home = view().scrollTop;
+        for (let i = 0; i < 9; i++) {
+          view().scrollTop += row / 2;
+          await sleep(20);
+        }
+        await until("título do mês seguinte", () => title() === name(1));
+        const seq = sorted();
+        assert(seq.every((d, i) => !i || addDays(seq[i - 1], 1) === d), "dias fora de sequência");
+        const dim = [...el.querySelectorAll(".wi-cal-day")].every((d) => d.classList.contains("wi-cal-out") !== d.dataset.day.startsWith(iso(month(1)).slice(0, 7)));
+        assert(dim, "os dias apagados não são os de outro mês");
+        view().scrollTop += row * 60;
+        await sleep(60);
+        assert(el.querySelectorAll(".wi-cal-week").length <= 16, `${el.querySelectorAll(".wi-cal-week").length} semanas de uma vez`);
+
+        // redesenhar não sai do lugar
+        const there = view().scrollTop;
+        store.update(t.id, { title: "Viajante de novo" });
+        await sleep(200);
+        assert(Math.abs(view().scrollTop - there) <= 1, "o redesenho mudou o lugar");
+
+        el.querySelector(".wi-cal-today").click();
+        await until("hoje", () => title() === name(0) && Math.abs(view().scrollTop - home) <= 1);
+        const next = el.querySelector('[aria-label="Próximo mês"]');
+        next.click();
+        next.click();
+        await until("dois cliques, dois meses", () => title() === name(2));
+        // mudar um item no meio do deslize não o deixa pelo caminho
+        el.querySelector(".wi-cal-today").click();
+        await sleep(60);
+        store.update(t.id, { title: "Viajante ainda" });
+        await until("de volta", () => Math.abs(view().scrollTop - home) <= 1 && bar());
+
+        // segurar perto da borda de baixo rola, e soltar grava em outro mês
+        const [x, y] = center(bar());
+        const edge = view().getBoundingClientRect().bottom - 6;
+        ptr(bar(), "pointerdown", x, y);
+        ptr(document, "pointermove", x, y + 10);
+        ptr(document, "pointermove", x, edge);
+        await until("rolou dois meses", () => title() === name(2));
+        ptr(document, "pointermove", x, y);
+        await sleep(60);
+        const still = view().scrollTop;
+        await sleep(80);
+        assert(view().scrollTop === still, "continuou rolando longe da borda");
+        assert(el.querySelector(".wi-cal-preview"), "sem a prévia");
+        ptr(document, "pointerup", x, y);
+        await sleep(100);
+        assert(store.get(t.id).start.slice(0, 7) > start.slice(0, 7), `soltou em ${store.get(t.id).start}, com ${title()} no alto`);
+        assert(new Date(`${store.get(t.id).start}T12:00`).getDay() === new Date(`${start}T12:00`).getDay(), "mudou o dia da semana");
+      } finally {
+        ptr(document, "pointerup", 0, 0);
+        // o calendário lembra onde parou
+        el.querySelector(".wi-cal-today")?.click();
+        await until("de volta a hoje", () => el.querySelector(".wi-cal-title")?.textContent === name(0));
         store.remove(p.id);
         plugin.hub = kept;
         leaf.view.reload();

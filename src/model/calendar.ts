@@ -5,24 +5,25 @@ import type { Item } from "./types";
 
 export type DateField = "start" | "end" | "span";
 
+/** Primeiro e último dia que o item ocupa no calendário. Null = sem data. */
+export function calendarRange(item: Item, field: DateField): { from: string; to: string } | null {
+  const { start, end } = item;
+  const first = start ?? end;
+  const last = end ?? start;
+  if (!first || !last) return null;
+  if (field === "span") {
+    const range = { from: dayOf(first), to: dayOf(last) };
+    return range.from <= range.to ? range : null;
+  }
+  // end: reunião fica no dia em que começa; o resto, no prazo
+  const day = dayOf(field === "start" || item.type === "meeting" ? first : last);
+  return { from: day, to: day };
+}
+
 /** Dias ("YYYY-MM-DD") que o item ocupa no calendário. Vazio = sem data. */
 export function calendarDays(item: Item, field: DateField): string[] {
-  const { start, end } = item;
-  if (!start && !end) return [];
-  if (field === "span") {
-    if (start && end) {
-      const out: string[] = [];
-      const a = dayOf(start);
-      const n = diffDays(a, dayOf(end));
-      for (let i = 0; i <= n; i++) out.push(addDays(a, i));
-      return out;
-    }
-    return [dayOf((start ?? end) as string)];
-  }
-  if (field === "start") return [dayOf((start ?? end) as string)];
-  // end (padrão): reunião no dia de start; demais no prazo; só start → start
-  if (item.type === "meeting") return [dayOf((start ?? end) as string)];
-  return [dayOf((end ?? start) as string)];
+  const range = calendarRange(item, field);
+  return range ? Array.from({ length: diffDays(range.from, range.to) + 1 }, (_, i) => addDays(range.from, i)) : [];
 }
 
 export interface Placement {
@@ -70,6 +71,17 @@ export function monthGrid(year: number, month1: number, weekStart: 0 | 1): strin
     out.push(row);
   }
   return out;
+}
+
+/** Primeiro dia da semana de `day`; weekStart: 0 = domingo, 1 = segunda. */
+export function startOfWeek(day: string, weekStart: 0 | 1): string {
+  return addDays(day, -((parseDate(day).getDay() - weekStart + 7) % 7));
+}
+
+/** O mês "YYYY-MM" que vem `delta` meses depois. */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number);
+  return formatDate(new Date(y, m - 1 + delta, 1)).slice(0, 7);
 }
 
 export type GanttShape = "bar" | "milestone" | "point" | "none";
@@ -198,18 +210,17 @@ export interface WeekSegment {
 
 /**
  * Barras de uma semana do calendário: cada item vira um segmento contínuo entre o primeiro
- * e o último dia em que aparece na semana, em faixas sem sobreposição. O mais longo fica em cima,
- * pelo período inteiro (com o que passa do prazo) e não só o da semana: assim a ordem é a mesma em
- * todas. Na mesma duração: tipo, quem começa antes, reunião por horário, título.
+ * e o último dia em que aparece na semana, em faixas sem sobreposição. Quem começa antes fica em
+ * cima, pelo período inteiro (com o que passa do prazo) e não só o da semana: assim a ordem é a mesma
+ * em todas. No mesmo dia: o mais longo, tipo, reunião por horário, título.
  */
 export function weekSegments(week: string[], items: Item[], field: DateField, partsOf: (item: Item) => PlanPart[] = () => []): WeekSegment[] {
   const first = week[0];
   const last = week[week.length - 1];
   const segs: (Omit<WeekSegment, "lane"> & { start: string; length: number })[] = [];
   for (const item of items) {
-    const days = calendarDays(item, field);
-    const own = days.length ? [{ kind: "own" as const, from: days[0], to: days[days.length - 1] }] : [];
-    const all = [...own, ...partsOf(item)];
+    const own = calendarRange(item, field);
+    const all = [...(own ? [{ kind: "own" as const, ...own }] : []), ...partsOf(item)];
     const pieces = all.flatMap(({ kind, from: a, to: z }): WeekPiece[] =>
       z < first || a > last
         ? []
@@ -230,11 +241,11 @@ export function weekSegments(week: string[], items: Item[], field: DateField, pa
     });
   }
   segs.sort((x, y) => {
+    if (x.start !== y.start) return x.start < y.start ? -1 : 1;
     if (x.length !== y.length) return y.length - x.length;
     const rx = TYPE_RANK[x.item.type];
     const ry = TYPE_RANK[y.item.type];
     if (rx !== ry) return rx - ry;
-    if (x.start !== y.start) return x.start < y.start ? -1 : 1;
     const tx = x.item.type === "meeting" ? (x.item.start ?? "") : "";
     const ty = y.item.type === "meeting" ? (y.item.start ?? "") : "";
     return tx !== ty ? (tx < ty ? -1 : 1) : x.item.title.localeCompare(y.item.title, "pt");
@@ -255,7 +266,7 @@ export function weekSegments(week: string[], items: Item[], field: DateField, pa
   });
 }
 
-/** Quem fica acima no calendário quando a duração é a mesma. */
+/** Quem fica acima no calendário quando o período é o mesmo. */
 const TYPE_RANK: Record<Item["type"], number> = { project: 0, activity: 1, meeting: 2, task: 3 };
 
 /** Seta de dependência em conflito: o dependente começa antes de o pré-requisito terminar. */

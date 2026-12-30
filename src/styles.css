@@ -837,6 +837,10 @@
   color: var(--text-muted);
   text-align: end;
 }
+.wi-cal-num.mod-first {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
 .wi-cal-is-today .wi-cal-num {
   float: right;
   color: var(--text-on-accent);

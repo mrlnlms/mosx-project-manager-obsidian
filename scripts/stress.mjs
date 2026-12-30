@@ -50,7 +50,7 @@ function generate(n) {
 mkdirSync(`Vault/${DIR}`, { recursive: true });
 for (const v of VIEWS) writeFileSync(`Vault/${DIR}/${v}.md`, `\`\`\`items\nview: ${v}\nscope: all\n${v === "table" ? "columns: [title, type, status, start, end]\n" : ""}\`\`\`\n`);
 
-writeFileSync(`Vault/${DIR}/base.base`, "views:\n" + ["table", "gantt"].map((t) => `  - type: work-items-${t}\n    name: ${t}\n    order: [note.title, note.status, note.start]\n`).join(""));
+writeFileSync(`Vault/${DIR}/base.base`, "views:\n" + ["table", "gantt", "calendar"].map((t) => `  - type: work-items-${t}\n    name: ${t}\n    order: [note.title, note.status, note.start]\n`).join(""));
 
 async function inApp(DIR, VIEWS) {
   const app = window.app;
@@ -140,6 +140,23 @@ async function inApp(DIR, VIEWS) {
         }),
       });
     }
+    leaf.view.controller.selectView("calendar");
+    const cal = await until("base calendar", () => leaf.view.containerEl.querySelector(".wi-cal-scroll .wi-cal-bar")?.closest(".wi-cal-scroll"));
+    const row = cal.querySelector(".wi-cal-week").offsetHeight;
+    // o pior de cada tipo de passo: é o que se sente ao rolar
+    const worst = (weeks) => {
+      let ms = 0;
+      for (let i = 0; i < 12; i++) {
+        const a = performance.now();
+        cal.scrollTop += row * weeks;
+        cal.dispatchEvent(new Event("scroll"));
+        void cal.offsetHeight;
+        ms = Math.max(ms, performance.now() - a);
+      }
+      return ms;
+    };
+    out.push({ what: "base calendar: 1 semana", ms: worst(1), nodes: cal.querySelectorAll("*").length });
+    out.push({ what: "base calendar: 1 tela", ms: worst(-5) });
   } catch (e) {
     out.push({ what: `ERRO ${e?.message ?? e}`, ms: 0 });
   } finally {

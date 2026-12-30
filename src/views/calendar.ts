@@ -1,7 +1,7 @@
 // Calendário mensal, com barras de vários dias e arrastar como nos apps de calendário.
 import { setIcon } from "obsidian";
-import { calendarDays, calendarDrag, monthGrid, placeOnCalendar, weekSegments, type DragMode, type WeekPiece } from "../model/calendar";
-import { diffDays, timeOf } from "../model/dates";
+import { calendarDays, calendarDrag, calendarRange, monthGrid, placeOnCalendar, shiftMonth, startOfWeek, weekSegments, type DragMode, type WeekPiece } from "../model/calendar";
+import { addDays, diffDays, timeOf } from "../model/dates";
 import { planOf, planParts } from "../model/plan";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
@@ -16,41 +16,58 @@ const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const MIN_LANES = 3;
 /** Numa nota a página rola, e a semana cresce com o que tem, até aqui. */
 const NOTE_LANES = 8;
-/** Onde as semanas dividem a altura da janela (bases.css). */
+/** Numa aba própria as semanas rolam sem fim, na altura da janela (bases.css). */
 const FILLS = '.workspace-leaf-content[data-type="bases"] .bases-view';
 /** Alturas do CSS: cada faixa, e o número do dia mais o "+N"; em em, com 2 px entre elas. */
 const LANE_EM = 1.5;
 const EDGES_EM = 3;
 const LANE_GAP = 2;
 const DRAG_THRESHOLD = 3;
+/** Semanas na altura da tela, no calendário contínuo, e a altura mínima de cada uma (cabem MIN_LANES). */
+const ROWS = 5;
+const MIN_WEEK_EM = 8.5;
+/** Semanas para trás e para a frente de hoje: 50 anos. */
+const REACH = 2600;
+/** Semanas prontas além da tela, de cada lado, e a partir de quantas uma é descartada. */
+const AHEAD = 2;
+const KEEP = 4;
+/** Até esta distância o calendário desliza; mais longe, pula. */
+const GLIDE_WEEKS = 30;
+/** Arrastar um item até aqui perto da borda rola o calendário. */
+const EDGE_PX = 36;
+const EDGE_SPEED = 14;
 
 interface Week {
   el: HTMLElement;
   days: string[];
 }
 
-function lanesFor(week: HTMLElement): number {
-  const em = parseFloat(getComputedStyle(week).fontSize) || 13;
-  return Math.max(MIN_LANES, Math.floor((week.clientHeight - EDGES_EM * em - LANE_GAP) / (LANE_EM * em + LANE_GAP)));
+/** As semanas que existem agora, em ordem, e a área em que aparecem. */
+interface Grid {
+  weeks: Week[];
+  view: HTMLElement;
+  scrolls: boolean;
 }
 
-/** A altura das semanas pede outro número de faixas? */
+/** A altura da tela mudou desde o desenho? */
 export function calendarOutgrown(el: HTMLElement): boolean {
-  const week = el.querySelector<HTMLElement>(".wi-cal-week");
-  return !!week?.clientHeight && !!week.closest(FILLS) && String(lanesFor(week)) !== week.dataset.lanes;
+  const view = el.querySelector<HTMLElement>(".wi-cal-scroll");
+  return !!view?.clientHeight && String(view.clientHeight) !== view.dataset.height;
 }
+
+const monthName = (month: string) => `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
 
 export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   const { plugin, state } = ctx;
   const field = ctx.config.date_field;
   const weekStart = plugin.settings.weekStart;
-  const month = state.month ?? ctx.today.slice(0, 7);
-  const [y, m] = month.split("-").map(Number);
+  const fills = !!el.closest(FILLS);
+  /** O mês do título: o escolhido ou, no contínuo, o que está no meio da tela. */
+  let month = (!fills && state.month) || ctx.today.slice(0, 7);
   const items = ctx.rows.map((r) => r.item);
-  const { byDay, undated } = placeOnCalendar(items, field);
+  const undated = items.filter((i) => !calendarRange(i, field)).length;
 
-  const redraw = (next = state.month) => {
-    state.month = next;
+  const redraw = () => {
     el.empty();
     renderCalendar(el, ctx);
   };
@@ -64,9 +81,10 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
     }
     focusDraft(el);
   };
-  const shiftMonth = (delta: number) => {
-    const d = new Date(y, m - 1 + delta, 1);
-    redraw(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  /** Trocar de mês pelos botões: 0 = hoje. O contínuo desliza até lá. */
+  let turn = (delta: number) => {
+    state.month = delta ? shiftMonth(month, delta) : null;
+    redraw();
   };
 
   const head = el.createDiv({ cls: "wi-cal-head" });
@@ -75,13 +93,19 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
     setIcon(b, icon);
     b.addEventListener("click", fn);
   };
-  nav("chevron-left", "Mês anterior", () => shiftMonth(-1));
-  head.createSpan({ cls: "wi-cal-title", text: `${MONTHS[m - 1]} de ${y}` });
-  nav("chevron-right", "Próximo mês", () => shiftMonth(1));
+  nav("chevron-left", "Mês anterior", () => turn(-1));
+  const title = head.createSpan({ cls: "wi-cal-title", text: monthName(month) });
+  nav("chevron-right", "Próximo mês", () => turn(1));
   const todayBtn = head.createEl("button", { cls: "wi-cal-today", text: "Hoje" });
-  todayBtn.addEventListener("click", () => redraw(null));
+  todayBtn.addEventListener("click", () => turn(0));
   // no mês de hoje, abre hoje; em outro, no primeiro dia
-  const add = () => openDraft(ctx.today.startsWith(month) ? ctx.today : `${month}-01`);
+  const add = () => {
+    const day = ctx.today.startsWith(month) ? ctx.today : `${month}-01`;
+    reveal(day);
+    openDraft(day);
+  };
+  /** Põe o dia à vista antes de abrir o rascunho nele. */
+  let reveal = (_day: string) => {};
   const inBar = toolbarButton(ctx, types.length ? add : null);
   const trayOpen = undated > 0 && (state.tray ?? undated === items.length);
   if (undated) {
@@ -99,30 +123,40 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   const names = cal.createDiv({ cls: "wi-cal-weekdays" });
   for (let i = 0; i < 7; i++) names.createDiv({ cls: "wi-cal-weekday", text: WEEKDAYS[(weekStart + i) % 7] });
 
-  const weeks: Week[] = [];
-  for (const days of monthGrid(y, m, weekStart)) {
-    const row = cal.createDiv({ cls: "wi-cal-week" });
-    weeks.push({ el: row, days });
+  const view = fills ? cal.createDiv({ cls: "wi-cal-scroll" }) : cal;
+  const body = fills ? view.createDiv({ cls: "wi-cal-body" }) : cal;
+  const grid: Grid = { weeks: [], view, scrolls: fills };
+  // a diferença só se vê quando a barra é o período inteiro; na tarefa com subitens, a cor pesaria no meio das outras
+  const planned = (item: Item) => (field === "span" && (item.type === "project" || item.type === "activity") ? planOf(plugin.store.index, item) : null);
+  // o período de cada item é visto uma vez só: cada semana que entra na tela pega os dela
+  const dated = items.flatMap((item) => {
+    const plan = planned(item);
+    const parts = planParts(item, plan);
+    const own = calendarRange(item, field);
+    const all = own ? [own, ...parts] : parts;
+    if (!all.length) return [];
+    return [{ item, plan, parts, from: all.reduce((d, p) => (p.from < d ? p.from : d), all[0].from), to: all.reduce((d, p) => (p.to > d ? p.to : d), all[0].to) }];
+  });
+
+  /** `fit`: quantas faixas cabem; null = a semana cresce com o que tem. */
+  const drawWeek = (days: string[], fit: number | null): Week => {
+    const row = createDiv({ cls: "wi-cal-week" });
     days.forEach((day, i) => {
       const cell = row.createDiv({ cls: "wi-cal-day", attr: { "data-day": day } });
       cell.style.gridColumn = String(i + 1);
-      if (day.slice(0, 7) !== month) cell.addClass("wi-cal-out");
+      cell.toggleClass("wi-cal-out", day.slice(0, 7) !== month);
       if (day === ctx.today) cell.addClass("wi-cal-is-today");
-      cell.createDiv({ cls: "wi-cal-num", text: String(Number(day.slice(8))) });
+      const first = day.endsWith("-01");
+      cell.createDiv({ cls: `wi-cal-num${first ? " mod-first" : ""}`, text: first ? `1 ${MONTHS[Number(day.slice(5, 7)) - 1].slice(0, 3)}` : String(Number(day.slice(8))) });
       if (!types.length) return;
       cell.addClass("wi-cal-can-add");
       // mesmo motivo do addButton: não fechar o rascunho aberto antes do clique
       cell.addEventListener("mousedown", (e) => e.preventDefault());
       cell.addEventListener("click", () => openDraft(day));
     });
-  }
 
-  // com a grade pronta dá para saber quantas faixas cabem; as semanas têm todas a mesma altura
-  const fit = el.closest(FILLS) ? lanesFor(weeks[0].el) : null;
-  // a diferença só se vê quando a barra é o período inteiro; na tarefa com subitens, a cor pesaria no meio das outras
-  const planned = (item: Item) => (field === "span" && (item.type === "project" || item.type === "activity") ? planOf(plugin.store.index, item) : null);
-  for (const { el: row, days } of weeks) {
-    const segments = weekSegments(days, items, field, (i) => planParts(i, planned(i)));
+    const near = new Map(dated.filter((d) => d.from <= days[6] && d.to >= days[0]).map((d) => [d.item, d]));
+    const segments = weekSegments(days, [...near.keys()], field, (i) => near.get(i)?.parts ?? []);
     const needed = segments.reduce((n, sg) => Math.max(n, sg.lane + 1), MIN_LANES);
     const maxLanes = fit ?? Math.min(needed, NOTE_LANES);
     row.dataset.lanes = String(maxLanes);
@@ -147,7 +181,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         for (let c = 0; c < 7; c++) if (covers(pieces, c)) hidden[c]++;
         continue;
       }
-      const plan = planned(item);
+      const plan = near.get(item)?.plan ?? null;
       const tip = [plugin.store.index.pathOf(item.id).text, fmtRange(item), plan && planTip(item, plan)].filter(Boolean).join("\n");
       const own = pieces.find((p) => p.kind === "own");
       const note = plan?.undated ? ` · ${undatedLabel(plan)}` : "";
@@ -187,7 +221,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         if (!own.before) bar.createDiv({ cls: "wi-cal-handle wi-handle-start", attr: { "data-mode": "start" } });
         if (!own.after) bar.createDiv({ cls: "wi-cal-handle wi-handle-end", attr: { "data-mode": "end" } });
       }
-      bar.addEventListener("pointerdown", (e) => startDrag(e, bar, item, weeks, ctx));
+      bar.addEventListener("pointerdown", (e) => startDrag(e, bar, item, grid, ctx));
     }
     hidden.forEach((n, c) => {
       if (!n) return;
@@ -198,12 +232,28 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
       more.addEventListener("click", () => {
         const [yy, mm, dd] = day.split("-");
         // o que passa do prazo não está entre as datas do próprio item
-        const own = byDay.get(day) ?? [];
+        const own = placeOnCalendar([...near.keys()], field).byDay.get(day) ?? [];
         const listed = [...own, ...segments.filter((sg) => covers(sg.pieces, c) && !own.includes(sg.item)).map((sg) => sg.item)];
         new DayListModal(plugin.app, plugin, `${dd}/${mm}/${yy}`, listed).open();
       });
     });
-  }
+    return { el: row, days };
+  };
+
+  if (fills) {
+    const setMonth = (next: string) => {
+      if (next === month) return;
+      month = next;
+      title.setText(monthName(month));
+      for (const w of grid.weeks) w.el.findAll(".wi-cal-day").forEach((cell) => cell.toggleClass("wi-cal-out", !cell.dataset.day?.startsWith(month)));
+    };
+    ({ turn, reveal } = endless(grid, body, ctx, weekStart, drawWeek, setMonth, () => month));
+  } else
+    for (const days of monthGrid(Number(month.slice(0, 4)), Number(month.slice(5)), weekStart)) {
+      const week = drawWeek(days, null);
+      cal.append(week.el);
+      grid.weeks.push(week);
+    }
 
   if (!trayOpen) return;
   const tray = main.createDiv({ cls: "wi-cal-tray" });
@@ -217,21 +267,138 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
     text.createDiv({ cls: "wi-cal-chip-title", text: item.title });
     const path = shortPath(plugin.store.index, item);
     if (path) text.createDiv({ cls: "wi-cal-chip-path", text: path });
-    chip.addEventListener("pointerdown", (e) => startTrayDrag(e, chip, item, cal, weeks, ctx));
+    chip.addEventListener("pointerdown", (e) => startTrayDrag(e, chip, item, grid, ctx));
   }
 }
 
 const covers = (pieces: WeekPiece[], column: number) => pieces.some((p) => p.from <= column && column <= p.to);
 
+/**
+ * O calendário contínuo: a página tem a altura de todas as semanas, cada uma num lugar fixo, mas
+ * só existem as que estão à vista e umas poucas em volta.
+ */
+function endless(
+  grid: Grid,
+  body: HTMLElement,
+  ctx: ViewContext,
+  weekStart: 0 | 1,
+  drawWeek: (days: string[], fit: number) => Week,
+  setMonth: (month: string) => void,
+  shown: () => string,
+): { turn: (delta: number) => void; reveal: (day: string) => void } {
+  const { view, weeks } = grid;
+  const { state, today } = ctx;
+  const origin = addDays(startOfWeek(today, weekStart), -REACH * 7);
+  const indexOf = (day: string) => Math.floor(diffDays(origin, day) / 7);
+  const em = parseFloat(getComputedStyle(body).fontSize) || 13;
+  const height = Math.max(Math.ceil(MIN_WEEK_EM * em), Math.floor(view.clientHeight / ROWS));
+  const fit = Math.max(MIN_LANES, Math.floor((height - EDGES_EM * em - LANE_GAP) / (LANE_EM * em + LANE_GAP)));
+  view.dataset.height = String(view.clientHeight);
+  body.style.height = `${(2 * REACH + 1) * height}px`;
+  const rows = () => Math.max(1, Math.floor(view.clientHeight / height));
+  const drawn = new Map<number, Week>();
+
+  /** Para onde os botões estão levando: cliques seguidos somam, e um redesenho no caminho vai direto. */
+  let aim: string | null = null;
+  let goal: number | null = null;
+
+  const update = () => {
+    const top = view.scrollTop / height;
+    const bottom = top + view.clientHeight / height;
+    const first = Math.floor(top);
+    state.week = goal === null ? { day: addDays(origin, first * 7), part: top - first } : { day: addDays(origin, goal * 7), part: 0 };
+    setMonth(addDays(origin, Math.floor((top + bottom) / 2) * 7 + 3).slice(0, 7));
+    for (const [i, week] of drawn) {
+      if (i >= first - KEEP && i <= bottom + KEEP) continue;
+      // a barra que está sendo arrastada e o campo em uso continuam existindo
+      if (week.el.querySelector(".wi-dragging") || week.el.contains(week.el.doc.activeElement)) continue;
+      week.el.remove();
+      drawn.delete(i);
+    }
+    for (let i = Math.max(0, first - AHEAD); i <= Math.min(2 * REACH, Math.floor(bottom) + AHEAD); i++) {
+      if (drawn.has(i)) continue;
+      const week = drawWeek(Array.from({ length: 7 }, (_, d) => addDays(origin, i * 7 + d)), fit);
+      week.el.setCssStyles({ top: `${i * height}px`, height: `${height}px` });
+      body.append(week.el);
+      drawn.set(i, week);
+    }
+    weeks.splice(0, Infinity, ...[...drawn].sort(([a], [b]) => a - b).map(([, week]) => week));
+  };
+
+  const settle = () => {
+    aim = goal = null;
+  };
+  for (const type of ["wheel", "pointerdown"] as const) view.addEventListener(type, settle, { passive: true });
+  // o fim de uma rolagem anterior pode chegar com o deslize já começado
+  view.addEventListener("scrollend", () => goal !== null && Math.abs(view.scrollTop - goal * height) < 2 && settle());
+  view.addEventListener("scroll", update);
+
+  // o mês começa no alto; se hoje não couber nele, sobe até caber
+  const home = () => Math.max(indexOf(`${today.slice(0, 7)}-01`), indexOf(today) - rows() + 1);
+  const goTo = (index: number) => {
+    const top = index * height;
+    const far = Math.abs(top - view.scrollTop) > GLIDE_WEEKS * height || view.win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (Math.abs(top - view.scrollTop) < 1) return settle();
+    goal = index;
+    state.week = { day: addDays(origin, goal * 7), part: 0 };
+    view.scrollTo({ top, behavior: far ? "instant" : "smooth" });
+  };
+  const { week } = state;
+  view.scrollTop = week ? (indexOf(week.day) + week.part) * height : home() * height;
+  update();
+
+  return {
+    turn: (delta) => {
+      aim = delta ? shiftMonth(aim ?? shown(), delta) : today.slice(0, 7);
+      goTo(delta ? indexOf(`${aim}-01`) : home());
+    },
+    reveal: (day) => {
+      const i = indexOf(day);
+      const top = view.scrollTop / height;
+      if (i < top) view.scrollTop = i * height;
+      else if (i + 1 > top + view.clientHeight / height) view.scrollTop = (i + 1) * height - view.clientHeight;
+      update();
+    },
+  };
+}
+
+/** Durante um arraste: perto da borda o calendário rola, e a cada rolagem `moved` refaz a prévia. */
+function edgeScroll({ view, scrolls }: Grid, moved: () => void): { at: (y: number) => void; stop: () => void } {
+  let speed = 0;
+  let frame = 0;
+  const step = () => {
+    frame = 0;
+    if (!speed) return;
+    view.scrollTop += speed;
+    frame = view.win.requestAnimationFrame(step);
+  };
+  view.addEventListener("scroll", moved);
+  return {
+    at: (y) => {
+      if (!scrolls) return;
+      const r = view.getBoundingClientRect();
+      const inside = Math.min(y - r.top, r.bottom - y);
+      speed = inside >= EDGE_PX ? 0 : Math.ceil(EDGE_SPEED * Math.min(1, 1 - inside / EDGE_PX)) * (y - r.top < r.bottom - y ? -1 : 1);
+      if (speed && !frame) frame = view.win.requestAnimationFrame(step);
+    },
+    stop: () => {
+      view.removeEventListener("scroll", moved);
+      view.win.cancelAnimationFrame(frame);
+    },
+  };
+}
+
 /** Dia sob o ponto, o mais próximo se estiver fora da grade. */
-function dayAt(weeks: Week[], x: number, y: number): string {
+function dayAt({ weeks, view }: Grid, x: number, pointY: number): string {
+  const area = view.getBoundingClientRect();
+  const y = Math.max(area.top, Math.min(area.bottom - 1, pointY));
   const w = weeks.find((wk) => y < wk.el.getBoundingClientRect().bottom) ?? weeks[weeks.length - 1];
   const r = w.el.getBoundingClientRect();
   return w.days[Math.max(0, Math.min(6, Math.floor(((x - r.left) / r.width) * 7)))];
 }
 
 /** Barra de pré-visualização: um pedaço por semana que o intervalo cobre, já com as datas novas. */
-function drawPreview(weeks: Week[], next: Item, ctx: ViewContext, gridRow: string): HTMLElement[] {
+function drawPreview({ weeks }: Grid, next: Item, ctx: ViewContext, gridRow: string): HTMLElement[] {
   const days = calendarDays(next, ctx.config.date_field);
   const out: HTMLElement[] = [];
   for (const wk of weeks) {
@@ -250,7 +417,7 @@ function drawPreview(weeks: Week[], next: Item, ctx: ViewContext, gridRow: strin
 }
 
 /** Da lista "sem data" para um dia: o item fica com aquele dia e depois estica pelas bordas. */
-function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, cal: HTMLElement, weeks: Week[], ctx: ViewContext): void {
+function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, grid: Grid, ctx: ViewContext): void {
   if (down.button !== 0) return;
   down.preventDefault();
   const doc = chip.ownerDocument;
@@ -266,8 +433,26 @@ function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, cal: H
     previews = [];
   };
 
+  let last = down;
+  const preview = () => {
+    clear();
+    if (day) previews = drawPreview(grid, { ...item, start: day, end: day }, ctx, "2");
+  };
+  const follow = () => {
+    // no contínuo, os nomes dos dias ficam fora da área; na nota, dentro dela
+    const top = grid.scrolls ? grid.view.getBoundingClientRect().top : grid.weeks[0].el.getBoundingClientRect().top;
+    const r = grid.view.getBoundingClientRect();
+    const inside = last.clientX >= r.left && last.clientX <= r.right && last.clientY >= top && last.clientY <= r.bottom;
+    edge.at(inside ? last.clientY : (r.top + r.bottom) / 2);
+    const next = inside ? dayAt(grid, last.clientX, last.clientY) : null;
+    if (next === day) return;
+    day = next;
+    preview();
+  };
+  const edge = edgeScroll(grid, () => ghost && follow());
   const onMove = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
+    last = e;
     if (!ghost) {
       if (Math.abs(e.clientX - down.clientX) < DRAG_THRESHOLD && Math.abs(e.clientY - down.clientY) < DRAG_THRESHOLD) return;
       chip.addClass("wi-dragging");
@@ -277,20 +462,14 @@ function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, cal: H
     }
     ghost.style.left = `${e.clientX + 14}px`;
     ghost.style.top = `${e.clientY + 10}px`;
-    const top = weeks[0].el.getBoundingClientRect().top;
-    const r = cal.getBoundingClientRect();
-    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= top && e.clientY <= r.bottom;
-    const next = inside ? dayAt(weeks, e.clientX, e.clientY) : null;
-    if (next === day) return;
-    day = next;
-    clear();
-    if (day) previews = drawPreview(weeks, { ...item, start: day, end: day }, ctx, "2");
+    follow();
   };
   const finish = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
     doc.removeEventListener("pointermove", onMove);
     doc.removeEventListener("pointerup", finish);
     doc.removeEventListener("pointercancel", finish);
+    edge.stop();
     chip.removeClass("wi-dragging");
     block?.removeClass("wi-drag-active");
     const dropped = e.type === "pointerup";
@@ -311,7 +490,7 @@ function startDrag(
   down: PointerEvent,
   bar: HTMLElement,
   item: Item,
-  weeks: Week[],
+  grid: Grid,
   ctx: ViewContext,
 ): void {
   if (down.button !== 0) return;
@@ -326,7 +505,7 @@ function startDrag(
   const focused = doc.activeElement;
   if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
 
-  const from = dayAt(weeks, down.clientX, down.clientY);
+  const from = dayAt(grid, down.clientX, down.clientY);
   let started = false;
   let delta = -Infinity;
   let previews: HTMLElement[] = [];
@@ -334,26 +513,35 @@ function startDrag(
   /** A barra acompanha o cursor. */
   const preview = (next: Item | null) => {
     for (const p of previews) p.remove();
-    previews = next ? drawPreview(weeks, next, ctx, bar.style.gridRow || "2") : [];
+    previews = next ? drawPreview(grid, next, ctx, bar.style.gridRow || "2") : [];
   };
 
+  let last = down;
+  /** `anyway`: o calendário rolou, e há semanas novas à vista. */
+  const follow = (anyway: boolean) => {
+    const d = diffDays(from, dayAt(grid, last.clientX, last.clientY));
+    if (d === delta && !anyway) return;
+    delta = d;
+    preview({ ...item, ...calendarDrag(item, mode, delta) });
+  };
+  const edge = edgeScroll(grid, () => started && follow(true));
   const onMove = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
+    last = e;
     if (!started) {
       if (Math.abs(e.clientX - down.clientX) < DRAG_THRESHOLD && Math.abs(e.clientY - down.clientY) < DRAG_THRESHOLD) return;
       started = true;
       bar.addClass("wi-dragging");
     }
-    const d = diffDays(from, dayAt(weeks, e.clientX, e.clientY));
-    if (d === delta) return;
-    delta = d;
-    preview({ ...item, ...calendarDrag(item, mode, delta) });
+    edge.at(e.clientY);
+    follow(false);
   };
   const finish = (e: PointerEvent) => {
     if (e.pointerId !== down.pointerId) return;
     doc.removeEventListener("pointermove", onMove);
     doc.removeEventListener("pointerup", finish);
     doc.removeEventListener("pointercancel", finish);
+    edge.stop();
     preview(null);
     bar.removeClass("wi-dragging");
     block?.removeClass("wi-drag-active");
