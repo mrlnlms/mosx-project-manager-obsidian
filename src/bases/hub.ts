@@ -3,7 +3,9 @@ import { ItemView, parseYaml, stringifyYaml, type ViewStateResult, type Workspac
 import type WorkItemsPlugin from "../main";
 import { hubProject } from "./hub-scope";
 import { HubScreen } from "./hub-screen";
+import { ITEM_VIEW } from "../ui/actions";
 import { ItemPage } from "../views/item-page";
+import { ItemPanelView } from "../views/item-panel";
 import { atHubHome } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { allValues, withColumn } from "./columns";
@@ -130,6 +132,7 @@ export class HubView extends ItemView {
     this.main.toggleClass("wi-hidden", !!next);
     this.pageEl.toggleClass("wi-hidden", !next);
     this.page.show(next);
+    for (const { view } of this.app.workspace.getLeavesOfType(ITEM_VIEW)) if (view instanceof ItemPanelView) view.page.block.markOpen();
   }
 
   override getEphemeralState(): Record<string, unknown> {
@@ -201,6 +204,27 @@ export async function setHubViews(plugin: WorkItemsPlugin, to: WorkItemsSettings
   plugin.settings.hubViews = to;
   await plugin.saveSettings();
   remountHubs(plugin);
+}
+
+/** O hub usado por último. */
+function hubLeaf({ app: { workspace } }: WorkItemsPlugin): WorkspaceLeaf | undefined {
+  const leaves = workspace.getLeavesOfType(HUB_VIEW);
+  return leaves.find((l) => l === workspace.getMostRecentLeaf()) ?? leaves[0];
+}
+
+/** O item aberto no hub usado por último. */
+export function itemInHub(plugin: WorkItemsPlugin): string | null {
+  const id = hubLeaf(plugin)?.getViewState().state?.item;
+  return typeof id === "string" ? id : null;
+}
+
+/** Abre a página do item no hub, de onde quer que se esteja. */
+export async function openInHub(plugin: WorkItemsPlugin, item: string): Promise<void> {
+  const { workspace } = plugin.app;
+  const open = hubLeaf(plugin);
+  const leaf = open ?? workspace.getLeaf("tab");
+  await leaf.setViewState({ type: HUB_VIEW, active: true, state: { ...open?.getViewState().state, item } });
+  await workspace.revealLeaf(leaf);
 }
 
 export async function openHub(plugin: WorkItemsPlugin): Promise<void> {

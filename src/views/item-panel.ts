@@ -1,4 +1,4 @@
-// Painel lateral: a tela inicial, com os projetos, ou a página de um item.
+// Painel lateral: a tela inicial, com os projetos, a árvore de um deles ou a página de um item.
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { ITEM_VIEW, openSide } from "../ui/actions";
@@ -39,12 +39,12 @@ export class ItemPanelView extends ItemView {
   }
 
   override getState(): Record<string, unknown> {
-    return { ...super.getState(), item: this.page.item };
+    return { ...super.getState(), item: this.page.item, project: this.page.project };
   }
 
   override async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    const id = (state as { item?: unknown } | null)?.item;
-    this.page.show(typeof id === "string" ? id : null);
+    const { item, project } = (state ?? {}) as { item?: unknown; project?: unknown };
+    this.page.show(typeof item === "string" ? item : null, typeof project === "string" ? project : null);
     await super.setState(state, result);
   }
 }

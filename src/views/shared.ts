@@ -123,6 +123,8 @@ export interface ViewState {
   /** Linhas marcadas na tabela. */
   selected: Set<string>;
   heights: RowHeights;
+  /** Colunas vazias do Quadro abertas à mão. */
+  openColumns: Set<string>;
   /** Tabela com filtro nas colunas: recolhidos próprios e itens recém-criados, que ficam à vista. Zera ao mudar o filtro. */
   filtered: { collapsed: Set<string>; fresh: Set<string> };
   /** Janela de filtro aberta. */
@@ -143,12 +145,15 @@ export function newViewState(collapsed: Iterable<string> = []): ViewState {
     ganttOrder: new Map(),
     selected: new Set(),
     heights: newRowHeights(),
+    openColumns: new Set(),
     filtered: { collapsed: new Set(), fresh: new Set() },
     popover: null,
   };
 }
 
 export interface Draft {
+  /** A coluna ainda vai abrir: o campo recebe o foco quando aparecer. */
+  focus?: boolean;
   type: ItemType;
   title: string;
   /** Coluna do quadro em que foi aberto. */
@@ -172,6 +177,8 @@ export interface MenuContext {
   config: Pick<BlockConfig, "new_type">;
   /** Ações que a view já mostra na própria linha; o menu não as repete. */
   onScreen?: readonly ("note" | "child" | "depends")[];
+  /** Na árvore do painel que navega pelo hub: o clique abre lá, e a linha do item aberto fica marcada. */
+  hub?: { open(item: Item): void; current(): string | null };
 }
 
 export const STATUS_LABEL: Record<BuiltInStatus, string> = {
@@ -328,9 +335,11 @@ export function menuButton(parent: HTMLElement, item: Item, ctx: MenuContext, ex
 /** Linha que abre o item no painel lateral: clique ou Enter; o botão direito traz as ações. */
 export function opensInPanel(row: HTMLElement, item: Item, ctx: MenuContext): void {
   row.setAttrs({ "data-id": item.id, role: "button", tabindex: "0" });
-  row.addEventListener("click", () => void editItem(ctx.plugin, item));
+  const open = () => (ctx.hub ? ctx.hub.open(item) : void editItem(ctx.plugin, item));
+  row.toggleClass("is-active", ctx.hub?.current() === item.id);
+  row.addEventListener("click", open);
   row.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target === row) void editItem(ctx.plugin, item);
+    if (e.key === "Enter" && e.target === row) open();
   });
   attachContextMenu(row, item, ctx);
 }

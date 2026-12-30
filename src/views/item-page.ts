@@ -11,12 +11,12 @@ import { formatDate } from "../model/dates";
 import type { Item } from "../model/types";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
-import { openNote } from "../ui/actions";
+import { openNote, openSide } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
 import { renderHome, type HomeState } from "./item-home";
 import { noticesProperty, renderInsights } from "./item-insights";
 import { renderSummary, type Fold, type SummaryState } from "./item-summary";
-import { emptyState, fmtRange, menuButton, orphanMark, statusLabel, type MenuContext } from "./shared";
+import { emptyState, fmtRange, menuButton, orphanMark, statusKey, statusLabel, type MenuContext } from "./shared";
 
 /** O editor da descrição, ao se medir no primeiro quadro, mexe na rolagem da página: a posição é posta de novo depois dele. */
 function scrollTo(page: HTMLElement, top: number): void {
@@ -65,6 +65,8 @@ function foldHead(parent: HTMLElement, title: string, state: Fold, show: (closed
 
 class ItemBlock extends LiveBlock {
   itemId: string | null = null;
+  /** Sem item, no painel: o projeto cuja árvore está à vista; null = a tela inicial. */
+  project: string | null = null;
 
   constructor(
     el: HTMLElement,
@@ -83,6 +85,34 @@ class ItemBlock extends LiveBlock {
   private readonly summary: SummaryState = Object.assign(this.fold("items"), { open: new Map<string, boolean>() });
 
   readonly home: HomeState = { open: new Map(), closedShown: new Set(), draft: null };
+  private readonly tree: SummaryState = { closed: false, open: new Map() };
+
+  override onload(): void {
+    super.onload();
+    if (!this.inPanel) return;
+    // de um hub para outro; dentro do mesmo, é ele quem avisa
+    this.registerEvent(this.plugin.app.workspace.on("active-leaf-change", () => this.markOpen()));
+  }
+
+  /** O item aberto no hub mudou: isso não muda dado nenhum, só a linha marcada. */
+  markOpen(): void {
+    if (this.itemId) return;
+    const current = this.navigator().hub?.current();
+    for (const row of this.containerEl.querySelectorAll<HTMLElement>(".tree-item-self[data-id]")) row.toggleClass("is-active", row.dataset.id === current);
+  }
+
+  /** Na tela inicial e na árvore de um projeto, se os itens abrem no hub: o painel fica onde está. */
+  private navigator(): MenuContext {
+    const { plugin, menu } = this;
+    if (plugin.settings.itemPages !== "hub") return menu;
+    return {
+      ...menu,
+      hub: {
+        open: (item) => void (item.type === "project" && !this.project ? openSide(plugin, null, item.id) : plugin.openInHub(item.id)),
+        current: () => plugin.itemInHub(),
+      },
+    };
+  }
 
   override render(): void {
     const page = this.containerEl.parentElement;
@@ -95,7 +125,11 @@ class ItemBlock extends LiveBlock {
     const { store } = this.plugin;
     if (!this.itemId) {
       if (!this.inPanel) return;
-      renderHome(el, this.menu, formatDate(new Date()), this.home, () => this.render());
+      const project = this.project && store.get(this.project);
+      const today = formatDate(new Date());
+      if (!project) return renderHome(el, this.navigator(), today, this.home, () => this.render());
+      renderSummary(el, project, this.navigator(), today, this.tree, true);
+      if (!store.children(project.id).length) emptyState(el, "Nada dentro deste projeto ainda.");
       return;
     }
     const item = store.get(this.itemId);
@@ -109,10 +143,20 @@ class ItemBlock extends LiveBlock {
       besideTitle: (row) => {
         if (!inPanel) row.querySelector(".wi-item-title")?.addClass("inline-title");
         orphanMark(row, store.index, item);
+        if (!inPanel && item.type === "project") {
+          const b = row.createEl("button", { cls: "wi-icon-btn wi-tree-btn clickable-icon", attr: { "aria-label": "Mostrar o projeto no painel lateral" } });
+          setIcon(b, "list-tree");
+          b.addEventListener("click", () => void openSide(this.plugin, null, item.id));
+        }
         menuButton(row, item, this.menu);
       },
       props: (parent) => {
-        return this.propsBox(parent, [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · "), notices?.brief);
+        return this.propsBox(parent, (short) => {
+          short.createSpan({ cls: `wi-status-chip wi-chip-${statusKey(this.plugin, item.status)}`, text: statusLabel(item.status) });
+          const dates = fmtRange(item);
+          if (dates) short.createSpan({ text: dates });
+          notices?.brief(short);
+        });
       },
       notices: notices?.fill,
       aboveDescription: (parent) => {
@@ -137,15 +181,14 @@ class ItemBlock extends LiveBlock {
     }
   }
 
-  /** A caixa das propriedades de uma nota, com o título que recolhe; `brief` e `more` ficam à vista com ela recolhida. */
-  private propsBox(parent: HTMLElement, brief: string, more?: (parent: HTMLElement) => void): HTMLElement {
+  /** A caixa das propriedades de uma nota, com o título que recolhe; `brief` fica à vista com ela recolhida. */
+  private propsBox(parent: HTMLElement, brief: (parent: HTMLElement) => void): HTMLElement {
     const box = parent.createDiv({ cls: "metadata-container wi-note-props" });
     const { head, brief: short } = foldHead(box, "Propriedades", this.props, (closed) => {
       box.toggleClass("is-collapsed", closed);
       body.toggleClass("wi-hidden", closed);
     });
-    short.createSpan({ text: brief });
-    more?.(short);
+    brief(short);
     const body = box.createDiv({ cls: "metadata-content" });
     box.toggleClass("is-collapsed", this.props.closed);
     body.toggleClass("wi-hidden", this.props.closed);
@@ -157,19 +200,11 @@ class ItemBlock extends LiveBlock {
     return body;
   }
 
-  /** O alto da descrição no hub: uma aba como as das visualizações, que recolhe o texto, com os botões da nota na mesma linha. */
+  /** O alto da descrição no hub: título que recolhe, como os das outras partes, com os botões da nota na mesma linha. */
   private noteHead(parent: HTMLElement, item: Item): void {
-    const box = parent.createDiv({ cls: "wi-hub-tabs wi-note-head" });
-    const tab = box.createDiv({ cls: "wi-hub-tab wi-note-tab", attr: { role: "button", tabindex: "0", "data-wi-key": "fold:Notas" } });
-    const arrow = tab.createDiv({ cls: "collapse-indicator collapse-icon" });
-    setIcon(arrow, "right-triangle");
-    setIcon(tab.createSpan({ cls: "wi-btn-icon" }), "notebook-pen");
-    tab.createSpan({ text: "Notas" });
-    const show = (closed: boolean) => {
-      tab.toggleClass("is-active", !closed);
-      this.containerEl.toggleClass("wi-notes-closed", closed);
-    };
-    folds(tab, arrow, this.notes, show);
+    const box = parent.createDiv({ cls: "wi-note-head" });
+    const show = (closed: boolean) => this.containerEl.toggleClass("wi-notes-closed", closed);
+    foldHead(box, "Notas", this.notes, show);
     show(this.notes.closed);
     const bar = box.createDiv({ cls: "wi-note-actions" });
     this.noteActions(item, (icon, text, run) => {
@@ -202,26 +237,6 @@ class ItemBlock extends LiveBlock {
   }
 }
 
-/** A aba Visão geral: a árvore do que está dentro do item. */
-class OverviewBlock extends LiveBlock {
-  itemId: string | null = null;
-  private readonly menu: MenuContext = { plugin: this.plugin, config: { new_type: "task" } };
-  private readonly items: SummaryState = { closed: false, open: new Map() };
-
-  constructor(el: HTMLElement, plugin: WorkItemsPlugin) {
-    super(el, plugin, "", null);
-  }
-
-  protected draw(el: HTMLElement): void {
-    const item = this.itemId && this.plugin.store.get(this.itemId);
-    if (!item) return;
-    const box = el.createDiv({ cls: "wi-overview" });
-    renderSummary(box, item, this.menu, formatDate(new Date()), this.items, true);
-    if (!box.querySelector(".wi-summary")) emptyState(el, "Nada dentro deste item ainda. Para criar, use o New das outras abas.");
-  }
-}
-
-const OVERVIEW = "Visão geral";
 const countInside = (n: number) => (n === 1 ? "1 item" : `${n || "nenhum"} ${n ? "itens" : "item"}`);
 /** Neste aparelho: os itens em que o usuário mostrou (true) ou escondeu (false) as visualizações. */
 const VIEWS_KEY = "work-items-page-views";
@@ -231,7 +246,7 @@ export interface PageHost {
   leaf: WorkspaceLeaf;
   /** O começo do caminho, para onde se volta sem item. */
   home: string;
-  /** Estreita: sem item, a tela inicial; com um, o que está dentro dele e a leitura do cronograma entre os campos. No hub, um fica na aba Visão geral e a outra é uma propriedade. */
+  /** Estreita: sem item, a tela inicial ou a árvore de um projeto; com um, o que está dentro dele e a leitura do cronograma entre os campos. No hub, um são as visualizações e a outra é uma propriedade. */
   inPanel: boolean;
   open(id: string | null): void;
   /** Redesenhada, com ou sem um item. */
@@ -254,17 +269,10 @@ export class ItemPage extends Component {
   /** Onde a página de cada item estava ao sair dela: quem abre um item de dentro volta para o mesmo ponto. */
   private readonly left = new Map<string, number>();
   private views: { config: string; tabs: HubTab[] } | null = null;
-  /** Só no hub. */
-  private readonly overview: OverviewBlock | null = null;
-  /** A visualização que a tela mostra, ou mostrava antes da Visão geral. */
-  private view = "";
-
   /** Só no hub: no fim das notas, mostra as visualizações escondidas. */
   private readonly more: HTMLElement | null = null;
   /** Já à vista nesta visita: excluir o último item de dentro não as tira da frente de quem as usa. */
   private seen = false;
-  /** Num item sem nada dentro, a Visão geral não teria o que mostrar: abre nesta, sem mudar a última usada. */
-  private instead: string | null = null;
 
   /** A aba desta página: outra aberta ao mesmo tempo pode estar em outra. */
   private tab: string | null = null;
@@ -284,11 +292,10 @@ export class ItemPage extends Component {
       this.more = el.createDiv({ cls: "wi-note-more" });
       const box = el.createDiv({ cls: "wi-views-head" });
       this.viewsHead = { el: box, brief: foldHead(box, "Visualizações", this.fold, () => this.unfolded()).brief };
-      this.overview = new OverviewBlock(el.createDiv({ cls: "wi-panel-overview" }), plugin);
     }
     this.screenEl = el.createDiv({ cls: "wi-panel-screen" });
     const edit = () => this.screen?.edit;
-    this.tabs = new HubTabs(this.overview?.containerEl ?? this.screenEl, {
+    this.tabs = new HubTabs(this.screenEl, {
       select: (name) => this.openTab(name),
       get edit() {
         return edit();
@@ -299,7 +306,6 @@ export class ItemPage extends Component {
 
   override onload(): void {
     this.addChild(this.block);
-    if (this.overview) this.addChild(this.overview);
     this.register(this.plugin.subscribe(() => this.draw()));
     if (!this.host.inPanel) this.followLineWidth();
     void this.plugin.ready.then(() => this.draw());
@@ -317,23 +323,23 @@ export class ItemPage extends Component {
     return this.block.itemId;
   }
 
-  show(next: string | null): void {
+  get project(): string | null {
+    return this.block.project;
+  }
+
+  show(next: string | null, project: string | null = null): void {
     const { itemId } = this.block;
-    const changed = next !== itemId;
+    const changed = next !== itemId || project !== this.block.project;
     if (changed && itemId) this.left.set(itemId, this.el.scrollTop);
     this.block.itemId = next;
+    this.block.project = project;
     if (changed) {
       this.block.home.draft = null;
       this.seen = false;
-      this.start();
     }
     this.draw();
     if (changed) this.followTab();
     this.block.render();
-    if (this.overview && changed) {
-      this.overview.itemId = next;
-      this.overview.render();
-    }
     // só quem volta de um item de dentro; os outros começam pelo título
     const back = itemId && next && this.plugin.store.index.isDescendant(itemId, next);
     if (changed) scrollTo(this.el, back ? (this.left.get(next) ?? 0) : 0);
@@ -362,7 +368,6 @@ export class ItemPage extends Component {
     this.plugin.app.saveLocalStorage(VIEWS_KEY, on === this.hasInside(id) ? others : { ...others, [id]: on });
     this.seen = on;
     if (on && this.fold.closed) this.viewsHead?.el.querySelector<HTMLElement>("[role=button]")?.click();
-    this.start();
     this.draw();
     this.followTab();
     const next = on ? this.tabs.active?.querySelector<HTMLElement>("button") : this.more?.querySelector<HTMLElement>("[role=button]");
@@ -375,25 +380,18 @@ export class ItemPage extends Component {
     this.followTab();
   }
 
-  private start(): void {
-    const id = this.block.itemId;
-    this.instead = null;
-    if (id && this.atOverview && !this.hasInside(id)) this.instead = this.hubViews()[1]?.name ?? null;
-  }
-
   /** A tela, que é a mesma para todos os itens, passa para a aba aberta. */
   private followTab(): void {
-    if (this.block.itemId && this.viewsShown && !this.fold.closed && !this.atOverview) this.screen?.pick(this.active);
+    if (this.block.itemId && this.viewsShown && !this.fold.closed) this.screen?.pick(this.active);
   }
 
-  /** As abas. O Início fica de fora: o resumo é a Visão geral ou, no painel, já está acima. */
+  /** As abas. O Início fica de fora: é um resumo de todos os projetos. */
   private hubViews(): HubTab[] {
     const config = this.config;
     if (this.views?.config !== config) {
       const tabs = savedBase(parseYaml(config))
         .views.map((v) => ({ name: v.name, icon: iconOf(v), fixed: isFixed(v), plain: isHubHome(v.type, v.options[FIXED]) }))
         .filter((t) => !t.plain);
-      if (this.overview) tabs.unshift({ name: OVERVIEW, icon: "list-tree", fixed: true, plain: true });
       this.views = { config, tabs };
     }
     return this.views.tabs;
@@ -404,21 +402,16 @@ export class ItemPage extends Component {
   }
 
   openTab(name: string): void {
-    this.instead = null;
     this.tab = name;
     this.plugin.saveHub({ panel: name });
-    if (!this.atOverview) this.screen?.pick(name);
+    this.screen?.pick(name);
     this.draw();
   }
 
   /** A aba aberta; de início, a última usada em qualquer página, ou a primeira. */
   private get active(): string {
     const views = this.hubViews();
-    return (views.find((t) => t.name === (this.instead ?? this.tab ?? this.plugin.hub?.panel)) ?? views[0])?.name ?? "";
-  }
-
-  private get atOverview(): boolean {
-    return !!this.overview && this.active === OVERVIEW;
+    return (views.find((t) => t.name === (this.tab ?? this.plugin.hub?.panel)) ?? views[0])?.name ?? "";
   }
 
   /** O caminho e as visualizações, que a tela inicial não tem. */
@@ -428,7 +421,7 @@ export class ItemPage extends Component {
     const item = block.itemId ? store.get(block.itemId) : undefined;
 
     this.path.empty();
-    if (block.itemId) {
+    if (block.itemId || (block.project && store.get(block.project))) {
       const crumbs = this.path.createDiv({ cls: "wi-crumbs wi-panel-path" });
       const crumb = (text: string, id: string | null) => {
         if (id) crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
@@ -447,8 +440,7 @@ export class ItemPage extends Component {
     this.seen = shown;
     const open = shown && !this.fold.closed;
     this.viewsHead?.el.toggleClass("wi-hidden", !shown);
-    this.screenEl.toggleClass("wi-hidden", !open || this.atOverview);
-    this.overview?.containerEl.toggleClass("wi-hidden", !open || !this.atOverview);
+    this.screenEl.toggleClass("wi-hidden", !open);
     this.tabs.el.toggleClass("wi-hidden", !open);
     this.more?.toggleClass("wi-hidden", !item || shown);
     if (item && !shown) this.drawMore(item);
@@ -457,7 +449,7 @@ export class ItemPage extends Component {
     if (!open) return;
     this.showInside(item.id);
     this.tabs.draw(this.hubViews(), this.active);
-    if (this.tabs.active && !this.atOverview) this.screen?.followForm(this.tabs.active);
+    if (this.tabs.active) this.screen?.followForm(this.tabs.active);
   }
 
   private drawMore(item: Item): void {
@@ -494,22 +486,15 @@ export class ItemPage extends Component {
       leaf: this.host.leaf,
       inPanel: true,
       project: () => this.root,
-      view: () => (this.atOverview ? (this.hubViews()[1]?.name ?? "") : this.active),
+      view: () => this.active,
       config: () => this.config,
       save: (view, config) => {
-        // com a Visão geral aberta, a tela por baixo só a tira da frente ao abrir outra visualização: uma recém-criada
-        const stay = (this.atOverview && view === this.view) || view === this.instead;
-        this.view = view;
-        if (!stay) {
-          this.instead = null;
-          this.tab = view;
-        }
-        plugin.saveHub({ ...(stay ? {} : { panel: view }), ...(config === undefined ? {} : { panelConfig: config }) });
+        this.tab = view;
+        plugin.saveHub({ panel: view, ...(config === undefined ? {} : { panelConfig: config }) });
       },
       changed: () => this.draw(),
     });
     this.addChild(this.screen);
-    this.view = this.screen.viewName;
   }
 
   /** Abre a busca da visualização à vista. */

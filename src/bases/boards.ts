@@ -13,7 +13,7 @@ import { renderDashboard } from "../views/dashboard";
 import { renderGantt } from "../views/gantt";
 import { fmtDate, type CardFields, type BoardLayout, type ViewContext } from "../views/shared";
 import { arrangeTree } from "./arrange";
-import { AXES, allValues, boardGroup, groupByValue, laneChoices, lanesOf, pickColumns, turnLanes, withColumn, type BoardGroup, type ValueGroup } from "./columns";
+import { AXES, allValues, boardGroup, foldEmpty, groupByValue, laneChoices, lanesOf, pickColumns, turnLanes, withColumn, type BoardGroup, type ValueGroup } from "./columns";
 import { disableButtons, groupProperty, openGroupMenu, savedGrouping, setGrouping, followColumns, extendGroupMenu, type BarButton, type ItemEntry, type NativeController } from "./internals";
 import { FIELD_TYPES, allFields } from "./fields";
 import { ItemSource, LABELS, labelsOf, type BaseStates } from "./source";
@@ -127,6 +127,7 @@ interface BoardContext extends Pick<ViewContext, "plugin" | "owner" | "saveMode"
   option: (key: string) => unknown;
   /** Grava na configuração da visualização, o que a redesenha. */
   save: (key: string, value: unknown) => void;
+  redraw: () => void;
   toolbar: HTMLElement;
 }
 
@@ -145,7 +146,7 @@ export interface ColumnsInput {
   edit?: () => void;
 }
 
-function columnsLayout({ plugin, columns, option, save }: BoardContext, rows: Row[], isActive: (item: Item) => boolean): BoardLayout {
+function columnsLayout({ plugin, columns, option, save, redraw, state }: BoardContext, rows: Row[], isActive: (item: Item) => boolean): BoardLayout {
   const { index } = plugin.store;
   const labels = labelsOf(plugin);
   const input = columns ?? { property: null, order: null, descending: false };
@@ -166,14 +167,26 @@ function columnsLayout({ plugin, columns, option, save }: BoardContext, rows: Ro
   const lanes = lanesBy ? groupByValue(items, lanesBy, index, labels).map((g) => group(lanesBy, g)) : null;
   const write = (next: ValueGroup["key"][]) => setOrder?.(property, next);
   const keys = shown.map((g) => g.key);
+  const all = shown.map((g) => group(property, g));
+  // a que recebeu um item volta a recolher quando ficar vazia
+  for (const { id, rows: inside } of all) if (inside.length) state.openColumns.delete(id);
+  // a linha de "+ Adicionar" aberta numa coluna vazia não a deixa recolher
+  const open = new Set(state.openColumns);
+  if (state.draft?.column) open.add(state.draft.column);
   return {
-    columns: shown.map((g) => group(property, g)),
+    columns: foldEmpty(all, open),
     hidden: hidden.map((g) => ({ column: { ...group(property, g), rows: [] }, count: g.ids.length })),
     lanes,
     axes: lanesBy ? [property, lanesBy] : [property],
     colorBy: option("color_by") === "status" ? "status" : "project",
     width: Number(option("columnWidth")) || COLUMN_WIDTH,
-    fold: ({ id }: BoardGroup, fold) => save(FOLDED_KEY, fold ? [...folded, id] : [...folded].filter((f) => f !== id)),
+    // as vazias recolhem sozinhas: abrir uma vale enquanto se está ali, e não entra na configuração
+    fold: ({ id, rows: inside }: BoardGroup, fold) => {
+      const wasOpen = state.openColumns.delete(id);
+      if (!fold && !inside.length) state.openColumns.add(id);
+      if (fold ? wasOpen : !folded.has(id)) redraw();
+      else save(FOLDED_KEY, fold ? [...folded, id] : [...folded].filter((f) => f !== id));
+    },
     foldLanes: (fold) => {
       const ids = (lanes ?? []).map((l) => l.id);
       save(FOLDED_KEY, [...[...folded].filter((f) => !ids.includes(f)), ...(fold ? ids : [])]);
@@ -369,6 +382,7 @@ export function boardView(plugin: WorkItemsPlugin, states: BaseStates, board: Bo
           this.config.set(key, value);
           this.block.schedule();
         },
+        redraw: () => this.block.schedule(),
         sourcePath: c.getCurrentFile()?.path ?? "",
         toolbar,
         state,

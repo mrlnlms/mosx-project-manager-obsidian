@@ -156,6 +156,7 @@ export class OfflineHub extends Component {
             this.save(view, key, value);
             this.block?.schedule();
           },
+          redraw: () => this.block?.schedule(),
           sourcePath: "",
           toolbar,
           state,

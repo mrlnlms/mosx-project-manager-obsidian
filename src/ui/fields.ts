@@ -272,7 +272,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   typeIcon(typeCell, item.type);
   typeCell.createSpan({ text: ` ${TYPE_LABEL[item.type]}` });
 
-  const sel = row("status", "Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
+  const sel = row("status", "Status").createEl("select", { cls: `wi-cell-input dropdown wi-status-select wi-status-chip wi-chip-${statusKey(plugin, item.status)}` });
   for (const s of plugin.statuses()) sel.createEl("option", { value: s, text: statusLabel(s) });
   sel.value = item.status;
   sel.addEventListener("change", () => {

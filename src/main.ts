@@ -1,6 +1,6 @@
 import { Editor, MarkdownView, Notice, Plugin, TFile, normalizePath } from "obsidian";
 import { registerBases } from "./bases";
-import { HUB_VIEW, HubView, addColumnToHub, dropColumnFromHub, hubMemory, openHub, renameInHub, setHubViews, type HubMemory } from "./bases/hub";
+import { HUB_VIEW, HubView, addColumnToHub, dropColumnFromHub, hubMemory, itemInHub, openHub, openInHub, renameInHub, setHubViews, type HubMemory } from "./bases/hub";
 import type { HubScreen } from "./bases/hub-screen";
 import { hubBase } from "./bases/templates";
 import { ItemBlock } from "./blocks/item-block";
@@ -384,6 +384,14 @@ export default class WorkItemsPlugin extends Plugin {
   /** O hub em uso, se os itens abrem nele. */
   activeHub(): HubView | null {
     return this.settings.itemPages === "hub" ? this.app.workspace.getActiveViewOfType(HubView) : null;
+  }
+
+  openInHub(id: string): Promise<void> {
+    return openInHub(this, id);
+  }
+
+  itemInHub(): string | null {
+    return itemInHub(this);
   }
 
   emitChange(): void {

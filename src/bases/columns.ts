@@ -125,6 +125,16 @@ export function boardGroup(property: string, { key, ids }: ValueGroup, rows: Rea
   };
 }
 
+/**
+ * Coluna sem itens fica recolhida, a não ser as que foram abertas à mão (`open`).
+ * Sem nenhum item no quadro, fica aberta a que recebe o primeiro: A fazer, Tarefa ou, na falta delas, a primeira.
+ */
+export function foldEmpty(columns: BoardGroup[], open: ReadonlySet<string>): BoardGroup[] {
+  const isStart = ({ target }: BoardGroup) => !!target && (("status" in target && target.status === "todo") || ("type" in target && target.type === "task"));
+  const start = columns.some((c) => c.rows.length) ? undefined : (columns.find(isStart) ?? columns[0]);
+  return columns.map((c) => (c.rows.length || c === start || open.has(c.id) ? c : { ...c, folded: true }));
+}
+
 /** O que um item precisa para nascer neste cruzamento; null = não dá para saber. */
 export function createIn(targets: (Target | null)[]): { status?: Status; type?: ItemType; parent?: string } | null {
   const made: { status?: Status; type?: ItemType; parent?: string } = {};

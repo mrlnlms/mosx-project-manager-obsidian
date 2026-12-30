@@ -58,5 +58,6 @@ export function enterScope(state: ViewState, scope: HubScope): void {
   if (state.scope === key) return;
   state.scope = key;
   state.filtered.fresh.clear();
+  state.openColumns.clear();
   if (scope.project) state.collapsed.delete(scope.project);
 }

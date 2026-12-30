@@ -47,26 +47,18 @@ export function foldable(parent: HTMLElement, title: string, state: Fold): { hea
   return { head, body, toggle };
 }
 
-/** Título de uma parte da Visão geral, que não se recolhe. */
-export function partTitle(parent: HTMLElement, text: string, type?: Item["type"]): HTMLElement {
-  const head = parent.createDiv({ cls: "wi-part-title", attr: { role: "heading", "aria-level": "2" } });
-  if (type) typeIcon(head, type);
-  head.createSpan({ text });
-  return head;
-}
-
-/** `asRoot`: no alto fica o próprio item, sempre aberto, no lugar do título que recolhe. */
+/** `asRoot`: no alto fica o próprio item, sempre aberto e à vista mesmo sem nada dentro, no lugar do título que recolhe. */
 export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext, today: string, state: SummaryState, asRoot = false): void {
   const { index } = ctx.plugin.store;
   const inside = index.subtree(item.id);
-  if (!inside.length) return;
+  if (!inside.length && !asRoot) return;
   const parents = inside.filter((i) => index.children(i.id).length);
   const isOpen = (i: Item, level: number) => state.open.get(i.id) ?? (inside.length <= OPEN_ALL || level < 2);
 
   const fold = asRoot ? null : foldable(parent, "Itens", state);
   const root = fold ? parent : parent.createDiv({ cls: "wi-summary" });
-  const head = fold?.head ?? partTitle(root, item.title, item.type);
-  const list = fold?.body ?? root.createDiv({ cls: "tree-item-children" });
+  const head = fold?.head ?? rootRow(root, item, ctx);
+  const list = fold?.body ?? root.createDiv({ cls: "wi-summary-list" }); // sem recuo: tudo ali é do projeto
   const all = progress(index, item, today);
   if (all.total) head.createSpan({ cls: "tree-item-flair", text: `${all.done} de ${all.total} feitos` });
 
@@ -83,6 +75,14 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
     });
   }
   fill();
+}
+
+/** A linha do próprio item: clicar abre a página dele. */
+function rootRow(parent: HTMLElement, item: Item, ctx: MenuContext): HTMLElement {
+  const row = parent.createDiv({ cls: "tree-item-self is-clickable wi-summary-root" });
+  row.createDiv({ cls: "tree-item-inner", text: item.title });
+  opensInPanel(row, item, ctx);
+  return row;
 }
 
 /** Botão que recolhe tudo, se algo está aberto, ou expande tudo. */

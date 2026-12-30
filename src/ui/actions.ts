@@ -14,12 +14,12 @@ export function editItem(plugin: WorkItemsPlugin, item: Item): Promise<void> {
   return plugin.activeHub()?.openItem(item.id) ?? openSide(plugin, item.id);
 }
 
-/** Painel lateral num item; null: na tela inicial, com os projetos. */
-export async function openSide(plugin: WorkItemsPlugin, id: string | null): Promise<void> {
+/** Painel lateral num item; null: na árvore de `project` ou, sem ele, na tela inicial, com os projetos. */
+export async function openSide(plugin: WorkItemsPlugin, id: string | null, project: string | null = null): Promise<void> {
   const { workspace } = plugin.app;
   const leaf = workspace.getLeavesOfType(ITEM_VIEW)[0] ?? workspace.getRightLeaf(false);
   if (!leaf) return;
-  await leaf.setViewState({ type: ITEM_VIEW, state: { item: id } });
+  await leaf.setViewState({ type: ITEM_VIEW, state: { item: id, project } });
   plugin.panelWidth.sync(leaf);
   await workspace.revealLeaf(leaf);
 }

@@ -46,8 +46,8 @@ export function renderColumns(el: HTMLElement, ctx: ViewContext): void {
 
   // o filtro ou o agrupamento mudou e a linha aberta não tem mais lugar
   if (state.draft && !el.querySelector(".wi-draft")) state.draft = null;
-  // o New da barra: a primeira coluna em que dá para criar
-  const first = board.columns.find((column) => !column.folded && view.typesIn({ column }).length);
+  // o New da barra: a primeira coluna em que dá para criar; a vazia, que recolhe sozinha, abre
+  const first = board.columns.find((column) => (!column.folded || !column.rows.length) && view.typesIn({ column }).length);
   toolbarButton(ctx, first ? () => view.open({ column: first }) : null);
   view.start();
 }
@@ -76,6 +76,10 @@ class Board {
   /** Depois de tudo na página: só então as medidas valem. */
   start(): void {
     for (const lazy of this.lazies) lazy.start();
+    const { draft } = this.ctx.state;
+    if (!draft?.focus) return;
+    draft.focus = false;
+    focusDraft(this.el);
   }
 
   // ---------- desenho ----------
@@ -294,7 +298,7 @@ class Board {
     for (const column of [...this.board.columns, ...this.board.hidden.map((h) => h.column)]) {
       const { target } = column;
       if (!target || "parent" in target || isThere(index, item, target) || !canReach(index, item, target).ok) continue;
-      menu.addItem((m) => m.setTitle(`Mover para coluna: ${column.label}`).setIcon("columns-3").onClick(() => this.apply(item, [target])));
+      menu.addItem((m) => m.setTitle(`Mover para coluna: ${column.label}`).setIcon("columns-3").onClick(() => this.apply(item, [target], null, column)));
     }
     menu.addSeparator();
   }
@@ -414,7 +418,7 @@ class Board {
       const targets = item && this.targetsFor(item, cell);
       if (!targets) return;
       e.preventDefault();
-      this.apply(item, targets, this.spotAt(el, cell, item, e.clientY));
+      this.apply(item, targets, this.spotAt(el, cell, item, e.clientY), cell.column);
     });
   }
 
@@ -441,8 +445,8 @@ class Board {
     return { list, before: cards[at] ?? null, others: this.others(list, item), at, same, order: this.orderOf(cell) };
   }
 
-  /** Num passo só do desfazer: tudo muda no mesmo instante. */
-  private apply(item: Item, targets: Target[], spot: Spot | null = null): void {
+  /** Num passo só do desfazer: tudo muda no mesmo instante. A coluna que recebe o item abre, mesmo recolhida à mão. */
+  private apply(item: Item, targets: Target[], spot: Spot | null = null, to?: BoardGroup): void {
     const { store } = this.ctx.plugin;
     let { id } = item;
     // solto onde já estava
@@ -454,6 +458,7 @@ class Board {
       }
       // por último: virar ou deixar de ser projeto troca o id
       for (const t of targets) if ("type" in t) ({ id } = store.changeType(id, t.type));
+      if (to?.folded && this.board.columns.includes(to)) this.board.fold(to, false);
       if (this.ctx.keepOrder) return;
       const now = store.get(id);
       if (now) store.setBoardOrder(spot ? placeOnBoard(spot.others, now, spot.at, spot.order) : new Map([[id, null]]), [id]);
@@ -501,6 +506,11 @@ class Board {
       const old = el.querySelector(".wi-draft");
       state.draft = newDraft(ctx, this.typesIn(cell), { status: at.status, parent: at.parent, column: cell.column.id, lane: cell.lane?.id });
       old?.remove();
+      if (!this.places.has(this.keyOf(cell))) {
+        state.draft.focus = true;
+        this.board.fold(cell.column, false);
+        return;
+      }
       this.drawDraft(cell);
     }
     focusDraft(el);

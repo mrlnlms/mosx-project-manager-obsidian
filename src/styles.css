@@ -928,6 +928,18 @@
 .wi-block .wi-props .metadata-property-value :is(.wi-status-select, .wi-date-input) {
   width: auto;
 }
+/* o status é um chip, como nas tabelas: do tamanho do nome escolhido */
+.wi-block .wi-props .metadata-property-value select.wi-status-chip {
+  field-sizing: content;
+  height: auto;
+  margin: var(--metadata-input-padding);
+  padding: var(--pill-padding-y) var(--pill-padding-x);
+  border-radius: var(--pill-radius);
+  background: color-mix(in srgb, var(--wi-color) 16%, transparent);
+  color: color-mix(in srgb, var(--wi-color) 80%, var(--text-normal));
+  font-size: var(--font-ui-smaller);
+  line-height: 1;
+}
 .wi-prop-text {
   display: flex;
   align-items: center;
@@ -957,7 +969,7 @@
 .wi-note-props {
   margin-block-end: 0;
 }
-:is(.wi-note-props, .wi-views-head) > .metadata-properties-heading {
+:is(.wi-note-props, .wi-note-head, .wi-views-head) > .metadata-properties-heading {
   display: inline-flex;
   align-items: baseline;
   gap: var(--size-4-2);
@@ -2175,7 +2187,7 @@
   gap: var(--size-4-1);
   margin-bottom: var(--size-4-2);
 }
-.wi-panel-head > :is(.wi-menu-btn, .wi-orphan) {
+.wi-panel-head > :is(.wi-menu-btn, .wi-tree-btn, .wi-orphan) {
   flex: none;
   margin-top: var(--size-4-1);
 }
@@ -2239,18 +2251,12 @@
   color: var(--text-normal);
   background-color: var(--background-modifier-hover);
 }
-/* de borda a borda, como as visualizações embaixo */
 .wi-note-head {
-  margin: var(--size-4-4) calc(-1 * var(--size-4-3)) 0;
-}
-.wi-hub-tab.wi-note-tab {
-  gap: var(--size-2-3);
-  padding: var(--size-4-2);
-  font-size: var(--font-ui-small);
-}
-.wi-note-tab .wi-btn-icon svg {
-  width: var(--icon-s);
-  height: var(--icon-s);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: var(--size-4-4);
+  font-size: var(--font-text-size);
 }
 .wi-note-actions {
   display: flex;
@@ -2265,25 +2271,21 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   display: none;
 }
 /* no hub, título, propriedades e notas são uma nota: a margem, a coluna e a letra dela */
-.workspace-leaf-content[data-type="bases"] .wi-hub-page > :is(.wi-block:not(.wi-panel-overview), .wi-note-more) {
+.workspace-leaf-content[data-type="bases"] .wi-hub-page > :is(.wi-block, .wi-note-more, .wi-views-head) {
   box-sizing: content-box;
   width: -webkit-fill-available;
   margin-inline: auto;
   padding-inline: var(--file-margins); /* são dois valores: não serve em calc() */
 }
-.workspace-leaf-content[data-type="bases"] .wi-hub-page.wi-readable > :is(.wi-block:not(.wi-panel-overview), .wi-note-more) {
+.workspace-leaf-content[data-type="bases"] .wi-hub-page.wi-readable > :is(.wi-block, .wi-note-more, .wi-views-head) {
   max-width: var(--file-line-width);
 }
-.wi-hub-page .wi-note-head,
 .wi-hub-page .wi-desc-editor {
   margin-inline: 0;
 }
 .wi-hub-page .wi-note-props {
   font-size: var(--font-text-size);
   transform: translateX(calc(-1 * var(--size-4-1) * var(--direction, 1)));
-}
-.wi-hub-page .wi-note-head {
-  padding-inline: 0;
 }
 .wi-hub-page .wi-desc-editor .markdown-source-view.mod-cm6 .cm-scroller {
   padding-inline: 0;
@@ -2297,15 +2299,12 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   align-items: center;
   margin-bottom: var(--size-4-4);
 }
-.wi-hub-page .wi-panel-head > :is(.wi-title-color, .wi-menu-btn, .wi-orphan) {
+.wi-hub-page .wi-panel-head > :is(.wi-title-color, .wi-menu-btn, .wi-tree-btn, .wi-orphan) {
   margin-top: 0;
 }
-/* as visualizações ocupam a largura toda, com a margem que o Obsidian dá às notas */
-.wi-hub-page > :is(.wi-views-head, .wi-hub-tabs, .wi-panel-overview, .wi-panel-screen) {
+/* o título das visualizações fica na coluna do texto; elas ocupam a largura toda, com a margem que o Obsidian dá às notas */
+.wi-hub-page > :is(.wi-hub-tabs, .wi-panel-screen) {
   margin-inline: var(--file-margins);
-}
-.wi-hub-page > .wi-panel-overview {
-  padding-inline: 0;
 }
 .wi-hub-page > .wi-hub-tabs {
   margin-top: 0;
@@ -2315,29 +2314,18 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   flex: none;
   margin-top: var(--size-4-4);
   font-size: var(--font-text-size);
+}
+:is(.wi-note-head, .wi-views-head) > .metadata-properties-heading {
   transform: translateX(calc(-1 * var(--size-4-1) * var(--direction, 1)));
 }
-/* a aba das notas recolhe o texto: a seta fica na margem, como a das propriedades */
-.wi-hub-page .wi-note-head {
-  overflow: visible;
+/* os botões ficam no meio do título: a margem de baixo passa para a linha */
+.wi-note-head {
+  margin-bottom: var(--size-4-2);
 }
-.wi-note-tab {
-  position: relative;
-  cursor: var(--cursor);
+.wi-note-head > .metadata-properties-heading {
+  margin-bottom: 0;
 }
-.wi-note-tab .collapse-indicator {
-  position: absolute;
-  inset-inline-start: calc(-1 * var(--size-4-5));
-  opacity: 0;
-}
-.wi-note-tab:is(:hover, :focus-visible, .is-collapsed) .collapse-indicator {
-  opacity: 1;
-}
-.wi-note-tab:focus-visible {
-  outline: 2px solid var(--background-modifier-border-focus);
-  outline-offset: -2px;
-}
-.wi-notes-closed .wi-desc {
+.wi-notes-closed :is(.wi-desc, .wi-note-actions) {
   display: none;
 }
 /* a página só com a nota: o botão alinhado ao texto */
@@ -2359,23 +2347,17 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
 .wi-props-brief > .wi-insight {
   gap: var(--size-4-1);
 }
-/* Visão geral: a árvore do que está dentro */
-.wi-overview {
-  padding-block: var(--size-4-3) var(--size-4-6);
-}
-.wi-overview > .wi-summary {
-  margin: 0;
-}
-.wi-part-title {
-  display: flex;
+/* a árvore de um projeto no painel: no alto, a linha dele */
+.wi-summary-root {
   align-items: center;
-  gap: var(--size-4-2);
-  min-height: var(--input-height);
-  margin-bottom: var(--size-4-1);
   color: var(--text-normal);
-  font-weight: var(--font-semibold);
 }
-.wi-part-title .tree-item-flair {
+/* no nome, e não na linha: marcada, o Obsidian troca o peso dela */
+.wi-summary-root .tree-item-inner {
+  font-weight: var(--font-bold);
+}
+.wi-summary-root .tree-item-flair {
+  margin-inline-start: var(--size-4-2);
   font-weight: var(--font-normal);
 }
 /* a cor do projeto, ao lado do nome */

@@ -97,7 +97,10 @@ export function renderHome(el: HTMLElement, ctx: MenuContext, today: string, sta
         draft.title = input.value = "";
         if (item.type !== "project") return;
         close();
-        void editItem(ctx.plugin, item);
+        if (!ctx.hub) return void editItem(ctx.plugin, item);
+        // a árvore aqui, e a página no hub, para pôr o resto
+        ctx.hub.open(item);
+        void ctx.plugin.openInHub(item.id);
       }
     });
     input.addEventListener("blur", () => {

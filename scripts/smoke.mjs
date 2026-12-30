@@ -101,6 +101,9 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   };
   const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights" };
   const folded = Object.fromEntries(Object.entries(FOLD).map(([part, key]) => [part, app.loadLocalStorage(key)]));
+  // as da página do hub são lidas quando ela é criada, e a do teste é outra aba
+  const PAGE = ["row", "notes", "views"].map((part) => `work-items-panel-closed-${part}`);
+  const pageFolds = PAGE.map((key) => app.loadLocalStorage(key));
   const setFolds = (to) => {
     for (const [part, key] of Object.entries(FOLD)) {
       app.saveLocalStorage(key, to[part] ?? null);
@@ -156,6 +159,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     setSide(Math.min(side.size, 300));
     // recolhidas, as partes do painel esconderiam os campos que o teste procura
     setFolds({});
+    for (const key of PAGE) app.saveLocalStorage(key, null);
     plugin.saveData = async () => {};
     plugin.hub = null;
     plugin.tables = {};
@@ -2305,7 +2309,9 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           const strip = await until("coluna recolhida", () => col("Feito")?.matches(".wi-board-folded") && col("Feito"));
           assert(strip.getBoundingClientRect().width < 60 && dragTo(id, strip), "a recolhida recusou, ou ficou larga");
           await until("feito pela tira", () => store.get(id).status === "done");
-          assert(view().get("folded").join() === "status=Feito", "não guardou a recolhida");
+          await until("a que recebeu o item abriu", () => !col("Feito").matches(".wi-board-folded") && !view().get("folded").length);
+          await menu("Feito", "Recolher coluna");
+          await until("recolhida de novo", () => col("Feito").matches(".wi-board-folded") && view().get("folded").join() === "status=Feito");
           col("Feito").querySelector(".wi-board-unfold").click();
           await until("coluna aberta", () => !col("Feito").matches(".wi-board-folded"));
         } finally {
@@ -2313,6 +2319,11 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         }
         store.update(id, { status: "todo" });
 
+        /** Abre a coluna, se estiver recolhida por não ter itens. */
+        const unfold = async (key) => {
+          (col(key) ?? col(key, ".wi-board-heads")).querySelector(".wi-board-unfold")?.click();
+          await until(`${key} aberta`, () => !(col(key) ?? col(key, ".wi-board-heads")).matches(".wi-board-folded"));
+        };
         const add = async (box, title) => {
           box.querySelector('[aria-label^="Adicionar em"], .wi-add-btn').click();
           const input = await until("linha nova", () => box.querySelector(".wi-draft-title"));
@@ -2325,6 +2336,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           await until("linha fechada", () => !el.querySelector(".wi-draft"));
           return item;
         };
+        await unfold("Pausado");
         assert((await add(col("Pausado"), "Nova no quadro")).status === "paused", "nasceu com outro status");
         el.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
         await until("New abre na primeira coluna", () => col("A fazer").querySelector(".wi-draft-title"));
@@ -2364,6 +2376,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         store.update(id, { status: "todo" });
         await until("coluna vazia", () => col(OWN) && !col(OWN).querySelector(".wi-card"));
         app.vault.setConfig("nativeMenus", false);
+        await unfold(OWN);
         try {
           await menu(OWN, "Excluir status");
         } finally {
@@ -2390,6 +2403,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await until("projeto e status novos", () => store.get(id).parent_id === other.id && store.get(id).status === "doing" && cell(other.title, "Fazendo").contains(card(id)));
         store.move(id, parent);
         store.update(id, { status: "todo" });
+        await unfold("Bloqueado");
         const born = await add(cell(other.title, "Bloqueado"), "Nova na faixa");
         assert(born.parent_id === other.id && born.status === "blocked", `nasceu em ${born.parent_id}, ${born.status}`);
         const head = () => [...el.querySelectorAll(".wi-board-lane-head")].find((b) => b.querySelector(".wi-board-name").textContent === title);
@@ -3036,12 +3050,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await leaf.view.openItem(PROJECT);
         await at(PROJECT);
         const tab = (text) => [...page.querySelectorAll(".wi-hub-tab-name")].find((b) => b.textContent === text);
-        await until("abas", () => [...page.querySelectorAll(".wi-hub-tab-name")].map((b) => b.textContent).join() === "Visão geral,Tabela,Cronograma,Calendário,Quadro");
-        // a Visão geral traz a árvore; os avisos são uma propriedade
-        tab("Visão geral").click();
-        const overview = page.querySelector(".wi-panel-overview");
-        await until("visão geral", () => overview.isShown() && !page.querySelector(".wi-panel-screen").isShown() && overview.querySelector(".wi-part-title"));
-        assert(overview.querySelector(".wi-part-title > span:not(.wi-type-icon, .tree-item-flair)").textContent === store.get(PROJECT).title && !overview.querySelector(".wi-insight"), "a Visão geral não é só a árvore do projeto");
+        await until("abas", () => [...page.querySelectorAll(".wi-hub-tab-name")].map((b) => b.textContent).join() === "Tabela,Cronograma,Calendário,Quadro");
         assert(page.querySelector('.metadata-property:last-child[data-property-key="notices"] .wi-insight')?.isShown(), "o projeto não tem a propriedade Avisos");
         try {
           // título, propriedades e notas na coluna das notas, conforme a opção do Obsidian
@@ -3061,13 +3070,8 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           page.style.cssText = "";
         }
         assert(!page.querySelector(".callout") && [...page.querySelectorAll(".wi-summary-head")].length === 0, "sobrou no alto algo além das propriedades");
-        const inside = store.create({ type: "task", title: "Smoke na visão geral", parent_id: PROJECT });
-        await until("a visão geral acompanha", () => overview.querySelector(`[data-id="${inside.id}"]`));
-        store.remove(inside.id);
         tab("Tabela").click();
-        await until("tabela na página", () => !overview.isShown() && page.querySelector(".wi-panel-screen .bases-tbody [data-id]")?.offsetHeight > 0);
-        tab("Visão geral").click();
-        await until("de volta à visão geral", () => overview.isShown() && page.querySelector(".wi-hub-tabs:not(.wi-note-head) .is-active").textContent === "Visão geral");
+        await until("tabela na página", () => page.querySelector(".wi-panel-screen .bases-tbody [data-id]")?.offsetHeight > 0);
         // criar uma visualização daqui leva à aba dela
         const kept = structuredClone(plugin.hub);
         const { menu } = leaf.view.page.screen.tab.controller.viewMenu.toolbarItem;
@@ -3076,23 +3080,21 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         field.value = "Smoke aba";
         field.dispatchEvent(new Event("input", { bubbles: true }));
         menu.pageStack.at(-1).saveEdits();
-        await until("aba criada, no lugar da visão geral", () => page.querySelector(".wi-hub-tabs:not(.wi-note-head) .is-active")?.dataset.name === "Smoke aba" && !overview.isShown());
+        await until("aba criada", () => page.querySelector(".wi-hub-tabs:not(.wi-note-head) .is-active")?.dataset.name === "Smoke aba");
         menu.setOpen(false);
         plugin.hub = kept;
         for (const screen of plugin.hubScreens) screen.reload();
-        tab("Visão geral").click();
-        await until("visão geral de novo", () => overview.isShown() && !tab("Smoke aba"));
-        // as notas: aba, botões à direita e o texto embaixo
+        await until("sem a aba", () => !tab("Smoke aba"));
+        tab("Tabela").click();
+        // as notas: título, botões à direita e o texto embaixo
         const noteHead = page.querySelector(".wi-note-head");
         const actions = [...noteHead.querySelectorAll(".text-icon-button")];
-        assert(noteHead.querySelector(".wi-note-tab").textContent === "Notas" && actions.length && !page.querySelector(".wi-item-actions"), "as notas não têm a aba e os botões");
+        assert(noteHead.querySelector(".metadata-properties-heading").textContent === "Notas" && actions.length && !page.querySelector(".wi-item-actions"), "as notas não têm o título e os botões");
         const middle = (x) => x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2;
-        assert(actions.every((b) => Math.abs(middle(b) - middle(noteHead.querySelector(".wi-note-tab"))) < 3), "os botões não estão na linha da aba");
+        assert(actions.every((b) => Math.abs(middle(b) - middle(noteHead.querySelector(".metadata-properties-heading"))) < 3), "os botões não estão na linha do título");
         const right = noteHead.getBoundingClientRect().right - actions.at(-1).getBoundingClientRect().right;
         assert(right < 30 && noteHead.getBoundingClientRect().bottom <= page.querySelector(".wi-desc").getBoundingClientRect().top + 1, `botões a ${right}px da borda, ou o texto não está embaixo`);
-        overview.querySelector(`[data-id="${act}"]`).click();
-        await until("abriu pela visão geral", () => leaf.view.page.item === act, 1000).catch(() => {});
-        if (leaf.view.page.item !== act) await leaf.view.openItem(act);
+        await leaf.view.openItem(act);
         await at(act);
         assert(side() === before, "mexeu no painel lateral");
         const head = leaf.view.containerEl.querySelector(".view-header-title-container");
@@ -3117,6 +3119,53 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await leaf.view.openItem?.(null);
       }
     });
+    await check("hub: o botão do projeto mostra a árvore dele no painel, que fica no lugar enquanto os itens abrem no hub", async () => {
+      await openHub();
+      const page = leaf.view.contentEl.querySelector(".wi-hub-page");
+      const at = (id) => until(`página de ${id}`, () => leaf.view.page.item === id && page.querySelector(".wi-item-title")?.value === store.get(id).title);
+      const panels = () => app.workspace.getLeavesOfType("work-items-item");
+      const before = panels().map((l) => l.getViewState());
+      const panel = () => panels()[0]?.view;
+      const row = (id) => panel()?.contentEl.querySelector(`.tree-item-self[data-id="${id}"]`);
+      const marked = () => [...panel().contentEl.querySelectorAll(".tree-item-self.is-active")].map((r) => r.dataset.id).join();
+      plugin.settings.itemPages = "hub";
+      try {
+        await leaf.view.openItem(act);
+        await at(act);
+        assert(!page.querySelector(".wi-tree-btn"), "o botão aparece fora do projeto");
+        await leaf.view.openItem(PROJECT);
+        await at(PROJECT);
+        page.querySelector(".wi-tree-btn").click();
+        await until("árvore no painel", () => panel()?.page.project === PROJECT && row(PROJECT)?.matches(".wi-summary-root") && row(act));
+        assert(!panel().contentEl.querySelector(".metadata-container") && marked() === PROJECT, `marcado: ${marked()}`);
+        const [name, icon] = [row(PROJECT).querySelector(".tree-item-inner"), row(act).querySelector(".wi-type-icon")];
+        const off = icon.getBoundingClientRect().left - name.getBoundingClientRect().left;
+        assert(Math.abs(off) < 2 && !row(PROJECT).querySelector(".wi-type-icon") && Number(getComputedStyle(name).fontWeight) >= 700, `nome do projeto: itens a ${off}px dele, peso ${getComputedStyle(name).fontWeight}`);
+        const inside = store.create({ type: "task", title: "Smoke na árvore", parent_id: PROJECT });
+        await until("a árvore acompanha", () => row(inside.id));
+        store.remove(inside.id);
+        // o painel tem o foco, como num clique de verdade
+        app.workspace.setActiveLeaf(panel().leaf, { focus: true });
+        row(act).click();
+        await at(act);
+        await until("linha marcada", () => marked() === act);
+        assert(panel().page.project === PROJECT && panel().page.item === null, "o painel saiu da árvore");
+        panel().contentEl.querySelector(".wi-crumb").click();
+        await until("tela inicial", () => panel().page.project === null && panel().contentEl.querySelector(".wi-home-group") && row(PROJECT));
+        await sleep(200); // o Obsidian ignora outra troca enquanto termina esta
+        row(PROJECT).click();
+        await until("de volta à árvore", () => panel().page.project === PROJECT && row(act));
+        assert(leaf.view.page.item === act, "escolher o projeto no painel mudou o hub");
+        row(PROJECT).click();
+        await at(PROJECT);
+      } finally {
+        plugin.settings.itemPages = "panel";
+        if (before.length) await panels()[0].setViewState(before[0]);
+        else for (const l of panels()) l.detach();
+        app.workspace.setActiveLeaf(leaf, { focus: true });
+        await leaf.view.openItem?.(null);
+      }
+    });
     await check("hub: item sem nada dentro abre só como nota; o botão mostra as visualizações, o × as esconde, e a escolha fica no item", async () => {
       await openHub();
       const KEY = "work-items-page-views";
@@ -3131,24 +3180,24 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const tabs = () => page.querySelector(".wi-hub-tabs:not(.wi-note-head)");
       const active = () => tabs().querySelector(".is-active")?.dataset.name;
       const more = () => page.querySelector(".wi-note-more [role=button]");
-      const note = () => !tabs().isShown() && !page.querySelector(".wi-panel-screen").isShown() && !page.querySelector(".wi-panel-overview").isShown() && more()?.isShown();
+      const note = () => !tabs().isShown() && !page.querySelector(".wi-panel-screen").isShown() && more()?.isShown();
       const close = () => tabs().querySelector(".wi-hub-tabs-close");
       try {
         await at(PROJECT);
         await until("projeto com as abas", () => tabs().isShown() && !more()?.isShown());
-        [...tabs().querySelectorAll("button")].find((b) => b.textContent === "Visão geral").click();
+        [...tabs().querySelectorAll("button")].find((b) => b.textContent === "Cronograma").click();
         const last = plugin.hub.panel;
+        assert(last === "Cronograma", `última aba: ${last}`);
         await at(task.id);
         assert(note() && more().textContent === "Mostrar visualizações", "o item vazio não abriu só como nota");
         const left = (sel) => page.querySelector(sel).getBoundingClientRect().left;
         assert(Math.abs(left(".wi-note-more .text-button-icon") - left(".wi-desc-editor")) <= 4, `botão a ${left(".wi-note-more .text-button-icon") - left(".wi-desc-editor")}px do texto`);
         more().click();
-        await until("tabela do item vazio", () => tabs().isShown() && !more().isShown() && active() === "Tabela" && page.querySelector(".wi-panel-screen").isShown() && leaf.view.page.screen.viewName === "Tabela");
-        assert(plugin.hub.panel === last, `mudou a última aba usada para ${plugin.hub.panel}`);
+        await until("a última visualização usada", () => tabs().isShown() && !more().isShown() && active() === last && page.querySelector(".wi-panel-screen").isShown() && leaf.view.page.screen.viewName === last);
         const x = close().getBoundingClientRect();
         assert(tabs().getBoundingClientRect().right - x.right < 20, "o × não está no canto direito");
         await at(PROJECT);
-        await until("o projeto continua na Visão geral", () => active() === "Visão geral");
+        await until("o projeto com as abas", () => active() === last);
         await at(task.id);
         assert(!note(), "esqueceu que estavam à mostra");
         close().click();
@@ -3169,7 +3218,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await at(PROJECT);
         assert(note(), "esqueceu que o projeto estava só como nota");
         more().click();
-        await until("de volta", () => tabs().isShown() && active() === "Visão geral");
+        await until("de volta", () => tabs().isShown() && active() === last);
         assert(own() === before, "os avisos do projeto mudaram ao mostrar as visualizações");
       } finally {
         app.saveLocalStorage(KEY, kept);
@@ -3196,7 +3245,10 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         wasClosed = closed();
         if (wasClosed) fold().click();
         assert(says() === "O prazo venceu há 3 dias. Começa antes de Smoke antes terminar.", says());
+        const chip = () => page.querySelector(".wi-props select.wi-status-chip.wi-chip-doing");
+        assert(chip() && chip().offsetWidth < 110 && getComputedStyle(chip()).backgroundColor !== "rgba(0, 0, 0, 0)", `o status não é um chip: ${chip()?.offsetWidth}px`);
         fold().click();
+        assert(page.querySelector(".wi-props-brief .wi-status-chip.wi-chip-doing")?.textContent === "Fazendo", "recolhidas, sem o chip do status");
         assert(page.querySelector(".wi-props-brief .wi-insight")?.isShown() && !notices().isShown(), "recolhidas, o aviso sumiu");
         fold().click();
         store.update(late.id, { end: day(3) });
@@ -3210,11 +3262,11 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         store.remove(pre.id);
       }
     });
-    await check("hub: as visualizações ficam na margem das notas e se recolhem pelo título, como as propriedades; a aba Notas recolhe o texto", async () => {
+    await check("hub: as visualizações ficam na margem das notas e se recolhem pelo título, na coluna do texto, como as propriedades e as notas", async () => {
       await openHub();
       const page = leaf.view.contentEl.querySelector(".wi-hub-page");
       const title = () => page.querySelector(".wi-views-head .metadata-properties-heading");
-      const notes = () => page.querySelector(".wi-note-tab");
+      const notes = () => page.querySelector(".wi-note-head .metadata-properties-heading");
       const tabs = () => page.querySelector(".wi-hub-tabs:not(.wi-note-head)");
       const press = (el, key) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       const at = (id) => until(`página de ${id}`, () => leaf.view.page.item === id && page.querySelector(".wi-item-title")?.value === store.get(id).title && title().isShown());
@@ -3229,17 +3281,20 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         page.style.setProperty("--file-margins", "50px");
         const inset = (el) => el.getBoundingClientRect().left - page.getBoundingClientRect().left;
         assert(inset(tabs()) === 50 && page.getBoundingClientRect().right - tabs().getBoundingClientRect().right >= 50, `abas a ${inset(tabs())}px da borda, com a margem em 50`);
+        const [props, note, views] = [page.querySelector(".wi-note-props > .metadata-properties-heading"), notes(), title()].map((x) => x.getBoundingClientRect());
+        const size = (x) => getComputedStyle(x.querySelector(".metadata-properties-title")).fontSize;
+        assert(Math.abs(props.left - note.left) < 1 && Math.abs(props.left - views.left) < 1 && size(notes()) === size(title()), `títulos em ${props.left}, ${note.left} e ${views.left}`);
         title().click();
-        const closed = () => !tabs().isShown() && !page.querySelector(".wi-panel-overview").isShown() && !page.querySelector(".wi-panel-screen").isShown();
+        const closed = () => !tabs().isShown() && !page.querySelector(".wi-panel-screen").isShown();
         assert(closed() && title().querySelector(".wi-props-brief").isShown() && title().textContent.endsWith(`${store.index.subtree(PROJECT).length} itens`), `não recolheu: ${title().textContent}`);
         press(notes(), "Enter");
-        assert(!page.querySelector(".wi-desc").isShown() && page.querySelector(".wi-note-actions").isShown(), "as notas não recolheram, ou os botões sumiram");
+        assert(!page.querySelector(".wi-desc").isShown() && !page.querySelector(".wi-note-actions").isShown(), "as notas não recolheram com os botões");
         await leaf.view.openItem(act);
         await at(act);
         assert(closed() && !page.querySelector(".wi-desc").isShown(), "o outro item não abriu recolhido");
         press(title(), " ");
         notes().click();
-        assert(tabs().isShown() && page.querySelector(".wi-desc").isShown(), "não abriu de volta");
+        assert(tabs().isShown() && page.querySelector(".wi-desc").isShown() && page.querySelector(".wi-note-actions").isShown(), "não abriu de volta");
         // recolhidas e escondidas são coisas diferentes: mostrar sempre abre
         title().click();
         title().click();
@@ -3252,6 +3307,65 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         page.style.removeProperty("--file-margins");
         leaf.view.page.fold.closed = false;
         keys.forEach((k, i) => app.saveLocalStorage(k, kept[i]));
+        await leaf.view.openItem?.(null);
+      }
+    });
+    await check("hub: no Quadro, coluna vazia fica recolhida e abre ao receber um item; sem nenhum item, só A fazer fica aberta", async () => {
+      await openHub();
+      const page = leaf.view.contentEl.querySelector(".wi-hub-page");
+      const kept = app.loadLocalStorage("work-items-page-views");
+      const root = store.create({ type: "task", title: "Smoke quadro vazio", parent_id: act });
+      const other = store.create({ type: "task", title: "Smoke outro vazio", parent_id: act });
+      const board = () => page.querySelector(".wi-panel-screen .wi-board");
+      const col = (key) => board().querySelector(`:scope > .wi-board-col[data-column="${key}"]`);
+      const open = () => [...(board()?.querySelectorAll(":scope > .wi-board-col:not(.wi-board-folded)") ?? [])].map((c) => c.dataset.column).join();
+      const visit = async (item) => {
+        await leaf.view.openItem(item.id);
+        await until(`página de ${item.title}`, () => leaf.view.page.item === item.id && page.querySelector(".wi-item-title")?.value === item.title);
+        leaf.view.page.showViews(true);
+        leaf.view.page.openTab("Quadro");
+        await until("quadro", () => board()?.isShown());
+      };
+      const drag = (id, to) => {
+        const card = board().querySelector(`.wi-card[data-id="${id}"]`);
+        const dataTransfer = new DataTransfer();
+        for (const [type, el] of [["dragstart", card], ["dragover", to], ["drop", to], ["dragend", card]]) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+      };
+      const saved = () => JSON.stringify(plugin.hub?.panelConfig ?? null) + JSON.stringify(leaf.view.page.screen.tab.controller.query.views.map((v) => v.get("folded")));
+      try {
+        await visit(root);
+        await until("só A fazer aberta", () => open() === "A fazer");
+        const config = saved();
+        // abrir uma vazia vale só ali
+        col("Feito").querySelector(".wi-board-unfold").click();
+        await until("vazia aberta à mão", () => open() === "A fazer,Feito");
+        await visit(other);
+        await until("outro item, só A fazer", () => open() === "A fazer");
+        // deixa uma aberta aqui: é o que mostra que o quadro já é o do próximo item
+        col("Pausado").querySelector(".wi-board-unfold").click();
+        await until("aberta no outro", () => open() === "A fazer,Pausado");
+        await visit(root);
+        await until("de volta, só A fazer", () => open() === "A fazer");
+
+        page.querySelector(".wi-panel-screen .bases-toolbar-new-item-menu .text-icon-button").click();
+        const input = await until("linha nova", () => board().querySelector(".wi-draft-title"));
+        input.value = "Smoke primeiro";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        const first = await until("item novo", () => store.children(root.id)[0]);
+        document.activeElement?.blur();
+        await until("cartão", () => !board().querySelector(".wi-draft") && col("A fazer").querySelector(`[data-id="${first.id}"]`));
+        drag(first.id, col("Fazendo"));
+        await until("abriu a que recebeu e recolheu a que ficou vazia", () => store.get(first.id).status === "doing" && open() === "Fazendo");
+
+        // o New abre a primeira, com o campo já em foco
+        page.querySelector(".wi-panel-screen .bases-toolbar-new-item-menu .text-icon-button").click();
+        await until("New abriu A fazer", () => open() === "A fazer,Fazendo" && col("A fazer").querySelector(".wi-draft-title") === document.activeElement);
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        assert(saved() === config, "recolher as vazias entrou na configuração");
+      } finally {
+        for (const { id } of [...store.children(root.id), root, other]) store.remove(id);
+        app.saveLocalStorage("work-items-page-views", kept);
         await leaf.view.openItem?.(null);
       }
     });
@@ -3599,6 +3713,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     setSide(side.size);
     app.saveLocalStorage(WIDTH, side.saved);
     setFolds(folded);
+    PAGE.forEach((key, i) => app.saveLocalStorage(key, pageFolds[i]));
     for (const screen of plugin.hubScreens) screen.mount();
     await useData(real.folder);
     for (const { l, state } of panels) if (l.view.getViewType() === "work-items-item") await l.setViewState(state);

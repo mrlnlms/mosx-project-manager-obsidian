@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { createIn, groupByValue, laneChoices, lanesOf, pickColumns, targetOf, turnLanes } from "../src/bases/columns";
+import { boardGroup, createIn, foldEmpty, groupByValue, laneChoices, lanesOf, pickColumns, targetOf, turnLanes } from "../src/bases/columns";
 import type { Labels } from "../src/bases/fields";
 import { savedBase, savedGroups } from "../src/bases/offline";
 import { COLUMNS_TYPE, COLUMN_ORDER, FIXED, hubBase, newBase, withNewFixed, withOneBoard } from "../src/bases/templates";
@@ -45,6 +45,22 @@ describe("colunas do quadro", () => {
     const { store } = await base();
     const groups = groupByValue(store.index.all(), "project", store.index, labels);
     expect(groups.map((g) => [g.key, g.ids.length])).toEqual([["P", 3], ["Q", 1], [null, 1]]);
+  });
+  it("as vazias recolhem, menos as abertas à mão; sem nenhum item, fica aberta a que recebe o primeiro", async () => {
+    const { store } = await base();
+    const open = (items: ReturnType<typeof store.index.all>, property: string, order: string[] | null, opened: string[] = []) => {
+      const rows = new Map(items.map((item) => [item.id, { item, depth: 0 }]));
+      const { shown } = pickColumns(groupByValue(items, property, store.index, labels), property, order, labels);
+      const columns = shown.map((g) => boardGroup(property, g, rows, new Set(), store.index, labels));
+      return foldEmpty(columns, new Set(opened)).filter((c) => !c.folded).map((c) => c.key);
+    };
+    const all = store.index.all();
+    expect(open(all, "status", null)).toEqual(["A fazer", "Fazendo"]);
+    expect(open(all.filter((i) => i.status === "doing"), "status", null)).toEqual(["Fazendo"]);
+    expect(open(all, "status", null, ["status=Feito"])).toEqual(["A fazer", "Fazendo", "Feito"]);
+    expect(open([], "status", null)).toEqual(["A fazer"]);
+    expect(open([], "status", ["Feito", "Fazendo"])).toEqual(["Feito"]);
+    expect(open([], "type", null)).toEqual(["Tarefa"]);
   });
   it("a ordem de fábrica é a dos status", () => {
     expect(COLUMN_ORDER).toEqual(STATUSES.map((s) => labels.status[s]));
