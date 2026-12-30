@@ -10,17 +10,12 @@ import type { Item } from "./types";
 /** Do mais urgente ao que é só informação. */
 const TONES = ["bad", "warn", "good", "info"] as const;
 
-/** De que propriedade do item o aviso fala. */
-export type NoticePlace = "status" | "start" | "end" | "depends";
-
 export interface Insight {
   tone: (typeof TONES)[number];
   /** Texto e, no meio dele, os itens citados. */
   text: (string | Item)[];
-  /** Os do próprio item, com a versão curta para ficar ao lado da propriedade. Ausente: é sobre o que está dentro dele. */
   /** Só diz que não há nada dentro. */
   empty?: boolean;
-  own?: { at: NoticePlace; text: (string | Item)[] };
 }
 
 /** Menor intervalo sem nada marcado que vale dizer, em dias. */
@@ -41,12 +36,10 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   if (stopped) return [];
   const out: Insight[] = [];
   const add = (tone: Insight["tone"], ...text: Insight["text"]) => out.push({ tone, text });
-  /** Do próprio item: a versão curta e a frase inteira. */
-  const own = (tone: Insight["tone"], at: NoticePlace, short: Insight["text"], ...text: Insight["text"]) => out.push({ tone, text, own: { at, text: short } });
   const work = index.subtree(item.id).filter(isWork);
   const left = work.filter((i) => !index.isDone(i.status));
   if (index.isDone(item.status)) {
-    if (left.length) own("warn", "status", [`${count(left.length, "item em aberto", "itens em aberto")} dentro`], `Está como feito, mas há ${count(left.length, "item em aberto", "itens em aberto")} dentro.`);
+    if (left.length) add("warn", `Está como feito, mas há ${count(left.length, "item em aberto", "itens em aberto")} dentro.`);
     return out;
   }
   const date = (d: string) => {
@@ -54,21 +47,19 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
     return `${day}/${m}${y === today.slice(0, 4) ? "" : `/${y}`}`;
   };
   const allDone = work.length > 0 && !left.length;
-  if (allDone) own("good", "status", ["Tudo dentro está feito"], "Tudo dentro está feito. Já dá para marcar como feito.");
+  if (allDone) add("good", "Tudo dentro está feito. Já dá para marcar como feito.");
 
   // o próprio item
   const late = isOverdue(index, item, today);
   if (late && item.end) {
     const ago = days(diffDays(dayOf(item.end), today));
-    if (item.type === "meeting") own("bad", "end", [`Foi há ${ago} e continua em aberto`], `A reunião foi há ${ago} e continua em aberto.`);
-    else own("bad", "end", [`Venceu há ${ago}`], `O prazo venceu há ${ago}${left.length ? `, com ${left.length} de ${count(work.length, "item", "itens")} em aberto` : ""}.`);
-  } else if (item.type !== "meeting" && item.status === "todo" && item.start && dayOf(item.start) < today) {
-    const ago = days(diffDays(dayOf(item.start), today));
-    own("warn", "start", [`Devia ter começado há ${ago}`], `Devia ter começado há ${ago} e continua em A fazer.`);
-  }
+    if (item.type === "meeting") add("bad", `A reunião foi há ${ago} e continua em aberto.`);
+    else add("bad", `O prazo venceu há ${ago}${left.length ? `, com ${left.length} de ${count(work.length, "item", "itens")} em aberto` : ""}.`);
+  } else if (item.type !== "meeting" && item.status === "todo" && item.start && dayOf(item.start) < today)
+    add("warn", `Devia ter começado há ${days(diffDays(dayOf(item.start), today))} e continua em A fazer.`);
   for (const pre of index.dependencies(item.id)) {
-    if (dependencyConflict(pre, item)) own("bad", "depends", [pre, " termina depois do início"], "Começa antes de ", pre, " terminar.");
-    else if (isOverdue(index, pre, today)) own("bad", "depends", [pre, " está atrasado"], "Depende de ", pre, ", que está atrasado.");
+    if (dependencyConflict(pre, item)) add("bad", "Começa antes de ", pre, " terminar.");
+    else if (isOverdue(index, pre, today)) add("bad", "Depende de ", pre, ", que está atrasado.");
   }
   if (allDone) return out;
 
@@ -83,17 +74,16 @@ export function insights(index: ItemIndex, item: Item, today: string): Insight[]
   if (plan.end && slack !== null) {
     if (slack < 0) {
       const last = work.find((i) => dayOf(i.end ?? i.start ?? slotDays(i).pop()?.to ?? "") === plan.end);
-      const why = last ? [", por causa de ", last] : [];
-      own("bad", "end", [`Planejado passa ${days(-slack)}`, ...why], `O planejado passa ${days(-slack)} do prazo`, ...why, ".");
+      add("bad", `O planejado passa ${days(-slack)} do prazo${last ? ", por causa de " : ""}`, ...(last ? [last] : []), ".");
     } else if (!late) {
-      if (slack) own("good", "end", [`Folga de ${days(slack)}`], `Folga de ${days(slack)}: o planejado termina em ${date(plan.end)}.`);
-      else own("info", "end", ["Sem folga"], "Sem folga: o planejado termina no dia do prazo.");
+      if (slack) add("good", `Folga de ${days(slack)}: o planejado termina em ${date(plan.end)}.`);
+      else add("info", "Sem folga: o planejado termina no dia do prazo.");
     }
-  } else if (plan.end) own("info", "end", [`Planejado termina em ${date(plan.end)}`], `Sem prazo. O planejado termina em ${date(plan.end)}.`);
-  else if (!item.end) own("info", "end", ["Sem prazo"], "Sem prazo.");
+  } else if (plan.end) add("info", `Sem prazo. O planejado termina em ${date(plan.end)}.`);
+  else if (!item.end) add("info", "Sem prazo.");
   if (item.start && plan.start) {
     const early = diffDays(plan.start, dayOf(item.start));
-    if (early > 0) own("warn", "start", [`Planejado começa ${days(early)} antes`], `O planejado começa ${days(early)} antes do início marcado.`);
+    if (early > 0) add("warn", `O planejado começa ${days(early)} antes do início marcado.`);
     else if (-early >= GAP_DAYS && plan.start > today) add("info", `Nada planejado nos primeiros ${days(-early)}.`);
   }
   if (plan.undated) add("warn", `${count(plan.undated, "item sem data", "itens sem data")}: ${plan.undated === 1 ? "não entra" : "não entram"} nesta conta de prazo.`);

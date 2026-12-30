@@ -39,17 +39,16 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
   const prepared = new Map<QueryController, () => void>();
   /** O que vale para a base inteira, e não só para a visualização aberta. */
   const prepare = (controller: QueryController) => {
-    // bases fechadas não avisam: saem quando outra abre
-    for (const [c, stop] of prepared)
-      if (c !== controller && !(c as NativeController).viewHeaderEl.isConnected) {
-        stop();
-        prepared.delete(c);
-      }
     const c = controller as NativeController;
     if (prepared.has(c)) return;
     const stops = [offerOnlyOurViews(app, c, own, TABLE_VIEW, newViewOrder, (type) => newViewGroups(type, plugin.ownStatuses()))];
     if (canRememberView(c)) stops.push(rememberView(plugin, c));
     prepared.set(c, () => stops.forEach((stop) => stop()));
+    // fechada a base, nada daqui pode segurar a tela dela na memória
+    c.register(() => {
+      prepared.get(c)?.();
+      prepared.delete(c);
+    });
   };
   part.register(() => prepared.forEach((stop) => stop()));
 

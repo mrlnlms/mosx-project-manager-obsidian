@@ -1,58 +1,33 @@
-// O que o Cronograma diz do item, em frases. No painel, tudo num callout; no hub, os avisos do item ao lado das propriedades e os do que está dentro na Visão geral.
+// O que o Cronograma diz do item, em frases. No painel, num callout; no hub, na propriedade Avisos.
 import { setIcon } from "obsidian";
 import type WorkItemsPlugin from "../main";
-import { insights, type Insight, type NoticePlace } from "../model/insights";
+import { insights, type Insight } from "../model/insights";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
-import { partTitle, type Fold } from "./item-summary";
+import type { Fold } from "./item-summary";
 
 export const INSIGHT_ICONS: Record<Insight["tone"], string> = { bad: "circle-alert", warn: "triangle-alert", good: "circle-check", info: "info" };
 /** O tipo de callout, que dá a cor. */
 const CALLOUTS: Record<Insight["tone"], string> = { bad: "error", warn: "warning", good: "success", info: "info" };
 
-/** Os que falam do que está dentro do item; os dele ficam ao lado de cada propriedade. */
-function insideOnly(list: Insight[]): Insight[] {
-  return list.filter((i) => !i.own && !i.empty);
-}
-
-/** Na Visão geral: só o que é de dentro. */
-export function renderInside(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, today: string): void {
-  const list = insideOnly(insights(plugin.store.index, item, today));
-  if (!list.length) return;
-  partTitle(parent, "Leitura do cronograma");
-  fillInsights(parent.createEl("ul", { cls: "wi-insight-list" }), list, plugin);
-}
-
-const isProblem = (i: Insight) => i.tone === "bad" || i.tone === "warn";
-
-/** Quantos problemas há dentro do item. */
-export function problemsInside(plugin: WorkItemsPlugin, item: Item, today: string): number {
-  return insideOnly(insights(plugin.store.index, item, today)).filter(isProblem).length;
-}
-
-/** Os avisos do próprio item, cada um ao lado da propriedade de que fala. `brief`: o problema mais urgente, para quando elas estão recolhidas. */
-export function propertyNotices(item: Item, plugin: WorkItemsPlugin, today: string): { beside(at: NoticePlace, value: HTMLElement): void; brief(parent: HTMLElement): void } {
-  const list = insights(plugin.store.index, item, today).filter((i) => i.own);
-  const line = (box: HTMLElement, { tone, text, own }: Insight, links: boolean) => {
-    const el = box.createSpan({ cls: `wi-insight wi-prop-notice mod-${tone}`, attr: { "aria-label": text.map((t) => (typeof t === "string" ? t : t.title)).join("") } });
-    setIcon(el.createSpan({ cls: "wi-insight-icon" }), INSIGHT_ICONS[tone]);
-    fillWords(el.createSpan(), own?.text ?? text, links ? plugin : null);
-  };
+/** Os avisos como uma propriedade do item. `brief`: o problema mais urgente, para quando elas estão recolhidas. null: nada a dizer. */
+export function noticesProperty(item: Item, plugin: WorkItemsPlugin, today: string): { fill(value: HTMLElement): void; brief(parent: HTMLElement): void } | null {
+  // a página já mostra que não há nada dentro
+  const list = insights(plugin.store.index, item, today).filter((i) => !i.empty);
+  if (!list.length) return null;
   return {
-    beside: (at, value) => {
-      const here = list.filter((i) => i.own?.at === at);
-      if (!here.length) return;
-      const box = value.createDiv({ cls: "wi-prop-notices" });
-      for (const i of here) line(box, i, true);
-    },
+    fill: (value) => fillInsights(value.createEl("ul", { cls: "wi-insight-list" }), list, plugin),
     brief: (parent) => {
-      const worst = list.find(isProblem);
-      if (worst) line(parent, worst, false);
+      const worst = list.find((i) => i.tone === "bad" || i.tone === "warn");
+      if (!worst) return;
+      const el = parent.createSpan({ cls: `wi-insight mod-${worst.tone}` });
+      setIcon(el.createSpan({ cls: "wi-insight-icon" }), INSIGHT_ICONS[worst.tone]);
+      fillWords(el.createSpan(), worst.text, null);
     },
   };
 }
 
-/** Num callout que recolhe, com tudo: os do item e os do que está dentro. */
+/** Num callout que recolhe. */
 export function renderInsights(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, today: string, state: Fold): void {
   const list = insights(plugin.store.index, item, today);
   if (!list.length) return;

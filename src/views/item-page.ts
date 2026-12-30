@@ -1,5 +1,5 @@
 // A página de um item, com os campos e as visualizações do que há dentro. Fica no painel lateral, que sem item mostra a tela inicial (item-home.ts), ou no hub.
-import { Component, parseYaml, setIcon, type EventRef, type WorkspaceLeaf } from "obsidian";
+import { Component, parseYaml, setIcon, type App, type EventRef, type WorkspaceLeaf } from "obsidian";
 import { iconOf, isFixed } from "../bases/hub-offline";
 import { HubScreen } from "../bases/hub-screen";
 import { HubTabs, type HubTab } from "../bases/hub-tabs";
@@ -14,7 +14,7 @@ import { createNote, noteFile } from "../notes/promote";
 import { openNote } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
 import { renderHome, type HomeState } from "./item-home";
-import { problemsInside, propertyNotices, renderInside, renderInsights } from "./item-insights";
+import { noticesProperty, renderInsights } from "./item-insights";
 import { renderSummary, type Fold, type SummaryState } from "./item-summary";
 import { emptyState, fmtRange, menuButton, orphanMark, statusLabel, type MenuContext } from "./shared";
 
@@ -22,6 +22,45 @@ import { emptyState, fmtRange, menuButton, orphanMark, statusLabel, type MenuCon
 function scrollTo(page: HTMLElement, top: number): void {
   page.scrollTop = top;
   page.win.requestAnimationFrame(() => (page.scrollTop = top));
+}
+
+/** Partes recolhidas: continuam assim nos outros itens e ao reabrir o Obsidian. */
+function savedFold(app: App, part: string): Fold {
+  const key = `work-items-panel-closed-${part}`;
+  const fold: Fold = { closed: app.loadLocalStorage(key) === true, changed: () => app.saveLocalStorage(key, fold.closed || null) };
+  return fold;
+}
+
+/** Clique, Enter ou espaço em `head` recolhe ou abre; `show` é chamado a cada mudança. */
+function folds(head: HTMLElement, arrow: HTMLElement, state: Fold, show: (closed: boolean) => void): void {
+  const draw = () => {
+    for (const el of [head, arrow]) el.toggleClass("is-collapsed", state.closed);
+    head.setAttr("aria-expanded", String(!state.closed));
+  };
+  const toggle = () => {
+    state.closed = !state.closed;
+    state.changed?.();
+    draw();
+    show(state.closed);
+  };
+  head.addEventListener("click", toggle);
+  head.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    toggle();
+  });
+  draw();
+}
+
+/** Título de uma parte da página, como o das propriedades de uma nota. `brief` só fica à vista com ela recolhida. */
+function foldHead(parent: HTMLElement, title: string, state: Fold, show: (closed: boolean) => void): { head: HTMLElement; brief: HTMLElement } {
+  const head = parent.createDiv({ cls: "metadata-properties-heading", attr: { role: "button", tabindex: "0", "data-wi-key": `fold:${title}` } });
+  const arrow = head.createDiv({ cls: "collapse-indicator collapse-icon" });
+  setIcon(arrow, "right-triangle");
+  head.createDiv({ cls: "metadata-properties-title", text: title });
+  const brief = head.createSpan({ cls: "wi-props-brief" });
+  folds(head, arrow, state, show);
+  return { head, brief };
 }
 
 class ItemBlock extends LiveBlock {
@@ -37,15 +76,10 @@ class ItemBlock extends LiveBlock {
 
   private readonly menu: MenuContext = { plugin: this.plugin, config: { new_type: "task" } };
 
-  /** Partes recolhidas: continuam assim nos outros itens e ao reabrir o Obsidian. */
-  private readonly fold = (part: string): Fold => {
-    const { app } = this.plugin;
-    const key = `work-items-panel-closed-${part}`;
-    const fold: Fold = { closed: app.loadLocalStorage(key) === true, changed: () => app.saveLocalStorage(key, fold.closed || null) };
-    return fold;
-  };
+  private readonly fold = (part: string): Fold => savedFold(this.plugin.app, part);
   private readonly props = this.fold(this.inPanel ? "props" : "row");
   private readonly insights = this.fold("insights");
+  private readonly notes = this.fold("notes");
   private readonly summary: SummaryState = Object.assign(this.fold("items"), { open: new Map<string, boolean>() });
 
   readonly home: HomeState = { open: new Map(), closedShown: new Set(), draft: null };
@@ -70,7 +104,7 @@ class ItemBlock extends LiveBlock {
       return;
     }
     const { inPanel } = this;
-    const notices = inPanel ? null : propertyNotices(item, this.plugin, formatDate(new Date()));
+    const notices = inPanel ? null : noticesProperty(item, this.plugin, formatDate(new Date()));
     renderItemFields(el, item, this.plugin, this.drawing, {
       besideTitle: (row) => {
         if (!inPanel) row.querySelector(".wi-item-title")?.addClass("inline-title");
@@ -80,7 +114,7 @@ class ItemBlock extends LiveBlock {
       props: (parent) => {
         return this.propsBox(parent, [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · "), notices?.brief);
       },
-      beside: notices?.beside,
+      notices: notices?.fill,
       aboveDescription: (parent) => {
         if (inPanel) {
           const today = formatDate(new Date());
@@ -105,44 +139,38 @@ class ItemBlock extends LiveBlock {
 
   /** A caixa das propriedades de uma nota, com o título que recolhe; `brief` e `more` ficam à vista com ela recolhida. */
   private propsBox(parent: HTMLElement, brief: string, more?: (parent: HTMLElement) => void): HTMLElement {
-    const state = this.props;
     const box = parent.createDiv({ cls: "metadata-container wi-note-props" });
-    const head = box.createDiv({ cls: "metadata-properties-heading", attr: { role: "button", tabindex: "0", "data-wi-key": "fold:Propriedades" } });
-    const arrow = head.createDiv({ cls: "collapse-indicator collapse-icon" });
-    setIcon(arrow, "right-triangle");
-    head.createDiv({ cls: "metadata-properties-title", text: "Propriedades" });
-    const short = head.createSpan({ cls: "wi-props-brief" });
+    const { head, brief: short } = foldHead(box, "Propriedades", this.props, (closed) => {
+      box.toggleClass("is-collapsed", closed);
+      body.toggleClass("wi-hidden", closed);
+    });
     short.createSpan({ text: brief });
     more?.(short);
     const body = box.createDiv({ cls: "metadata-content" });
-    const show = () => {
-      for (const el of [box, head, arrow]) el.toggleClass("is-collapsed", state.closed);
-      head.setAttr("aria-expanded", String(!state.closed));
-      body.toggleClass("wi-hidden", state.closed);
-    };
-    const toggle = () => {
-      state.closed = !state.closed;
-      show();
-      state.changed?.();
-    };
-    head.addEventListener("click", toggle);
+    box.toggleClass("is-collapsed", this.props.closed);
+    body.toggleClass("wi-hidden", this.props.closed);
     head.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") toggle();
-      else if (e.key === "ArrowDown" && !state.closed) {
-        e.preventDefault();
-        body.querySelector<HTMLElement>(".metadata-property")?.focus();
-      }
+      if (e.key !== "ArrowDown" || this.props.closed) return;
+      e.preventDefault();
+      body.querySelector<HTMLElement>(".metadata-property")?.focus();
     });
-    show();
     return body;
   }
 
-  /** O alto da descrição no hub: uma aba como as das visualizações, que ficam embaixo dela, com os botões da nota na mesma linha. */
+  /** O alto da descrição no hub: uma aba como as das visualizações, que recolhe o texto, com os botões da nota na mesma linha. */
   private noteHead(parent: HTMLElement, item: Item): void {
     const box = parent.createDiv({ cls: "wi-hub-tabs wi-note-head" });
-    const tab = box.createDiv({ cls: "wi-hub-tab is-active wi-note-tab", attr: { role: "heading", "aria-level": "2" } });
+    const tab = box.createDiv({ cls: "wi-hub-tab wi-note-tab", attr: { role: "button", tabindex: "0", "data-wi-key": "fold:Notas" } });
+    const arrow = tab.createDiv({ cls: "collapse-indicator collapse-icon" });
+    setIcon(arrow, "right-triangle");
     setIcon(tab.createSpan({ cls: "wi-btn-icon" }), "notebook-pen");
     tab.createSpan({ text: "Notas" });
+    const show = (closed: boolean) => {
+      tab.toggleClass("is-active", !closed);
+      this.containerEl.toggleClass("wi-notes-closed", closed);
+    };
+    folds(tab, arrow, this.notes, show);
+    show(this.notes.closed);
     const bar = box.createDiv({ cls: "wi-note-actions" });
     this.noteActions(item, (icon, text, run) => {
       const b = bar.createDiv({ cls: "text-icon-button tappable", attr: { role: "button", tabindex: "0" } });
@@ -174,7 +202,7 @@ class ItemBlock extends LiveBlock {
   }
 }
 
-/** A aba Visão geral: o que está dentro do item e o que o cronograma diz disso, lado a lado. */
+/** A aba Visão geral: a árvore do que está dentro do item. */
 class OverviewBlock extends LiveBlock {
   itemId: string | null = null;
   private readonly menu: MenuContext = { plugin: this.plugin, config: { new_type: "task" } };
@@ -187,16 +215,14 @@ class OverviewBlock extends LiveBlock {
   protected draw(el: HTMLElement): void {
     const item = this.itemId && this.plugin.store.get(this.itemId);
     if (!item) return;
-    const today = formatDate(new Date());
-    const row = el.createDiv({ cls: "wi-overview" });
-    const part = () => row.createDiv({ cls: "wi-overview-part" });
-    renderSummary(part(), item, this.menu, today, this.items, true);
-    renderInside(part(), item, this.plugin, today);
-    if (!row.querySelector(".wi-summary")) emptyState(el, "Nada dentro deste item ainda. Para criar, use o New das outras abas.");
+    const box = el.createDiv({ cls: "wi-overview" });
+    renderSummary(box, item, this.menu, formatDate(new Date()), this.items, true);
+    if (!box.querySelector(".wi-summary")) emptyState(el, "Nada dentro deste item ainda. Para criar, use o New das outras abas.");
   }
 }
 
 const OVERVIEW = "Visão geral";
+const countInside = (n: number) => (n === 1 ? "1 item" : `${n || "nenhum"} ${n ? "itens" : "item"}`);
 /** Neste aparelho: os itens em que o usuário mostrou (true) ou escondeu (false) as visualizações. */
 const VIEWS_KEY = "work-items-page-views";
 
@@ -205,7 +231,7 @@ export interface PageHost {
   leaf: WorkspaceLeaf;
   /** O começo do caminho, para onde se volta sem item. */
   home: string;
-  /** Estreita: sem item, a tela inicial; com um, o que está dentro dele e a leitura do cronograma entre os campos. No hub, os dois ficam na aba Visão geral. */
+  /** Estreita: sem item, a tela inicial; com um, o que está dentro dele e a leitura do cronograma entre os campos. No hub, um fica na aba Visão geral e a outra é uma propriedade. */
   inPanel: boolean;
   open(id: string | null): void;
   /** Redesenhada, com ou sem um item. */
@@ -217,6 +243,9 @@ export class ItemPage extends Component {
   readonly block: ItemBlock;
   /** Embaixo dos campos: as visualizações do hub, só com o que está dentro do item. */
   private readonly tabs: HubTabs;
+  /** Só no hub: o título que recolhe as visualizações. */
+  private readonly viewsHead: { el: HTMLElement; brief: HTMLElement } | null = null;
+  private readonly fold: Fold;
   private readonly screenEl: HTMLElement;
   /** Montada no primeiro item aberto e reaproveitada nos outros. */
   screen: HubScreen | null = null;
@@ -248,10 +277,13 @@ export class ItemPage extends Component {
     super();
     el.addClass("wi-item-view");
     this.path = el.createDiv();
+    this.fold = host.inPanel ? { closed: false } : savedFold(plugin.app, "views");
     const body = el.createDiv();
     this.block = new ItemBlock(body, plugin, host.inPanel);
     if (!host.inPanel) {
       this.more = el.createDiv({ cls: "wi-note-more" });
+      const box = el.createDiv({ cls: "wi-views-head" });
+      this.viewsHead = { el: box, brief: foldHead(box, "Visualizações", this.fold, () => this.unfolded()).brief };
       this.overview = new OverviewBlock(el.createDiv({ cls: "wi-panel-overview" }), plugin);
     }
     this.screenEl = el.createDiv({ cls: "wi-panel-screen" });
@@ -329,11 +361,18 @@ export class ItemPage extends Component {
     const { [id]: _, ...others } = this.choices;
     this.plugin.app.saveLocalStorage(VIEWS_KEY, on === this.hasInside(id) ? others : { ...others, [id]: on });
     this.seen = on;
+    if (on && this.fold.closed) this.viewsHead?.el.querySelector<HTMLElement>("[role=button]")?.click();
     this.start();
     this.draw();
     this.followTab();
     const next = on ? this.tabs.active?.querySelector<HTMLElement>("button") : this.more?.querySelector<HTMLElement>("[role=button]");
     next?.focus({ preventScroll: true });
+  }
+
+  /** Recolhidas ou abertas pelo título. */
+  private unfolded(): void {
+    this.draw();
+    this.followTab();
   }
 
   private start(): void {
@@ -344,7 +383,7 @@ export class ItemPage extends Component {
 
   /** A tela, que é a mesma para todos os itens, passa para a aba aberta. */
   private followTab(): void {
-    if (this.block.itemId && this.viewsShown && !this.atOverview) this.screen?.pick(this.active);
+    if (this.block.itemId && this.viewsShown && !this.fold.closed && !this.atOverview) this.screen?.pick(this.active);
   }
 
   /** As abas. O Início fica de fora: o resumo é a Visão geral ou, no painel, já está acima. */
@@ -406,12 +445,16 @@ export class ItemPage extends Component {
     this.host.drawn?.(!!item);
     const shown = !!item && this.viewsShown;
     this.seen = shown;
-    this.screenEl.toggleClass("wi-hidden", !shown || this.atOverview);
-    this.overview?.containerEl.toggleClass("wi-hidden", !shown || !this.atOverview);
-    this.tabs.el.toggleClass("wi-hidden", !shown);
+    const open = shown && !this.fold.closed;
+    this.viewsHead?.el.toggleClass("wi-hidden", !shown);
+    this.screenEl.toggleClass("wi-hidden", !open || this.atOverview);
+    this.overview?.containerEl.toggleClass("wi-hidden", !open || !this.atOverview);
+    this.tabs.el.toggleClass("wi-hidden", !open);
     this.more?.toggleClass("wi-hidden", !item || shown);
     if (item && !shown) this.drawMore(item);
     if (!item || !shown) return;
+    this.viewsHead?.brief.setText(countInside(store.index.subtree(item.id).length));
+    if (!open) return;
     this.showInside(item.id);
     this.tabs.draw(this.hubViews(), this.active);
     if (this.tabs.active && !this.atOverview) this.screen?.followForm(this.tabs.active);
@@ -421,9 +464,7 @@ export class ItemPage extends Component {
     const { more } = this;
     if (!more) return;
     const inside = this.plugin.store.index.subtree(item.id).length;
-    const problems = problemsInside(this.plugin, item, formatDate(new Date()));
-    const warned = problems ? ` · ${problems === 1 ? "1 aviso" : `${problems} avisos`}` : "";
-    const text = !inside ? "Mostrar visualizações" : `Mostrar ${inside === 1 ? "1 item" : `${inside} itens`}${warned}`;
+    const text = !inside ? "Mostrar visualizações" : `Mostrar ${countInside(inside)}`;
     // o botão continua o mesmo: sair da descrição para clicar nele grava e redesenha
     let label = more.querySelector(".text-button-label");
     if (!label) {

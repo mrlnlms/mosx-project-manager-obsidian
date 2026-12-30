@@ -92,17 +92,13 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   // os grupos recolhidos do hub ficam no aparelho, não na configuração, e o hub do teste usa os mesmos
   const FOLDS = "bases-group-fold-work-items/hub.base";
   const folds = app.loadLocalStorage(FOLDS);
-  app.saveLocalStorage(FOLDS, null);
   const back = app.workspace.activeLeaf;
-  // com a barra lateral larga, as tabelas do teste não teriam lugar para todas as colunas
   const WIDTH = "work-items-panel-width";
   const side = { dock: app.workspace.rightSplit, size: app.workspace.rightSplit.size, saved: app.loadLocalStorage(WIDTH) };
   const setSide = (size) => {
     side.dock.setSize(size);
     if (plugin.panelWidth.shown) plugin.panelWidth.shown.size = size;
   };
-  setSide(Math.min(side.size, 300));
-  // recolhidas, as partes do painel esconderiam os campos que o teste procura
   const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights" };
   const folded = Object.fromEntries(Object.entries(FOLD).map(([part, key]) => [part, app.loadLocalStorage(key)]));
   const setFolds = (to) => {
@@ -111,11 +107,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       for (const l of app.workspace.getLeavesOfType("work-items-item")) if (l.view.page) l.view.page.block[part].closed = to[part] === true;
     }
   };
-  setFolds({});
   // o painel volta ao item em que estava, e não fica num da amostra
   const panels = app.workspace.getLeavesOfType("work-items-item").map((l) => ({ l, state: l.getViewState() }));
   let leaf = null;
   let root = null;
+  /** O que o teste troca no app, para desfazer no fim. */
+  const undo = [];
   const show = async (view) => {
     const file = await until(`nota ${view}`, () => app.vault.getFileByPath(`${DIR}/${view}.md`), 8000);
     await leaf.openFile(file, { state: { mode: "preview" } });
@@ -153,6 +150,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   };
 
   try {
+    // o que muda no app do usuário fica aqui dentro: volta ao que era mesmo que algo quebre
+    app.saveLocalStorage(FOLDS, null);
+    // com a barra lateral larga, as tabelas do teste não teriam lugar para todas as colunas
+    setSide(Math.min(side.size, 300));
+    // recolhidas, as partes do painel esconderiam os campos que o teste procura
+    setFolds({});
     plugin.saveData = async () => {};
     plugin.hub = null;
     plugin.tables = {};
@@ -165,6 +168,16 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     const store = plugin.store;
     leaf = app.workspace.getLeaf("tab");
     app.workspace.setActiveLeaf(leaf, { focus: true });
+
+    // Aberto e fechado no mesmo instante, um menu do Bases liga o ouvinte do "clique fora" depois de fechar e nunca o
+    // tira: a tela inteira ficaria na memória do app, e dezenas de rodadas o deixariam lento.
+    await leaf.openFile(await until("base", () => app.vault.getFileByPath(`${DIR}/itens.base`), 8000));
+    const menus = Object.getPrototypeOf((await until("menus do Bases", () => leaf.view.controller?.viewMenu?.toolbarItem?.menu)));
+    const { registerOnClickOutside } = menus;
+    menus.registerOnClickOutside = function () {
+      if (this._isOpen) registerOnClickOutside.call(this);
+    };
+    undo.push(() => (menus.registerOnClickOutside = registerOnClickOutside));
 
     for (const v of VIEWS)
       await check(`${v}: desenha a amostra`, async () => {
@@ -3024,19 +3037,13 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await at(PROJECT);
         const tab = (text) => [...page.querySelectorAll(".wi-hub-tab-name")].find((b) => b.textContent === text);
         await until("abas", () => [...page.querySelectorAll(".wi-hub-tab-name")].map((b) => b.textContent).join() === "Visão geral,Tabela,Cronograma,Calendário,Quadro");
-        // a Visão geral traz os itens e a leitura; as propriedades ficam sozinhas no alto
+        // a Visão geral traz a árvore; os avisos são uma propriedade
         tab("Visão geral").click();
         const overview = page.querySelector(".wi-panel-overview");
-        const parts = () => [...overview.querySelectorAll(".wi-overview-part")].filter((p) => p.isShown());
-        await until("visão geral", () => overview.isShown() && !page.querySelector(".wi-panel-screen").isShown() && parts().length === 2);
-        assert(parts().map((p) => p.querySelector(".wi-part-title > span:not(.wi-type-icon, .tree-item-flair)").textContent).join() === `${store.get(PROJECT).title},Leitura do cronograma`, "faltam partes na Visão geral");
-        // as larguras de aba larga e estreita, sem depender da janela de quem roda
-        const lined = (els) => new Set(els.map((x) => Math.round(x.getBoundingClientRect().top))).size;
+        await until("visão geral", () => overview.isShown() && !page.querySelector(".wi-panel-screen").isShown() && overview.querySelector(".wi-part-title"));
+        assert(overview.querySelector(".wi-part-title > span:not(.wi-type-icon, .tree-item-flair)").textContent === store.get(PROJECT).title && !overview.querySelector(".wi-insight"), "a Visão geral não é só a árvore do projeto");
+        assert(page.querySelector('.metadata-property:last-child[data-property-key="notices"] .wi-insight')?.isShown(), "o projeto não tem a propriedade Avisos");
         try {
-          for (const [width, side] of [[1000, true], [500, false]]) {
-            page.style.cssText = `flex: none; width: ${width}px; height: 100%`;
-            assert((lined(parts()) === 1) === side, `com ${width}px: ${lined(parts())} linhas`);
-          }
           // título, propriedades e notas na coluna das notas, conforme a opção do Obsidian
           page.style.cssText = "flex: none; width: 1400px; height: 100%";
           const readable = app.vault.getConfig("readableLineLength");
@@ -3152,11 +3159,11 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await sleep(300);
         assert(tabs().isShown(), "excluir o último item tirou as visualizações da frente");
         await at(PROJECT);
-        const own = () => [...page.querySelectorAll(".wi-prop-notice")].map((n) => n.textContent).join();
+        const own = () => [...page.querySelectorAll('[data-property-key="notices"] .wi-insight')].map((n) => n.textContent).join();
         const before = own();
         close().click();
-        assert(note() && more().textContent .startsWith(`Mostrar ${store.index.subtree(PROJECT).length} itens · `) && / \d+ avisos?$/.test(more().textContent), `botão do projeto: ${more().textContent}`);
-        assert(own() === before && !page.querySelector(".wi-block:not(.wi-panel-overview) .wi-insight-list"), "os avisos do projeto mudaram com as visualizações escondidas");
+        assert(note() && more().textContent === `Mostrar ${store.index.subtree(PROJECT).length} itens`, `botão do projeto: ${more().textContent}`);
+        assert(own() && own() === before, "os avisos do projeto mudaram com as visualizações escondidas");
         await at(task.id);
         assert(note(), "o item voltou a ficar vazio, mas não abriu só como nota");
         await at(PROJECT);
@@ -3170,7 +3177,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         store.remove(task.id);
       }
     });
-    await check("hub: o aviso do item fica ao lado da propriedade de que fala, e no resumo com elas recolhidas", async () => {
+    await check("hub: os avisos são uma propriedade, que some sem eles e fica no resumo com elas recolhidas", async () => {
       await openHub();
       const page = leaf.view.contentEl.querySelector(".wi-hub-page");
       const [y, m, d] = [new Date().getFullYear(), new Date().getMonth(), new Date().getDate()];
@@ -3178,28 +3185,74 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const pre = store.create({ type: "task", title: "Smoke antes", start: day(-9), end: day(-2) });
       const late = store.create({ type: "task", title: "Smoke atrasada", start: day(-5), end: day(-3), status: "doing" });
       store.addDependency(late.id, pre.id);
-      const at = (key) => page.querySelector(`[data-property-key="${key}"] .wi-prop-notices`);
+      const notices = () => page.querySelector('[data-property-key="notices"]');
+      const says = () => [...(notices()?.querySelectorAll(".wi-insight") ?? [])].map((n) => n.textContent).join(" ");
       const fold = () => page.querySelector(".metadata-properties-heading");
       const closed = () => fold().getAttribute("aria-expanded") === "false";
       let wasClosed = false;
       try {
         await leaf.view.openItem(late.id);
-        await until("avisos nas propriedades", () => page.querySelector(".wi-item-title")?.value === late.title && at("end") && at("depends"));
+        await until("avisos nas propriedades", () => page.querySelector(".wi-item-title")?.value === late.title && notices());
         wasClosed = closed();
         if (wasClosed) fold().click();
-        assert(at("end").textContent === "Venceu há 3 dias" && at("depends").textContent === "Smoke antes termina depois do início" && !at("start") && !at("status"), [...page.querySelectorAll(".wi-prop-notice")].map((n) => n.textContent).join());
-        const box = (x) => x.getBoundingClientRect();
-        assert(box(at("end")).left > box(page.querySelector('[data-property-key="end"] .date-input')).right, "o aviso não está ao lado da data");
+        assert(says() === "O prazo venceu há 3 dias. Começa antes de Smoke antes terminar.", says());
         fold().click();
-        assert(page.querySelector(".wi-props-brief .wi-prop-notice")?.isShown() && !at("end").isShown(), "recolhidas, o aviso sumiu");
+        assert(page.querySelector(".wi-props-brief .wi-insight")?.isShown() && !notices().isShown(), "recolhidas, o aviso sumiu");
         fold().click();
         store.update(late.id, { end: day(3) });
-        await until("o aviso acompanha a data", () => !at("end"));
+        await until("os avisos acompanham a data", () => says() === "Começa antes de Smoke antes terminar.");
+        store.removeDependency(late.id, pre.id);
+        await until("sem avisos, sem a propriedade", () => !notices());
       } finally {
         if (wasClosed && !closed()) fold().click();
         await leaf.view.openItem?.(null);
         store.remove(late.id);
         store.remove(pre.id);
+      }
+    });
+    await check("hub: as visualizações ficam na margem das notas e se recolhem pelo título, como as propriedades; a aba Notas recolhe o texto", async () => {
+      await openHub();
+      const page = leaf.view.contentEl.querySelector(".wi-hub-page");
+      const title = () => page.querySelector(".wi-views-head .metadata-properties-heading");
+      const notes = () => page.querySelector(".wi-note-tab");
+      const tabs = () => page.querySelector(".wi-hub-tabs:not(.wi-note-head)");
+      const press = (el, key) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      const at = (id) => until(`página de ${id}`, () => leaf.view.page.item === id && page.querySelector(".wi-item-title")?.value === store.get(id).title && title().isShown());
+      const keys = ["work-items-panel-closed-notes", "work-items-panel-closed-views", "work-items-page-views"];
+      const kept = keys.map((k) => app.loadLocalStorage(k));
+      try {
+        await leaf.view.openItem(PROJECT);
+        await at(PROJECT);
+        if (title().getAttribute("aria-expanded") === "false") title().click();
+        if (notes().getAttribute("aria-expanded") === "false") notes().click();
+        await until("abertas", () => tabs().isShown());
+        page.style.setProperty("--file-margins", "50px");
+        const inset = (el) => el.getBoundingClientRect().left - page.getBoundingClientRect().left;
+        assert(inset(tabs()) === 50 && page.getBoundingClientRect().right - tabs().getBoundingClientRect().right >= 50, `abas a ${inset(tabs())}px da borda, com a margem em 50`);
+        title().click();
+        const closed = () => !tabs().isShown() && !page.querySelector(".wi-panel-overview").isShown() && !page.querySelector(".wi-panel-screen").isShown();
+        assert(closed() && title().querySelector(".wi-props-brief").isShown() && title().textContent.endsWith(`${store.index.subtree(PROJECT).length} itens`), `não recolheu: ${title().textContent}`);
+        press(notes(), "Enter");
+        assert(!page.querySelector(".wi-desc").isShown() && page.querySelector(".wi-note-actions").isShown(), "as notas não recolheram, ou os botões sumiram");
+        await leaf.view.openItem(act);
+        await at(act);
+        assert(closed() && !page.querySelector(".wi-desc").isShown(), "o outro item não abriu recolhido");
+        press(title(), " ");
+        notes().click();
+        assert(tabs().isShown() && page.querySelector(".wi-desc").isShown(), "não abriu de volta");
+        // recolhidas e escondidas são coisas diferentes: mostrar sempre abre
+        title().click();
+        title().click();
+        tabs().querySelector(".wi-hub-tabs-close").click();
+        assert(!title().isShown(), "o título ficou sem as visualizações");
+        leaf.view.page.fold.closed = true;
+        page.querySelector(".wi-note-more [role=button]").click();
+        await until("abertas pelo botão", () => tabs().isShown());
+      } finally {
+        page.style.removeProperty("--file-margins");
+        leaf.view.page.fold.closed = false;
+        keys.forEach((k, i) => app.saveLocalStorage(k, kept[i]));
+        await leaf.view.openItem?.(null);
       }
     });
     await check("hub antigo continua abrindo", async () => {
@@ -3540,6 +3593,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     plugin.tables = real.tables;
     plugin.hub = real.hub;
     plugin.settings.hubViews = real.hubViews;
+    for (const back of undo) back();
     plugin.settings.itemPages = real.itemPages;
     app.saveLocalStorage(FOLDS, folds);
     setSide(side.size);

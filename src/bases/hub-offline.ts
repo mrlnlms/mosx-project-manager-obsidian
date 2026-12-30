@@ -1,5 +1,5 @@
 // O hub com o Bases desligado: mesma aparência e mesmas visualizações. O que é do Bases (tabela e botões da barra) dá lugar a um aviso.
-import { Component, Menu, parseYaml, setIcon, stringifyYaml } from "obsidian";
+import { Component, parseYaml, setIcon, stringifyYaml } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import type { Item } from "../model/types";
 import { newViewState, type ViewState } from "../views/shared";
@@ -13,6 +13,7 @@ import { TYPES_KEY, enterScope, hiddenTypes, inProject, noCounts, savedTypes, sc
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
 import { FIXED, HOME_TYPE, isHubHome } from "./templates";
+import { newMenu } from "../ui/menu";
 
 /** O mesmo das tabelas de itens no seletor do Bases. */
 const TABLE_ICON = "folder-kanban";
@@ -185,7 +186,7 @@ export class OfflineHub extends Component {
   }
 
   private openPicker(at: HTMLElement): void {
-    const menu = new Menu();
+    const menu = newMenu();
     const add = (v: SavedView) =>
       menu.addItem((m) =>
         m

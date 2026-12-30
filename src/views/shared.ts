@@ -1,5 +1,5 @@
 // Peças comuns às views.
-import { Menu, Notice, setIcon, type Component } from "obsidian";
+import { type Menu, Notice, setIcon, type Component } from "obsidian";
 import type { BoardGroup } from "../bases/columns";
 import type { BlockConfig, CalendarMode, Column } from "../blocks/config";
 import type { TableLayout } from "../blocks/table-layout";
@@ -11,6 +11,7 @@ import { newRowHeights, type RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
 import { addChild, confirmDelete, editItem, moveItem, openNote, pickDependency } from "../ui/actions";
+import { newMenu } from "../ui/menu";
 
 /** O quadro do hub e das bases, já com as escolhas de quem usa. */
 export interface BoardLayout {
@@ -315,7 +316,7 @@ export function menuButton(parent: HTMLElement, item: Item, ctx: MenuContext, ex
   const open = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const menu = new Menu();
+    const menu = newMenu();
     extra?.(menu);
     fillItemMenu(menu, item, ctx);
     menu.showAtMouseEvent(e);
@@ -338,7 +339,7 @@ export function attachContextMenu(el: HTMLElement, item: Item, ctx: MenuContext,
   el.addEventListener("contextmenu", (e) => {
     if ((e.target as HTMLElement).closest("input, select, textarea")) return;
     e.preventDefault();
-    const menu = new Menu();
+    const menu = newMenu();
     extra?.(menu);
     fillItemMenu(menu, item, ctx);
     menu.showAtMouseEvent(e);

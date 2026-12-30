@@ -50,17 +50,6 @@ describe("leitura do cronograma", () => {
     expect(say(c.id)).toContain("bad: Começa antes de “A” terminar.");
   });
 
-  it("os do próprio item têm lugar e versão curta; os de dentro, não", async () => {
-    const { store, p, task } = await project({ start: "2026-12-10", end: "2026-12-15" });
-    const a = task("A", "12-08", "12-16");
-    const c = task("C", "12-10", "12-20");
-    store.addDependency(c.id, a.id);
-    const places = (id: string) =>
-      insights(store.index, store.get(id)!, TODAY).map((i) => (i.own ? `${i.own.at}: ${i.own.text.map((t) => (typeof t === "string" ? t : t.title)).join("")}` : "dentro"));
-    expect(places(p.id).sort()).toEqual(["dentro", "dentro", "dentro", "end: Planejado passa 5 dias, por causa de C", "end: Venceu há 3 dias", "start: Planejado começa 2 dias antes"]);
-    expect(places(c.id).sort()).toEqual(["depends: A termina depois do início", "start: Devia ter começado há 8 dias"]);
-  });
-
   it("ritmo: atrás e adiantado", async () => {
     const { store, task, say } = await project({ start: "2026-12-08", end: "2026-12-27" });
     const all = ["1", "2", "3", "4"].map((n) => task(n, "12-18", "12-27", { status: "doing" }));

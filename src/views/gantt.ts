@@ -1,5 +1,5 @@
 // Gantt, com arrastar datas e desenhar dependências.
-import { Menu, setIcon } from "obsidian";
+import { setIcon } from "obsidian";
 import type { Zoom } from "../blocks/config";
 import { axisDates, dependencyConflict, dragDates, drawnDates, ganttSpan, withMargin, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
@@ -14,6 +14,7 @@ import { barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeTog
 import { LazyRows } from "./lazy";
 import { mark as markBar, markable } from "./mark";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
+import { newMenu } from "../ui/menu";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
 const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -622,7 +623,7 @@ export function drawDependencies(svg: SVGSVGElement, rows: PlacedRow[], ctx: Vie
       const title = g.createSvg("title");
       title.textContent = `${pre.title} → ${r.item.title}${conflict ? " (começa antes do pré-requisito terminar)" : ""}`;
       g.addEventListener("click", (e) => {
-        const menu = new Menu();
+        const menu = newMenu();
         menu.addItem((m) =>
           m
             .setTitle(`Remover dependência: ${pre.title} → ${r.item.title}`)

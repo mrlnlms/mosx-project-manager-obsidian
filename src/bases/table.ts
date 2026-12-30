@@ -1,5 +1,5 @@
 // Tabela do Bases com os itens do store: herda da tabela nativa e acrescenta hierarquia, botões e arraste.
-import { Menu, Notice, setIcon, type App, type BasesAllOptions, type BasesEntryGroup, type BasesPropertyId, type QueryController } from "obsidian";
+import { type Menu, Notice, setIcon, type App, type BasesAllOptions, type BasesEntryGroup, type BasesPropertyId, type QueryController } from "obsidian";
 import { parseConfig, type Column } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
 import { formatDate, parseDate } from "../model/dates";
@@ -24,6 +24,7 @@ import { tableColumnSize } from "./boards";
 import { Timeline } from "./timeline";
 import type { PlacedRow } from "../views/gantt";
 import { ItemSource, LABELS, labelsOf, type BaseStates } from "./source";
+import { newMenu } from "../ui/menu";
 
 export const TABLE_VIEW = "work-items-table";
 /** Largura da tabela no Cronograma, na configuração da visualização. */
@@ -606,7 +607,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         name === "status"
           ? plugin.statuses().map((s) => [s, statusLabel(s)])
           : ITEM_TYPES.filter((t) => plugin.store.index.typeChoices(item.id).includes(t)).map((t) => [t, TYPE_LABEL[t]]);
-      const menu = new Menu();
+      const menu = newMenu();
       for (const [value, label] of options)
         menu.addItem((m) =>
           m
@@ -864,7 +865,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       if (!entry || entry.wi.draft || (e.target as HTMLElement).closest(":focus")) return;
       e.preventDefault();
       e.stopPropagation();
-      const menu = new Menu();
+      const menu = newMenu();
       const sel = this.selection;
       const block = sel ? (this.data.groupedData[sel.groupIdx].entries.slice(sel.top, sel.bottom + 1) as ItemEntry[]).filter((x) => !x.wi.draft) : [];
       if (sel && block.includes(entry)) {

@@ -1,5 +1,5 @@
 // Quadro do hub e das bases: colunas por qualquer propriedade, cada uma com a sua rolagem, e faixas opcionais.
-import { Menu, setIcon } from "obsidian";
+import { type Menu, setIcon } from "obsidian";
 import { createIn, type BoardGroup } from "../bases/columns";
 import { boardOrder, canReach, doneOrder, isThere, placeOnBoard, type Target } from "../model/board";
 import { isOverdue, type Row } from "../model/query";
@@ -12,6 +12,7 @@ import { StatusesModal } from "../ui/statuses";
 import { DRAG_TYPE } from "./kanban";
 import { LazyRows } from "./lazy";
 import { attachContextMenu, creatableTypes, emptyState, fmtRange, guard, menuButton, noteButton, orphanMark, statusKey, typeIcon, type BoardLayout, type CardFields, type ViewContext } from "./shared";
+import { newMenu } from "../ui/menu";
 
 /** Onde dá para soltar e criar: uma coluna, ou o cruzamento dela com uma faixa. */
 interface Cell {
@@ -192,7 +193,7 @@ class Board {
 
   private columnMenu(column: BoardGroup): Menu {
     const { fold, toggle, edit, removeStatus } = this.board;
-    const menu = new Menu();
+    const menu = newMenu();
     menu.addItem((m) => m.setTitle("Recolher coluna").setIcon("chevrons-left-right-ellipsis").onClick(() => fold(column, true)));
     if (toggle) menu.addItem((m) => m.setTitle("Ocultar coluna").setIcon("eye-off").onClick(() => toggle(column, false)));
     const { columns, moveColumn, lanes, foldLanes } = this.board;

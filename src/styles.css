@@ -957,7 +957,7 @@
 .wi-note-props {
   margin-block-end: 0;
 }
-.wi-note-props .metadata-properties-heading {
+:is(.wi-note-props, .wi-views-head) > .metadata-properties-heading {
   display: inline-flex;
   align-items: baseline;
   gap: var(--size-4-2);
@@ -2228,7 +2228,6 @@
   overflow: hidden;
 }
 .view-content > .wi-hub-page {
-  container: wi-page / inline-size;
   overflow-y: auto;
 }
 
@@ -2301,6 +2300,46 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
 .wi-hub-page .wi-panel-head > :is(.wi-title-color, .wi-menu-btn, .wi-orphan) {
   margin-top: 0;
 }
+/* as visualizações ocupam a largura toda, com a margem que o Obsidian dá às notas */
+.wi-hub-page > :is(.wi-views-head, .wi-hub-tabs, .wi-panel-overview, .wi-panel-screen) {
+  margin-inline: var(--file-margins);
+}
+.wi-hub-page > .wi-panel-overview {
+  padding-inline: 0;
+}
+.wi-hub-page > .wi-hub-tabs {
+  margin-top: 0;
+  padding-inline: 0;
+}
+.wi-views-head {
+  flex: none;
+  margin-top: var(--size-4-4);
+  font-size: var(--font-text-size);
+  transform: translateX(calc(-1 * var(--size-4-1) * var(--direction, 1)));
+}
+/* a aba das notas recolhe o texto: a seta fica na margem, como a das propriedades */
+.wi-hub-page .wi-note-head {
+  overflow: visible;
+}
+.wi-note-tab {
+  position: relative;
+  cursor: var(--cursor);
+}
+.wi-note-tab .collapse-indicator {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--size-4-5));
+  opacity: 0;
+}
+.wi-note-tab:is(:hover, :focus-visible, .is-collapsed) .collapse-indicator {
+  opacity: 1;
+}
+.wi-note-tab:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: -2px;
+}
+.wi-notes-closed .wi-desc {
+  display: none;
+}
 /* a página só com a nota: o botão alinhado ao texto */
 .wi-note-more {
   flex: none;
@@ -2310,52 +2349,22 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   width: max-content;
   margin-inline-start: calc(-1 * var(--size-4-2));
 }
-/* os avisos do item, ao lado da propriedade de que falam; sem lugar, vão para a linha de baixo */
-.metadata-property-value:has(> .wi-prop-notices) {
-  flex-wrap: wrap;
-  align-items: flex-start;
+/* a propriedade Avisos: um por linha, o primeiro na altura do nome dela */
+.wi-props .metadata-property-value > .wi-insight-list {
+  padding: calc((var(--input-height) - 1lh) / 2) var(--size-4-2);
+  margin: 0;
+  color: var(--metadata-input-text-color);
+  font-size: var(--metadata-input-font-size);
 }
-.metadata-property-value:has(> .wi-prop-notices) > .wi-native-date {
-  min-height: var(--input-height);
-}
-.metadata-property-value:has(> .wi-prop-notices) > .wi-deps {
-  flex: 0 1 auto;
-}
-.wi-prop-notices {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: calc((var(--input-height) - 1lh) / 2) var(--size-4-2); /* a primeira linha na altura do valor */
-  font-size: var(--font-ui-small);
-  line-height: var(--line-height-tight);
-}
-.wi-prop-notice {
+.wi-props-brief > .wi-insight {
   gap: var(--size-4-1);
-  color: var(--text-muted);
 }
-.wi-prop-notice.mod-bad { color: var(--text-error); }
-.wi-prop-notice.mod-warn { color: var(--text-warning); }
-.wi-insight.wi-prop-notice.mod-good .wi-insight-icon { color: var(--text-muted); }
-.wi-insight.wi-prop-notice a { color: inherit; }
-/* Visão geral: os itens e a leitura do cronograma lado a lado */
+/* Visão geral: a árvore do que está dentro */
 .wi-overview {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--size-4-6);
   padding-block: var(--size-4-3) var(--size-4-6);
 }
-.wi-overview-part {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.wi-overview-part:empty {
-  display: none;
-}
-.wi-overview-part > .wi-summary {
+.wi-overview > .wi-summary {
   margin: 0;
-}
-.wi-overview .wi-insight-list {
-  padding-inline: 0;
 }
 .wi-part-title {
   display: flex;
@@ -2368,12 +2377,6 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
 }
 .wi-part-title .tree-item-flair {
   font-weight: var(--font-normal);
-}
-@container wi-page (max-width: 700px) {
-  .wi-overview {
-    flex-direction: column;
-    align-items: stretch;
-  }
 }
 /* a cor do projeto, ao lado do nome */
 .wi-title-color {
@@ -3213,7 +3216,7 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   font-size: var(--font-ui-smaller);
 }
 .wi-insights > .wi-insight-list,
-.wi-overview .wi-insight-list {
+.wi-props .wi-insight-list {
   display: flex;
   flex-direction: column;
   gap: var(--size-4-1);

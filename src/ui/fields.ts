@@ -1,7 +1,6 @@
 // Campos editáveis de um item (título, status, início, fim, descrição…): bloco `item` e painel lateral.
 import { setIcon, type Component } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
-import type { NoticePlace } from "../model/insights";
 import { moveSlot, suggestSlot } from "../model/slots";
 import { PROJECT_COLORS, type Item, type Slot } from "../model/types";
 import type WorkItemsPlugin from "../main";
@@ -190,7 +189,7 @@ function renderSlots(parent: HTMLElement, item: Item, { app, store }: WorkItemsP
   });
 }
 
-const PROPERTY_ICONS = { type: "shapes", status: "circle-dot", category: "text", start: "calendar", end: "calendar", slots: "clock", depends: "link" };
+const PROPERTY_ICONS = { type: "shapes", status: "circle-dot", category: "text", start: "calendar", end: "calendar", slots: "clock", depends: "link", notices: "bell" };
 
 /**
  * Uma linha com a estrutura das propriedades de uma nota: o desenho é o do Obsidian e do tema. O teclado também:
@@ -221,7 +220,7 @@ function propertyRow(list: HTMLElement, key: keyof typeof PROPERTY_ICONS, label:
       e.preventDefault();
       (to as HTMLElement).focus();
     };
-    if (["Enter", " ", "ArrowRight"].includes(e.key)) go(value.querySelector("input, select, button, [tabindex]"));
+    if (["Enter", " ", "ArrowRight"].includes(e.key)) go(value.querySelector("input, select, button, [tabindex], a[href]"));
     else if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) go(line.nextElementSibling);
     else if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) go(line.previousElementSibling);
   });
@@ -233,8 +232,8 @@ interface FieldSlots {
   besideTitle?: (row: HTMLElement) => void;
   /** Onde ficam os campos; ausente = logo abaixo do título. */
   props?: (parent: HTMLElement) => HTMLElement;
-  /** O que dizer ao lado do valor de uma propriedade. */
-  beside?: (key: NoticePlace, value: HTMLElement) => void;
+  /** O valor da propriedade Avisos, a última; ausente = sem ela. */
+  notices?: (value: HTMLElement) => void;
   aboveDescription?: (parent: HTMLElement) => void;
 }
 
@@ -273,27 +272,22 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   typeIcon(typeCell, item.type);
   typeCell.createSpan({ text: ` ${TYPE_LABEL[item.type]}` });
 
-  const status = row("status", "Status");
-  const sel = status.createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
+  const sel = row("status", "Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
   for (const s of plugin.statuses()) sel.createEl("option", { value: s, text: statusLabel(s) });
   sel.value = item.status;
   sel.addEventListener("change", () => {
     if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = cur().status;
   });
-  slots.beside?.("status", status);
 
   if (item.type === "project") renderCategory(row("category", "Categoria"), item, plugin);
 
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
-    const value = row(field, label);
-    dateInput(value, item, field, store, plugin.app);
-    slots.beside?.(field, value);
+    dateInput(row(field, label), item, field, store, plugin.app);
   }
   if (item.type === "task") renderSlots(row("slots", "Horários"), item, plugin);
 
-  const depends = row("depends", "Depende de");
-  renderDepends(depends, item, plugin, true);
-  slots.beside?.("depends", depends);
+  renderDepends(row("depends", "Depende de"), item, plugin, true);
+  slots.notices?.(row("notices", "Avisos"));
 
   slots.aboveDescription?.(parent);
 
