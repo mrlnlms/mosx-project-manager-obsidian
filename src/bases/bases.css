@@ -720,6 +720,14 @@
 .bases-toolbar .wi-hub-project .text-icon-button {
   max-width: 18em;
 }
+.wi-hub-kinds .bases-toolbar-menu-item-info-icon {
+  cursor: inherit;
+}
+.wi-hub-kind-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
 .wi-hub-blocked {
   overflow: hidden;
   color: var(--text-warning);

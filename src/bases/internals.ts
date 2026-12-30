@@ -4,7 +4,7 @@ import { BasesEntry, type App, type BasesEntryGroup, type BasesPropertyId, type 
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
 import { addButton } from "../views/draft";
-import type { HubScope } from "./scope";
+import type { HubScope, TypeCounts } from "./scope";
 import { FIXED, isHubHome } from "./templates";
 
 /** O que a nossa tabela sabe de cada linha, além do que o Bases guarda. */
@@ -42,10 +42,13 @@ export interface NativeController extends QueryController {
   hubScope?: () => HubScope;
   /** Nosso, posto pelo hub: recebe se há itens no recorte e o filtro escondeu todos. */
   hubBlocked?: (blocked: boolean) => void;
+  /** Nosso, posto pelo hub: recebe quantos itens de cada tipo passam no filtro, com os tipos escondidos. */
+  hubCounts?: (counts: TypeCounts) => void;
   app: App;
   sortMenu?: BarMenu;
   groupMenu?: BarMenu;
   propertyMenu?: BarMenu;
+  resultsMenu?: ResultsMenu;
   filterMenu?: { filterEditor?: { app: App; sections: { root: unknown }[] } };
   results: Map<TFile, BasesEntry>;
   errors: Set<string>;
@@ -80,6 +83,14 @@ export interface NativeController extends QueryController {
 /** Um botão da barra e o seu popover. */
 interface BarMenu {
   toolbarItem?: { containerEl: HTMLElement; setEnabled?(on: boolean): void };
+}
+
+/** O botão da contagem. A página dele também abre por dentro do "Display", no celular. */
+interface ResultsMenu {
+  toolbarItem: { button: { buttonEl: HTMLElement } };
+  isLimited: boolean;
+  createPage(menu: unknown): { containerEl: HTMLElement; display(): void };
+  updateQuery(...args: unknown[]): void;
 }
 
 export type BarButton = "sortMenu" | "groupMenu" | "propertyMenu";
@@ -294,6 +305,30 @@ export function moveView(c: NativeController, name: string, before: string | nul
   others.splice(at < 0 ? others.length : at, 0, view);
   query.views.splice(0, Infinity, ...others);
   query.save();
+}
+
+/** Põe uma parte nossa no alto do popover da contagem, que fica aceso com `partial`. Falso se o Bases mudou por dentro. */
+export function extendResults(c: NativeController, fill: (at: HTMLElement) => void, partial: () => boolean): boolean {
+  const menu = c.resultsMenu;
+  if (typeof menu?.createPage !== "function" || typeof menu.updateQuery !== "function" || !menu.toolbarItem?.button?.buttonEl) return false;
+  const create = menu.createPage.bind(menu);
+  menu.createPage = (host) => {
+    const page = create(host);
+    const display = page.display.bind(page);
+    page.display = () => {
+      display();
+      const at = createDiv({ cls: "bases-toolbar-section" });
+      page.containerEl.prepend(at);
+      fill(at);
+    };
+    return page;
+  };
+  const update = menu.updateQuery.bind(menu);
+  menu.updateQuery = (...args) => {
+    update(...args);
+    menu.toolbarItem.button.buttonEl.toggleClass("is-active", menu.isLimited || partial());
+  };
+  return true;
 }
 
 /** Com as abas no lugar do seletor, a lista de visualizações dele nunca aparece: voltar a ela fecha o popover. */

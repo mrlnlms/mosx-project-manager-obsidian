@@ -5,7 +5,7 @@ import type WorkItemsPlugin from "../main";
 import { OfflineHub, type OfflineReason } from "./hub-offline";
 import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
-import { atHubHome, basesEnabled, borrowBaseTab, enableBases, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
+import { atHubHome, basesEnabled, borrowBaseTab, enableBases, extendResults, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import type { WorkItemsSettings } from "../settings";
 import { TYPES_KEY, hiddenTypes, savedTypes } from "./scope";
 import { HOME_TYPE, hubBase, inHubOrder } from "./templates";
@@ -146,10 +146,11 @@ export class HubView extends ItemView {
     const hidden = () => (view()?.type === HOME_TYPE ? null : hiddenTypes(view()?.get(TYPES_KEY), view()?.type));
     c.hubScope = () => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
     const count = c.viewHeaderEl.querySelector<HTMLElement>(".bases-toolbar-result-count");
-    // "Itens" fica com os outros botões que mudam o que se vê
-    const sort = c.viewHeaderEl.querySelector<HTMLElement>(".bases-toolbar-sort-menu");
-    if (count) this.scopeBar = content.addChild(new HubScopeBar(this.plugin, (item, which) => (which === "types" ? (sort ?? count) : count).before(item), { hidden, show: (types) => view()?.set(TYPES_KEY, savedTypes(types, view()?.type ?? "")) }));
+    // os tipos ficam no popover da contagem do Bases
+    const inResults = extendResults(c, (at) => this.scopeBar?.fillTypes(at), () => !!hidden()?.size);
+    if (count) this.scopeBar = content.addChild(new HubScopeBar(this.plugin, (item) => count.before(item), { hidden, show: (types) => view()?.set(TYPES_KEY, savedTypes(types, view()?.type ?? "")) }, !inResults));
     c.hubBlocked = (blocked) => this.scopeBar?.warn(blocked);
+    c.hubCounts = (counts) => this.scopeBar?.count(counts);
     content.addChild(c);
     this.reload();
     this.select(this.plugin.hub?.view);

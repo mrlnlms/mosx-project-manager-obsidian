@@ -1534,14 +1534,17 @@ async function inApp(DIR, VIEWS, PROJECT) {
       h.selectView("Tabela");
       assert(bar().includes("sort"), "a Tabela ficou sem a barra");
     });
-    await check("hub: Projeto vale em todas as visualizações e Itens só na aberta, junto com o filtro; o item novo nasce no projeto", async () => {
+    await check("hub: Projeto vale em todas as visualizações e os tipos, no popover da contagem, só na aberta, junto com o filtro; o item novo nasce no projeto", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
       const h = leaf.view.tab.controller;
       const all = store.index.all();
       const inside = all.filter((i) => store.index.projectOf(i.id)?.id === PROJECT);
       const pop = () => document.querySelector(".wi-hub-pop");
-      const button = (which) => el.querySelector(`.wi-hub-${which} .text-icon-button`);
+      const button = (which) => el.querySelector(which === "types" ? ".bases-toolbar-result-count .text-icon-button" : `.wi-hub-${which} .text-icon-button`);
+      const kinds = () => document.querySelector(".wi-hub-kinds");
+      const kindCounts = () => [...kinds().querySelectorAll(".wi-hub-kind-count")].map((n) => Number(n.textContent)).join();
+      const perKind = (list) => ["project", "activity", "meeting", "task"].map((t) => list.filter((i) => i.type === t).length).join();
       const project = async (title) => {
         button("project").click();
         const search = pop().querySelector("input");
@@ -1552,7 +1555,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
         [...pop().querySelectorAll("button")].find((b) => b.textContent === title).click();
         assert(!pop(), "a lista não fechou");
       };
-      const type = (t) => pop().querySelector(`[data-type="${t}"]`).click();
+      // como no mouse: o popover do Bases fecha se o foco ficar fora dele
+      const type = (t) => {
+        const box = kinds().querySelector(`[data-type="${t}"]`);
+        box.focus();
+        box.click();
+      };
       const shows = (n, what) => until(`${what}: ${n} itens`, () => h.results.size === n).catch((e) => { throw new Error(`${e.message}, há ${h.results.size}`); });
       try {
         plugin.hub = null;
@@ -1565,7 +1573,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
           // o calendário começa só com o que é do dia a dia
           await shows(v === "Calendário" ? inside.filter((i) => ["task", "meeting"].includes(i.type)).length : inside.length, v);
           assert(button("project").textContent === store.get(PROJECT).title && button("project").offsetParent, `${v}: botão`);
-          assert(!!button("types").offsetParent === (v !== "Início"), `${v}: botão Itens`);
+          assert(button("types").offsetParent && el.querySelectorAll(".bases-toolbar-result-count").length === 1, `${v}: contagem`);
+          button("types").click();
+          assert(kindCounts() === perKind(inside), `${v}: ${kindCounts()} por tipo`);
+          assert(kinds().querySelectorAll("input").length === (v === "Início" ? 0 : 4), `${v}: caixas`);
+          assert(document.querySelector(".bases-results-page .mod-actions"), "as ações do Bases sumiram");
+          button("types").click();
         }
         h.selectView("Tabela");
         const blocked = () => el.querySelector(".wi-hub-blocked").isShown();
@@ -1585,17 +1598,18 @@ async function inApp(DIR, VIEWS, PROJECT) {
         type("activity");
         const work = inside.filter((i) => i.type === "task" || i.type === "meeting");
         await shows(work.length, "sem projeto nem atividade");
-        assert(pop() && button("types").textContent === "Itens: 2 de 4", button("types").textContent);
+        await until("contagem nova, acesa e aberta", () => kinds() && button("types").textContent.startsWith(`${work.length} `) && button("types").hasClass("is-active"));
+        assert(kindCounts() === perKind(inside), "o tipo desmarcado perdeu o número");
         await until("sem os pais apagados", () => h.view.rows.length && h.view.rows.every((r) => ["task", "meeting"].includes(r.entry.wi.item.type)));
         type("meeting");
-        assert(pop().querySelector('[data-type="task"]').disabled, "dá para desmarcar tudo");
+        assert(kinds().querySelector('[data-type="task"]').disabled, "dá para desmarcar tudo");
         await shows(work.filter((i) => i.type === "task").length, "só tarefas");
         // mesma visualização nativa, outra configuração
         h.selectView("Quadro");
         await shows(inside.length, "o Quadro não muda");
         h.selectView("Tabela");
         await shows(work.filter((i) => i.type === "task").length, "a Tabela lembra");
-        button("types").click(); // o de antes continuou aberto: fecha
+        if (kinds()) button("types").click();
         const raw = (s) => h.query.views.find((v) => v.name === "Tabela").get(s);
         assert(raw("types").join() === "task" && plugin.hub.config.includes("types:") && plugin.hub.project === PROJECT, "não guardou");
         h.newItemMenu.open();
@@ -1622,6 +1636,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
           for (const t of ["project", "activity", "meeting"]) type(t);
           const ids = () => [...new Set([...el.querySelectorAll(".wi-kanban [data-id]")].map((e) => e.dataset.id))];
           await until("só tarefas do projeto", () => ids().length && ids().every((id) => store.get(id)?.type === "task" && store.index.projectOf(id)?.id === PROJECT));
+          assert(kindCounts() === perKind(inside) && button("types").textContent === `${inside.filter((i) => i.type === "task").length} itens`, `sem o Bases: ${kindCounts()} ${button("types").textContent}`);
           button("types").click();
         } finally {
           await bases.enable();
@@ -1864,9 +1879,15 @@ async function inApp(DIR, VIEWS, PROJECT) {
         assert([...twins].every((id) => bars(id)[0].getBoundingClientRect().bottom <= box.bottom), "a última faixa saiu da semana");
         for (const id of twins) store.remove(id);
 
-        el.querySelector(".wi-hub-scope:not(.wi-hub-project) .text-icon-button").click();
-        const pop = await until("tipos", () => document.querySelector(".wi-hub-pop"));
-        for (const type of ["project", "activity"]) pop.querySelector(`[data-type="${type}"]`).click();
+        const count = el.querySelector(".bases-toolbar-result-count .text-icon-button");
+        count.click();
+        const pop = await until("tipos", () => document.querySelector(".wi-hub-kinds"));
+        for (const type of ["project", "activity"]) {
+          const box = pop.querySelector(`[data-type="${type}"]`);
+          box.focus();
+          box.click();
+        }
+        count.click();
         await until("projeto à vista", () => bars(p.id).length);
         assert(plugin.hub.config.includes("- project"), "todos os tipos não ficou guardado");
         const days = (els) => els.reduce((n, x) => n + Math.round(x.getBoundingClientRect().width / (x.closest(".wi-cal-week").clientWidth / 7)), 0);

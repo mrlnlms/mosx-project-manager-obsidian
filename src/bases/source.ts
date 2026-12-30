@@ -4,7 +4,7 @@ import type WorkItemsPlugin from "../main";
 import type { Item, ItemType } from "../model/types";
 import { STATUS_LABEL, TYPE_LABEL, newViewState, type ViewState } from "../views/shared";
 import { PROPERTY_LABELS } from "./templates";
-import { enterScope, inScope, scopeRoot } from "./scope";
+import { enterScope, inProject, noCounts, scopeRoot } from "./scope";
 import { FIELD_TYPES, allFields, fieldValues, type Labels } from "./fields";
 import { makeEntry, missingInController, offerItemProperties, type ItemEntry, type NativeController, type QueryContext } from "./internals";
 
@@ -85,17 +85,22 @@ export class ItemSource {
     const scope = c.hubScope?.();
     if (scope) enterScope(state, scope);
     let inside = false;
+    const counts = noCounts();
     for (const item of index.all()) {
       const fresh = state.filtered.fresh.has(item.id);
-      if (scope && !fresh && !inScope(index, item, scope)) continue;
-      inside = true;
+      if (scope && !fresh && !inProject(index, item, scope.project)) continue;
+      const hidden = !fresh && !!scope?.hidden.has(item.type);
+      inside ||= !hidden;
       const entry = this.entry(item);
       try {
-        if (!query.filter || query.filter.test(entry) || fresh) c.results.set(entry.file, entry);
+        if (query.filter && !query.filter.test(entry) && !fresh) continue;
+        counts[item.type]++;
+        if (!hidden) c.results.set(entry.file, entry);
       } catch (e) {
         c.errors.add(`O filtro não pôde ser avaliado: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
+    c.hubCounts?.(counts);
     c.hubBlocked?.(inside && !c.results.size);
     c.initialScan = false;
     c.requestNotifyView();

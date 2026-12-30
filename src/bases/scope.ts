@@ -12,6 +12,10 @@ export interface HubScope {
   hidden: ReadonlySet<ItemType>;
 }
 
+export type TypeCounts = Record<ItemType, number>;
+
+export const noCounts = (): TypeCounts => ({ project: 0, activity: 0, meeting: 0, task: 0 });
+
 /** Onde a configuração da visualização guarda os tipos mostrados; ausente = o padrão dela. */
 export const TYPES_KEY = "types";
 
@@ -29,7 +33,10 @@ export function savedTypes(types: ItemType[] | null, view: string): ItemType[] |
 }
 
 export function inScope(index: ItemIndex, item: Item, { project, hidden }: HubScope): boolean {
-  if (hidden.has(item.type)) return false;
+  return !hidden.has(item.type) && inProject(index, item, project);
+}
+
+export function inProject(index: ItemIndex, item: Item, project: HubScope["project"]): boolean {
   if (project === null) return true;
   return (index.projectOf(item.id)?.id ?? NO_PROJECT) === project;
 }

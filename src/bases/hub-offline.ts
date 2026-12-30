@@ -8,7 +8,7 @@ import { allFields } from "./fields";
 import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
 import { savedBase, type SavedBase, type SavedView } from "./offline";
-import { TYPES_KEY, enterScope, hiddenTypes, inScope, savedTypes, scopeRoot, type HubScope } from "./scope";
+import { TYPES_KEY, enterScope, hiddenTypes, inProject, noCounts, savedTypes, scopeRoot, type HubScope } from "./scope";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
 import { FIXED, HOME_TYPE, hubBase, isHubHome } from "./templates";
@@ -89,7 +89,7 @@ export class OfflineHub extends Component {
     setIcon(picker.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevrons-up-down");
     const hidden = () => (view.type === HOME_TYPE ? null : hiddenTypes(view.options[TYPES_KEY], view.type));
     const scope = (): HubScope => ({ project: hubProject(this.plugin), hidden: hidden() ?? new Set() });
-    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.saveTypes(view, savedTypes(types, view.type)) }));
+    if (board) this.scopeBar = this.addChild(new HubScopeBar(this.plugin, (item) => bar.append(item), { hidden, show: (types) => this.saveTypes(view, savedTypes(types, view.type)) }, true));
     const partial = board && !view.exact;
     // no Início não há botões a substituir
     if (partial || !isHubHome(view.type, view.options[FIXED])) this.notice(bar.createDiv({ cls: "wi-hub-off-bar" }), partial ? "Parte do filtro desta visualização só vale com o Bases ligado." : this.reason.text);
@@ -113,11 +113,19 @@ export class OfflineHub extends Component {
         const { index } = plugin.store;
         const now = scope();
         enterScope(state, now);
-        const passes = (i: Item) => state.filtered.fresh.has(i.id) || (inScope(index, i, now) && view.test(allFields(i, index, LABELS)));
+        const counts = noCounts();
+        const passes = (i: Item) => {
+          const fresh = state.filtered.fresh.has(i.id);
+          if (!fresh && !(inProject(index, i, now.project) && view.test(allFields(i, index, LABELS)))) return false;
+          counts[i.type]++;
+          return fresh || !now.hidden.has(i.type);
+        };
+        const found = index.all().filter(passes);
+        this.scopeBar?.count(counts);
         drawBoard(box, {
           plugin,
           board,
-          found: index.all().filter(passes),
+          found,
           rootId: scopeRoot(now),
           sorted: false,
           card: cardFields(plugin, order, (prop) => labels[prop.replace(/^note\./, "")] ?? prop, () => ""),

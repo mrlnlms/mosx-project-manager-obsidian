@@ -1,8 +1,10 @@
-// Os botões "Projeto" e "Itens" da barra do hub.
+// O botão "Projeto" da barra do hub e a escolha dos tipos, que fica no popover da contagem.
 import { Component, setIcon } from "obsidian";
 import { NO_PROJECT } from "../blocks/hub-config";
 import type WorkItemsPlugin from "../main";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType } from "../model/types";
+import { typeIcon } from "../views/shared";
+import { noCounts, type TypeCounts } from "./scope";
 
 const TYPE_PLURAL: Record<ItemType, string> = { project: "Projetos", activity: "Atividades", meeting: "Reuniões", task: "Tarefas" };
 
@@ -21,8 +23,12 @@ interface ScopeView {
 
 export class HubScopeBar extends Component {
   private readonly project: HTMLElement;
-  private readonly types: HTMLElement;
+  /** A nossa contagem, quando não há a do Bases. */
+  private readonly types: HTMLElement | null;
+  private counts = noCounts();
   private readonly warning = createDiv({ cls: "wi-hub-blocked", text: "O Filter está escondendo tudo" });
+  /** Atualiza os números das linhas abertas. */
+  private countRows: (() => void) | null = null;
   private open: { at: HTMLElement; close: () => void } | null = null;
 
   constructor(
@@ -30,14 +36,17 @@ export class HubScopeBar extends Component {
     /** Põe cada botão no lugar dele na barra. */
     place: (item: HTMLElement, which: "project" | "types" | "warning") => void,
     private readonly view: ScopeView,
+    /** Traz a própria contagem: sem o Bases não há a dele. */
+    ownCount: boolean,
   ) {
     super();
     const button = (which: "project" | "types", icon: string, fill: (pop: HTMLElement, close: () => void) => void) => {
       const item = createDiv({ cls: `bases-toolbar-item wi-hub-scope wi-hub-${which}` });
+      if (which === "types") item.addClass("bases-toolbar-result-count");
       const b = item.createDiv({ cls: "text-icon-button", attr: { tabindex: "0", role: "button", "aria-haspopup": "dialog" } });
       setIcon(b.createSpan({ cls: "text-button-icon" }), icon);
       b.createSpan({ cls: "text-button-label" });
-      // o de itens fica entre Sort e Group, que não têm seta
+      // a contagem do Bases não tem seta
       if (which === "project") setIcon(b.createSpan({ cls: "text-button-icon mod-aux" }), "lucide-chevron-down");
       b.addEventListener("click", () => this.toggle(b, fill));
       b.addEventListener("keydown", (e) => {
@@ -49,7 +58,7 @@ export class HubScopeBar extends Component {
       return item;
     };
     this.project = button("project", "folder-kanban", (pop, close) => this.fillProjects(pop, close));
-    this.types = button("types", "list-checks", (pop) => this.fillTypes(pop));
+    this.types = ownCount ? button("types", "lucide-text-align-start", (pop) => this.fillTypes(pop.createDiv())) : null;
     this.warning.hide();
     place(this.warning, "warning");
   }
@@ -74,9 +83,15 @@ export class HubScopeBar extends Component {
     label(this.project, title || "Projeto", !!id);
     this.project.title = title || "";
     const hidden = this.view.hidden();
-    this.types.toggle(hidden !== null);
-    const shown = ITEM_TYPES.filter((t) => !hidden?.has(t));
-    label(this.types, !hidden?.size ? "Itens" : shown.length === 1 ? TYPE_PLURAL[shown[0]] : `Itens: ${shown.length} de ${ITEM_TYPES.length}`, !!hidden?.size);
+    if (!this.types) return;
+    const total = ITEM_TYPES.reduce((n, t) => n + (hidden?.has(t) ? 0 : this.counts[t]), 0);
+    label(this.types, total === 1 ? "1 item" : `${total} itens`, !!hidden?.size);
+  }
+
+  count(counts: TypeCounts): void {
+    this.counts = counts;
+    this.draw();
+    this.countRows?.();
   }
 
   /** Há itens no recorte, mas nenhum passa no filtro da base: sem isto a tela vazia não se explica. */
@@ -167,26 +182,35 @@ export class HubScopeBar extends Component {
     });
   }
 
-  private fillTypes(pop: HTMLElement): void {
-    pop.setAttr("aria-label", "Itens mostrados nesta visualização");
-    const body = pop.createDiv({ cls: "wi-filter-body" });
-    const shown = new Set(ITEM_TYPES.filter((t) => !this.view.hidden()?.has(t)));
-    const boxes = ITEM_TYPES.map((t) => {
-      const row = body.createEl("label", { cls: "wi-filter-option" });
-      const box = row.createEl("input", { type: "checkbox", attr: { "data-type": t } });
-      box.checked = shown.has(t);
-      row.createSpan({ text: TYPE_PLURAL[t] });
-      box.addEventListener("change", () => {
-        if (box.checked) shown.add(t);
-        else shown.delete(t);
-        lockLast();
-        this.view.show(shown.size === ITEM_TYPES.length ? null : ITEM_TYPES.filter((x) => shown.has(x)));
-        this.plugin.emitChange();
-      });
-      return box;
+  /** Uma linha por tipo, com quantos há, mesmo dos escondidos. No Início, que mostra todos, só os números. */
+  fillTypes(at: HTMLElement): void {
+    const hidden = this.view.hidden();
+    const group = at.createDiv({ cls: "bases-toolbar-items wi-hub-kinds", attr: { role: "group", "aria-label": "Itens mostrados nesta visualização" } }).createDiv({ cls: "bases-menu-group" });
+    const shown = new Set(ITEM_TYPES.filter((t) => !hidden?.has(t)));
+    const boxes: HTMLInputElement[] = [];
+    const numbers = ITEM_TYPES.map((t) => {
+      const row = group.createEl(hidden ? "label" : "div", { cls: "bases-toolbar-menu-item" });
+      if (hidden) {
+        const box = row.createEl("input", { type: "checkbox", attr: { "data-type": t } });
+        box.checked = shown.has(t);
+        box.addEventListener("change", () => {
+          if (box.checked) shown.add(t);
+          else shown.delete(t);
+          lockLast();
+          this.view.show(shown.size === ITEM_TYPES.length ? null : ITEM_TYPES.filter((x) => shown.has(x)));
+          this.plugin.emitChange();
+        });
+        boxes.push(box);
+      }
+      const info = row.createDiv({ cls: "bases-toolbar-menu-item-info" });
+      typeIcon(info.createDiv({ cls: "bases-toolbar-menu-item-info-icon" }), t);
+      info.createDiv({ cls: "bases-toolbar-menu-item-name", text: TYPE_PLURAL[t] });
+      return row.createSpan({ cls: "wi-hub-kind-count" });
     });
     // sem nenhum tipo a tela ficaria vazia
     const lockLast = () => boxes.forEach((b) => (b.disabled = b.checked && shown.size === 1));
     lockLast();
+    this.countRows = () => ITEM_TYPES.forEach((t, i) => numbers[i].setText(String(this.counts[t])));
+    this.countRows();
   }
 }
