@@ -2348,8 +2348,9 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   gap: var(--size-4-1);
 }
 /* a árvore de um projeto no painel: no alto, a linha dele */
-.wi-summary-root {
+.tree-item-self.wi-summary-root {
   align-items: center;
+  padding-inline-start: var(--size-4-2); /* na margem do caminho e das setas, que esta linha não tem */
   color: var(--text-normal);
 }
 /* no nome, e não na linha: marcada, o Obsidian troca o peso dela */

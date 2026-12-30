@@ -3138,9 +3138,9 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         page.querySelector(".wi-tree-btn").click();
         await until("árvore no painel", () => panel()?.page.project === PROJECT && row(PROJECT)?.matches(".wi-summary-root") && row(act));
         assert(!panel().contentEl.querySelector(".metadata-container") && marked() === PROJECT, `marcado: ${marked()}`);
-        const [name, icon] = [row(PROJECT).querySelector(".tree-item-inner"), row(act).querySelector(".wi-type-icon")];
-        const off = icon.getBoundingClientRect().left - name.getBoundingClientRect().left;
-        assert(Math.abs(off) < 2 && !row(PROJECT).querySelector(".wi-type-icon") && Number(getComputedStyle(name).fontWeight) >= 700, `nome do projeto: itens a ${off}px dele, peso ${getComputedStyle(name).fontWeight}`);
+        const [name, crumb] = [row(PROJECT).querySelector(".tree-item-inner"), panel().contentEl.querySelector(".wi-crumb")];
+        const off = crumb.getBoundingClientRect().left - name.getBoundingClientRect().left;
+        assert(Math.abs(off) < 2 && !row(PROJECT).querySelector(".wi-type-icon") && Number(getComputedStyle(name).fontWeight) >= 700, `nome do projeto: caminho a ${off}px dele, peso ${getComputedStyle(name).fontWeight}`);
         const inside = store.create({ type: "task", title: "Smoke na árvore", parent_id: PROJECT });
         await until("a árvore acompanha", () => row(inside.id));
         store.remove(inside.id);
