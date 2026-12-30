@@ -2121,27 +2121,36 @@
   text-decoration: underline;
 }
 
-/* no painel de um projeto, as visualizações do hub vão de borda a borda */
-.wi-item-view > .wi-hub-tabs {
-  margin: 0 calc(-1 * var(--size-4-3)) var(--size-4-3);
-  padding-inline: var(--size-4-3);
+/* no painel, embaixo dos campos, as visualizações do hub vão de borda a borda */
+.workspace-leaf-content[data-type="bases"] .view-content.wi-item-view {
+  overflow-y: auto;
 }
-.workspace-leaf-content[data-type="bases"] .wi-item-view > .wi-hub-tabs {
-  margin: 0;
+.workspace-leaf-content[data-type="bases"] .wi-item-view > * {
+  flex: none;
+}
+.workspace-leaf-content[data-type="bases"] .wi-item-view > :is(.wi-block, div:has(> .wi-panel-path)) {
+  padding: 0 var(--size-4-3);
 }
 .workspace-leaf-content[data-type="bases"] .wi-item-view > div:has(> .wi-panel-path) {
-  flex: none;
-  padding: var(--size-4-3) var(--size-4-3) 0;
+  padding-top: var(--size-4-3);
 }
-.wi-panel-project {
-  color: var(--text-normal);
+.wi-item-view > .wi-hub-tabs {
+  margin-top: var(--size-4-4);
 }
-.wi-panel-screen {
+/* ocupa o que sobrar; com os campos abertos, quase o painel todo: o resto fica para rolar a página */
+.workspace-leaf-content[data-type="bases"] .wi-item-view > .wi-panel-screen {
   display: flex;
-  flex: 1;
+  flex: 1 0 80%;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+}
+/* recolhidas, as propriedades viram uma linha */
+.wi-summary-head[aria-expanded="true"] .wi-props-brief {
+  display: none;
+}
+.wi-summary-list > .wi-props {
+  padding-inline: var(--size-4-2);
 }
 
 /* tela inicial do painel */

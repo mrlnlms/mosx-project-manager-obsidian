@@ -139,6 +139,8 @@ function renderSlots(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin
 /** O que o painel lateral põe entre os campos. */
 interface FieldSlots {
   besideTitle?: (row: HTMLElement) => void;
+  /** Onde ficam os campos; ausente = logo abaixo do título. */
+  props?: (parent: HTMLElement) => HTMLElement;
   aboveDescription?: (parent: HTMLElement) => void;
 }
 
@@ -169,7 +171,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
 
   slots.besideTitle?.(head);
 
-  const grid = parent.createDiv({ cls: "wi-props" });
+  const grid = (slots.props?.(parent) ?? parent).createDiv({ cls: "wi-props" });
   const row = (label: string) => {
     grid.createDiv({ cls: "wi-prop-label", text: label });
     return grid.createDiv({ cls: "wi-prop-value" });

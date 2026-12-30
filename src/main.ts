@@ -397,9 +397,9 @@ export default class WorkItemsPlugin extends Plugin {
   }
 
   saveHub(patch: Partial<HubMemory>): void {
-    const { config = hubBase(), view = "", project = null, panel = "" } = this.hub ?? {};
-    const next = { config, view, project, panel, ...patch };
-    if (this.hub && next.config === config && next.view === view && next.project === project && next.panel === panel) return;
+    const { config = hubBase(), view = "", project = null, panel = "", panelConfig = hubBase() } = this.hub ?? {};
+    const next = { config, view, project, panel, panelConfig, ...patch };
+    if (this.hub && next.config === config && next.view === view && next.project === project && next.panel === panel && next.panelConfig === panelConfig) return;
     this.hub = next;
     this.persistSoon();
   }

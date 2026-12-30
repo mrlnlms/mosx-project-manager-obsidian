@@ -1,4 +1,4 @@
-// O recorte do hub: um projeto, que vale para todas as visualizações, e os tipos de item, escolhidos em cada uma.
+// O recorte do hub e do painel: um projeto ou item, que vale para todas as visualizações, e os tipos de item, escolhidos em cada uma.
 // Soma-se ao filtro do Bases: um item aparece se passar nos dois. Puro.
 import { NO_PROJECT } from "../blocks/hub-config";
 import type { ItemIndex } from "../model/tree";
@@ -7,7 +7,7 @@ import type { ViewState } from "../views/shared";
 import { CALENDAR_TYPE, COLUMNS_TYPE } from "./templates";
 
 export interface HubScope {
-  /** Id de um projeto, NO_PROJECT ou null (todos). */
+  /** Id de um projeto (ele e o que tem dentro), de outro item (só o que tem dentro), NO_PROJECT ou null (todos). */
   project: string | null;
   hidden: ReadonlySet<ItemType>;
 }
@@ -42,6 +42,8 @@ export function inScope(index: ItemIndex, item: Item, { project, hidden }: HubSc
 
 export function inProject(index: ItemIndex, item: Item, project: HubScope["project"]): boolean {
   if (project === null) return true;
+  const root = index.get(project);
+  if (root && root.type !== "project") return item.id !== project && index.isDescendant(item.id, project);
   return (index.projectOf(item.id)?.id ?? NO_PROJECT) === project;
 }
 

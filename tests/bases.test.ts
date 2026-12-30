@@ -165,6 +165,10 @@ describe("recorte do hub", () => {
     expect(show(p.id, ["project", "activity"])).toEqual(["A", "B", "P"]);
     expect(show(NO_PROJECT)).toEqual([loose.title]);
     expect(show(other.id, ["task"])).toEqual([]);
+    // fora de projeto, o próprio item não entra
+    const a = store.index.all().find((i) => i.title === "A");
+    expect(show(a?.id ?? "")).toEqual(["A1", "A2"]);
+    expect(show(loose.id)).toEqual([]);
   });
   it("o calendário começa com reuniões e tarefas; escolher tudo nele fica escrito", () => {
     const calendar = "work-items-calendar";

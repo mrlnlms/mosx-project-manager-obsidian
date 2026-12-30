@@ -40,6 +40,8 @@ export interface QueryContext {
 export interface NativeController extends QueryController {
   /** Nosso, posto pelo hub: o que mostrar além do filtro. */
   hubScope?: () => HubScope;
+  /** Nosso, posto pela visualização: refaz a lista quando o recorte muda. */
+  hubReload?: () => void;
   /** Nosso, posto pelo hub: recebe se há itens no recorte e o filtro escondeu todos. */
   hubBlocked?: (blocked: boolean) => void;
   /** Nosso, posto pelo hub: recebe quantos itens de cada tipo passam no filtro, com os tipos escondidos. */

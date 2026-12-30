@@ -15,8 +15,14 @@ import { ITEM_VIEW, addChildButtons, openNote, openPanel } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
 import { renderHome, type HomeState } from "./item-home";
 import { renderInsights } from "./item-insights";
-import { renderSummary, type SummaryState } from "./item-summary";
-import { emptyState, menuButton, orphanMark, type MenuContext } from "./shared";
+import { foldable, renderSummary, type Fold, type SummaryState } from "./item-summary";
+import { emptyState, fmtRange, menuButton, orphanMark, statusLabel, type MenuContext } from "./shared";
+
+/** O editor da descrição, ao se medir no primeiro quadro, mexe na rolagem da página: a posição é posta de novo depois dele. */
+function scrollTo(page: HTMLElement, top: number): void {
+  page.scrollTop = top;
+  page.win.requestAnimationFrame(() => (page.scrollTop = top));
+}
 
 class ItemPanelBlock extends LiveBlock {
   itemId: string | null = null;
@@ -27,9 +33,24 @@ class ItemPanelBlock extends LiveBlock {
 
   private readonly menu: MenuContext = { plugin: this.plugin, config: { new_type: "task" } };
 
-  private readonly summary: SummaryState = { closed: false, open: new Map() };
+  /** Partes recolhidas: continuam assim nos outros itens e ao reabrir o Obsidian. */
+  private readonly fold = (part: string): Fold => {
+    const { app } = this.plugin;
+    const key = `work-items-panel-closed-${part}`;
+    const fold: Fold = { closed: app.loadLocalStorage(key) === true, changed: () => app.saveLocalStorage(key, fold.closed || null) };
+    return fold;
+  };
+  private readonly props = this.fold("props");
+  private readonly summary: SummaryState = Object.assign(this.fold("items"), { open: new Map<string, boolean>() });
 
   readonly home: HomeState = { open: new Map(), closedShown: new Set(), draft: null };
+
+  override render(): void {
+    const page = this.containerEl.parentElement;
+    const top = page?.scrollTop ?? 0;
+    super.render();
+    if (page) scrollTo(page, top);
+  }
 
   protected draw(el: HTMLElement): void {
     const { store } = this.plugin;
@@ -46,6 +67,12 @@ class ItemPanelBlock extends LiveBlock {
       besideTitle: (row) => {
         orphanMark(row, store.index, item);
         menuButton(row, item, this.menu);
+      },
+      props: (parent) => {
+        const { head, body } = foldable(parent, "Propriedades", this.props);
+        // o que mais se procura continua à vista com a parte recolhida
+        head.createSpan({ cls: "tree-item-flair wi-props-brief", text: [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · ") });
+        return body;
       },
       aboveDescription: (parent) => {
         const today = formatDate(new Date());
@@ -75,19 +102,18 @@ class ItemPanelBlock extends LiveBlock {
   }
 }
 
-/** A aba do que já estava no painel; nenhuma visualização tem nome vazio. */
-const DETAILS = "";
-
 export class ItemPanelView extends ItemView {
   private readonly path: HTMLElement;
   private readonly block: ItemPanelBlock;
-  /** Num projeto: Detalhes e as visualizações do hub, só com o que é dele. */
+  /** Embaixo dos campos: as visualizações do hub, só com o que está dentro do item. */
   private readonly tabs: HubTabs;
   private readonly screenEl: HTMLElement;
-  /** Montada na primeira visualização aberta. Continua montada nos outros itens: voltar ao projeto não perde o mês nem os recolhidos. */
+  /** Montada no primeiro item aberto e reaproveitada nos outros. */
   private screen: HubScreen | null = null;
-  /** Projeto que a tela mostra. */
-  private project: string | null = null;
+  /** Item cujo conteúdo a tela mostra. */
+  private root: string | null = null;
+  /** Onde a página de cada item estava ao sair dela: quem abre um item de dentro volta para o mesmo ponto. */
+  private readonly left = new Map<string, number>();
   private views: { config: string; tabs: HubTab[] } | null = null;
 
   constructor(
@@ -99,8 +125,8 @@ export class ItemPanelView extends ItemView {
     const body = this.contentEl.createDiv();
     this.block = new ItemPanelBlock(body, plugin);
     this.screenEl = this.contentEl.createDiv({ cls: "wi-panel-screen" });
-    const edit = () => (this.screenEl.hasClass("wi-hidden") ? undefined : this.screen?.edit);
-    this.tabs = new HubTabs(body, {
+    const edit = () => this.screen?.edit;
+    this.tabs = new HubTabs(this.screenEl, {
       select: (name) => this.openTab(name),
       get edit() {
         return edit();
@@ -125,9 +151,9 @@ export class ItemPanelView extends ItemView {
     void this.plugin.ready.then(() => this.draw());
   }
 
-  /** As abas do projeto. O Início fica de fora: Detalhes já traz o resumo. */
+  /** As abas. O Início fica de fora: o resumo já está acima. */
   private hubViews(): HubTab[] {
-    const config = this.plugin.hub?.config ?? hubBase();
+    const config = this.config;
     if (this.views?.config !== config)
       this.views = {
         config,
@@ -138,21 +164,27 @@ export class ItemPanelView extends ItemView {
     return this.views.tabs;
   }
 
-  private openTab(name: string): void {
-    this.plugin.saveHub({ panel: name });
-    if (name !== DETAILS) this.screen?.pick(name);
-    this.draw();
-    if (name === DETAILS) this.block.render();
+  private get config(): string {
+    return this.plugin.hub?.panelConfig ?? hubBase();
   }
 
-  /** O caminho, as abas e qual dos dois aparece embaixo. */
+  private openTab(name: string): void {
+    this.plugin.saveHub({ panel: name });
+    this.screen?.pick(name);
+    this.draw();
+  }
+
+  /** A última aba usada, ou a primeira. */
+  private get active(): string {
+    const views = this.hubViews();
+    return (views.find((t) => t.name === this.plugin.hub?.panel) ?? views[0])?.name ?? "";
+  }
+
+  /** O caminho e as visualizações, que a tela inicial não tem. */
   private draw(): void {
     const { plugin, block } = this;
     const { store } = plugin;
     const item = block.itemId ? store.get(block.itemId) : undefined;
-    const project = item?.type === "project" ? item : null;
-    const views = project ? this.hubViews() : [];
-    const active = views.find((t) => t.name === plugin.hub?.panel)?.name ?? DETAILS;
 
     this.path.empty();
     if (block.itemId) {
@@ -167,41 +199,33 @@ export class ItemPanelView extends ItemView {
       };
       crumb("Projetos", null);
       if (item) for (const a of store.index.pathOf(item.id).ancestors) crumb(a.title, a.id);
-      // em Detalhes, o nome é o campo logo abaixo
-      if (project && active !== DETAILS) {
-        crumbs.createSpan({ cls: "wi-crumb-sep", text: "/" });
-        crumbs.createSpan({ cls: "wi-panel-project", text: project.title });
-      }
     }
 
-    // o estilo da aba do Bases, com a altura toda para a visualização, é escolhido por este atributo
-    this.containerEl.dataset.type = active === DETAILS ? ITEM_VIEW : "bases";
-    block.containerEl.toggleClass("wi-hidden", active !== DETAILS);
-    this.screenEl.toggleClass("wi-hidden", active === DETAILS);
-    this.tabs.el.toggleClass("wi-hidden", !project);
-    if (project && active !== DETAILS) this.showProject(project.id);
-    if (project) {
-      this.tabs.draw([{ name: DETAILS, label: "Detalhes", icon: "square-pen", fixed: true, plain: true }, ...views], active);
-      if (active !== DETAILS && this.tabs.active) this.screen?.followForm(this.tabs.active);
-    }
+    // o estilo da aba do Bases, com que as visualizações contam, é escolhido por este atributo
+    this.containerEl.dataset.type = item ? "bases" : ITEM_VIEW;
+    this.screenEl.toggleClass("wi-hidden", !item);
+    this.tabs.el.toggleClass("wi-hidden", !item);
+    if (!item) return;
+    this.showInside(item.id);
+    this.tabs.draw(this.hubViews(), this.active);
+    if (this.tabs.active) this.screen?.followForm(this.tabs.active);
   }
 
-  private showProject(id: string): void {
-    const changed = this.project !== id;
-    this.project = id;
+  private showInside(id: string): void {
+    const changed = this.root !== id;
+    this.root = id;
     if (this.screen) {
-      // outro projeto: as visualizações só refazem a lista quando avisadas
-      if (changed) this.plugin.emitChange();
+      if (changed) this.screen.refresh();
       return;
     }
     const { plugin } = this;
     this.screen = new HubScreen(plugin, this.screenEl, {
       leaf: this.leaf,
       inPanel: true,
-      project: () => this.project,
-      view: () => plugin.hub?.panel ?? DETAILS,
-      // escondida, a tela não decide a aba
-      save: (view, config) => plugin.saveHub({ ...(plugin.hub?.panel ? { panel: view } : {}), ...(config === undefined ? {} : { config }) }),
+      project: () => this.root,
+      view: () => this.active,
+      config: () => this.config,
+      save: (view, config) => plugin.saveHub(config === undefined ? { panel: view } : { panel: view, panelConfig: config }),
       changed: () => this.draw(),
     });
     this.addChild(this.screen);
@@ -219,12 +243,16 @@ export class ItemPanelView extends ItemView {
   override async setState(state: unknown, result: ViewStateResult): Promise<void> {
     const id = (state as { item?: unknown } | null)?.item;
     const next = typeof id === "string" ? id : null;
-    const changed = next !== this.block.itemId;
+    const { itemId } = this.block;
+    const changed = next !== itemId;
+    if (changed && itemId) this.left.set(itemId, this.contentEl.scrollTop);
     this.block.itemId = next;
     if (changed) this.block.home.draft = null;
     this.draw();
     this.block.render();
-    if (changed) this.contentEl.scrollTop = 0; // quem veio do fim da lista começa pelo título
+    // só quem volta de um item de dentro; os outros começam pelo título
+    const back = itemId && next && this.plugin.store.index.isDescendant(itemId, next);
+    if (changed) scrollTo(this.contentEl, back ? (this.left.get(next) ?? 0) : 0);
     await super.setState(state, result);
   }
 }

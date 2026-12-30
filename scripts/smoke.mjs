@@ -102,6 +102,16 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     if (plugin.panelWidth.shown) plugin.panelWidth.shown.size = size;
   };
   setSide(Math.min(side.size, 300));
+  // recolhidas, as partes do painel esconderiam os campos que o teste procura
+  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items" };
+  const folded = Object.fromEntries(Object.entries(FOLD).map(([part, key]) => [part, app.loadLocalStorage(key)]));
+  const setFolds = (to) => {
+    for (const [part, key] of Object.entries(FOLD)) {
+      app.saveLocalStorage(key, to[part] ?? null);
+      for (const l of app.workspace.getLeavesOfType("work-items-item")) if (l.view.block) l.view.block[part].closed = to[part] === true;
+    }
+  };
+  setFolds({});
   let leaf = null;
   let root = null;
   const show = async (view) => {
@@ -3083,8 +3093,23 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const el = panel.view.contentEl;
         const tab = (text) => [...el.querySelectorAll(".wi-hub-tab-name")].find((b) => b.textContent === text);
         const names = () => [...el.querySelectorAll(".wi-hub-tab-name")].map((b) => b.textContent).join();
-        await until("abas", () => names() === "Detalhes,Tabela,Cronograma,Calendário,Quadro");
-        assert(el.querySelector(".wi-item-title").isShown() && !el.querySelector(".wi-hub-tabs > .clickable-icon"), "não abriu em Detalhes");
+        await until("abas", () => names() === "Tabela,Cronograma,Calendário,Quadro");
+        await until("primeira aba", () => el.querySelector(".wi-hub-tab.is-active")?.textContent === "Tabela");
+        assert(el.scrollTop === 0, "abriu com a página rolada");
+        const bottom = (sel) => el.querySelector(sel).getBoundingClientRect().bottom;
+        assert(bottom(".wi-item-actions") <= el.querySelector(".wi-hub-tabs").getBoundingClientRect().top, "as abas não estão embaixo dos botões");
+        // recolher as propriedades e os itens dá lugar à visualização
+        const heads = () => [...el.querySelectorAll(".wi-summary-head")];
+        for (const title of ["Propriedades", "Itens"]) {
+          const head = () => heads().find((h) => h.querySelector(".tree-item-inner").textContent === title);
+          if (head().getAttribute("aria-expanded") === "false") head().click();
+          const [open, at] = [el.scrollHeight, head()];
+          at.click();
+          assert(el.scrollHeight < open && at.getAttribute("aria-expanded") === "false", `${title}: não recolheu`);
+        }
+        assert(el.querySelector(".wi-props-brief").isShown() && !el.querySelector(".wi-status-select").isShown(), "recolhidas, as propriedades não mostram o resumo");
+        store.update(PROJECT, { category: "Smoke" });
+        await until("redesenho recolhido", () => el.querySelector(".wi-category, .wi-props input[list]")?.value === "Smoke" && heads().every((h) => h.getAttribute("aria-expanded") === "false"));
         const c = () => panel.view.screen.tab.controller;
         const mine = (id) => id === PROJECT || store.index.isDescendant(id, PROJECT);
         for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-cal-bar"], ["Quadro", ".wi-board [data-id]"]]) {
@@ -3092,18 +3117,39 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
           await until(`painel: ${name}`, () => c().viewName === name && el.querySelector(`.wi-panel-screen ${sel}`)?.isShown());
           const ids = [...c().results.values()].map((e) => e.wi.item.id);
           assert(ids.length && ids.every(mine), `${name}: item de fora do projeto`);
-          assert(!el.querySelector(".wi-item-title").isShown() && el.querySelector(".wi-panel-project").textContent === store.get(PROJECT).title, `${name}: os campos ou o nome do projeto`);
+          assert(el.querySelector(".wi-item-title").value === store.get(PROJECT).title, `${name}: sumiu o título`);
         }
+        // o que se muda no painel não chega ao hub, nem o contrário; os status valem nos dois
+        const tasks = () => c().query.views.find((v) => v.name === "Tabela").get("types");
+        const hubBefore = plugin.hub.config;
+        c().query.views.find((v) => v.name === "Tabela").set("types", ["task"]);
+        await until("tipos no painel", () => plugin.hub.panelConfig.includes("types:"));
+        assert(plugin.hub.config === hubBefore && !hubBefore.includes("types:"), "o filtro do painel chegou ao hub");
+        const inPanel = plugin.hub.panelConfig;
+        plugin.saveHub({ config: hubBefore.replace("name: Tabela", "name: Tabela do hub") });
+        for (const screen of plugin.hubScreens) screen.reload();
+        assert(plugin.hub.panelConfig === inPanel && tasks().join() === "task" && names().startsWith("Tabela,"), "o hub mudou o painel");
+        plugin.addStatus("Smoke nos dois", true);
+        assert(["config", "panelConfig"].every((k) => plugin.hub[k].includes("Smoke nos dois")), "o status novo não chegou aos dois");
+        plugin.removeStatus("Smoke nos dois");
+        assert(!["config", "panelConfig"].some((k) => plugin.hub[k].includes("Smoke nos dois")), "o status excluído ficou num dos dois");
         assert(!el.querySelector(".wi-hub-project") && plugin.hub.project === null && plugin.hub.view === "", "mexeu no recorte ou na visualização do hub");
         const view = el.querySelector(".wi-panel-screen .bases-view").getBoundingClientRect();
-        assert(el.getBoundingClientRect().bottom - view.bottom < 2, "a visualização não vai até embaixo");
+        assert(view.height > el.clientHeight / 2, `a visualização ficou com ${view.height} px`);
+        el.scrollTop = 9999;
+        const down = el.scrollTop;
+        assert(down > 0 && el.getBoundingClientRect().bottom - bottom(".wi-panel-screen") < 2, "a página não rola até o fim da visualização");
+        store.update(PROJECT, { category: null });
+        await sleep(200);
+        assert(el.scrollTop === down, `uma mudança nos dados mexeu na rolagem: de ${down} para ${el.scrollTop}, de ${el.scrollHeight - el.clientHeight}`);
         const card = el.querySelector(".wi-board [data-id]");
         const id = card.dataset.id;
         card.click();
         await until("item aberto", () => !panel.working && el.querySelector(".wi-item-title")?.isShown() && el.querySelector(".wi-item-title").value === store.get(id).title);
-        assert(!el.querySelector(".wi-hub-tabs").isShown() && !el.querySelector(".wi-panel-screen").isShown(), "as abas ficaram num item que não é projeto");
+        assert(el.scrollTop === 0, "o item não começou pelo título");
         el.querySelectorAll(".wi-panel-path a")[1].click();
         await until("de volta ao quadro", () => !panel.working && el.querySelector(".wi-board [data-id]")?.isShown());
+        assert(el.scrollTop === down, `voltou em ${el.scrollTop}, e não em ${down}`);
 
         await go(other.id);
         await until("outro projeto", () => c().results.size === 1 && el.querySelector(`.wi-board [data-id="${inside.id}"]`) && !el.querySelector(`.wi-board [data-id="${id}"]`));
@@ -3112,19 +3158,41 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         try {
           await bases.disable(true);
           await until("quadro sem o Bases", () => panel.view.screen.offline && el.querySelector(`.wi-board [data-id="${inside.id}"]`));
-          assert(!el.querySelector(".wi-hub-project") && names().startsWith("Detalhes,"), "sem o Bases, sobrou o botão Projeto ou sumiram as abas");
+          assert(!el.querySelector(".wi-hub-project") && names().startsWith("Tabela,"), "sem o Bases, sobrou o botão Projeto ou sumiram as abas");
           tab("Calendário").click();
           await until("calendário sem o Bases", () => el.querySelector(".wi-panel-screen .wi-cal")?.isShown() && plugin.hub.panel === "Calendário");
         } finally {
           if (hadBases) await bases.enable(true);
         }
         await until("Bases de volta", () => c()?.viewName === "Calendário");
-        tab("Detalhes").click();
-        await until("Detalhes", () => el.querySelector(".wi-item-title")?.isShown() && plugin.hub.panel === "" && panel.view.containerEl.dataset.type === "work-items-item");
+        // tarefa sem nada dentro: a primeira subtarefa nasce pela tabela dela; na atividade, só o que está dentro
+        const shows = () => [...c().results.values()].map((e) => e.wi.item.id).sort().join();
+        tab("Tabela").click();
+        await go(inside.id);
+        await until("tarefa vazia", () => c().viewName === "Tabela" && shows() === "" && el.querySelector(".wi-hub-tabs").isShown());
+        await c().newItemMenu.open();
+        const field = await until("linha nova", () => el.querySelector(".wi-panel-screen .wi-new-input"));
+        field.focus();
+        field.value = "Smoke primeira sub";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        const sub = await until("subtarefa", () => store.children(inside.id)[0]);
+        assert(sub.title === "Smoke primeira sub" && sub.type === "task", `criou ${sub.type}: ${sub.title}`);
+        await until("subtarefa na tabela", () => shows() === sub.id && el.querySelector(`.wi-panel-screen .bases-tbody [data-id="${sub.id}"]`));
+        assert(!el.querySelector(`.wi-panel-screen .bases-tbody [data-id="${inside.id}"]`) && !el.querySelector(`.wi-panel-screen .bases-tbody [data-id="${other.id}"]`), "a tabela mostra os itens de cima");
+        field.blur();
+        await go(act);
+        // a Tabela do painel ficou só com tarefas, lá em cima
+        const inAct = store.index.subtree(act).filter((i) => i.type === "task").map((i) => i.id).sort().join();
+        await until("atividade", () => inAct && shows() === inAct).catch(() => assert(false, `atividade: ${shows()} em vez de ${inAct}; ${panel.view.block.itemId}`));
+
+        await go(null);
+        await until("tela inicial", () => el.querySelector(".wi-home-group") && !el.querySelector(".wi-panel-screen").isShown() && panel.view.containerEl.dataset.type === "work-items-item");
       } finally {
         plugin.hub = kept;
         for (const screen of plugin.hubScreens) screen.reload();
         store.remove(other.id);
+        setFolds({});
         if (panel !== leaf) await panel.setViewState(before);
       }
     });
@@ -3213,6 +3281,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     app.saveLocalStorage(FOLDS, folds);
     setSide(side.size);
     app.saveLocalStorage(WIDTH, side.saved);
+    setFolds(folded);
     for (const screen of plugin.hubScreens) screen.mount();
     await useData(real.folder);
     delete plugin.saveData;

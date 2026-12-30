@@ -3,8 +3,6 @@ import { setIcon } from "obsidian";
 
 export interface HubTab {
   name: string;
-  /** Na tela, quando não é o nome. */
-  label?: string;
   icon: string;
   fixed: boolean;
   /** Sem nada para configurar. */
@@ -46,7 +44,7 @@ export class HubTabs {
       // só nomes: o clique que tirou o foco do campo do nome ainda precisa achar a aba no lugar
       el.querySelectorAll<HTMLElement>(".wi-hub-tab").forEach((box, i) => {
         box.dataset.name = now.tabs[i].name;
-        box.querySelector(".wi-hub-tab-name > span:last-child")?.setText(now.tabs[i].label ?? now.tabs[i].name);
+        box.querySelector(".wi-hub-tab-name > span:last-child")?.setText(now.tabs[i].name);
       });
       return;
     }
@@ -66,7 +64,8 @@ export class HubTabs {
     el.scrollLeft = scrollLeft;
     const current = this.active as HTMLElement | null;
     if (focused) current?.querySelector("button")?.focus({ preventScroll: true });
-    current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // só na horizontal: no painel, as abas ficam no meio de uma página que rola
+    if (current) el.scrollLeft = Math.max(Math.min(el.scrollLeft, current.offsetLeft - el.offsetLeft), current.offsetLeft - el.offsetLeft + current.offsetWidth - el.clientWidth);
   }
 
   private tab(t: HubTab, active: string): HTMLElement {
@@ -75,7 +74,7 @@ export class HubTabs {
     const box = this.el.createDiv({ cls: `wi-hub-tab${on ? " is-active" : ""}`, attr: { "data-name": t.name } });
     const b = box.createEl("button", { cls: "wi-hub-tab-name", attr: { role: "tab", "aria-selected": String(on) } });
     setIcon(b.createSpan(), t.icon);
-    b.createSpan({ text: t.label ?? t.name });
+    b.createSpan({ text: t.name });
     const select = () => actions.select(box.dataset.name ?? "");
     b.addEventListener("click", select);
     if (on) this.active = box;

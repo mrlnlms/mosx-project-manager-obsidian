@@ -1,5 +1,5 @@
 // A tela do hub: as visualizações de uma base de itens, com a configuração nas configurações do plugin.
-// Usada na aba do hub e no painel de um projeto, com a mesma configuração.
+// Usada na aba do hub e no painel de um projeto, cada um com a sua configuração.
 // Essa tela é do Bases, e o Obsidian não a carrega com ele desligado: aí entra `OfflineHub`, com a mesma aparência.
 import { Component, Notice, TFile, type WorkspaceLeaf } from "obsidian";
 import type WorkItemsPlugin from "../main";
@@ -8,17 +8,19 @@ import { HubScopeBar } from "./hub-scope";
 import { HubTabs, type HubTabsActions } from "./hub-tabs";
 import { atHubHome, basesEnabled, borrowBaseTab, enableBases, extendResults, homeName, hubTabs, moveView, moveViewForm, openViewForm, pinFixedViews, skipViewList, type NativeBaseTab } from "./internals";
 import { TYPES_KEY, hiddenTypes, savedTypes } from "./scope";
-import { HOME_TYPE, hubBase } from "./templates";
+import { HOME_TYPE } from "./templates";
 
 /** Onde a tela está. */
 export interface HubHost {
   leaf: WorkspaceLeaf;
-  /** No painel de um projeto: sem o botão Projeto, e as abas são as do painel. */
+  /** No painel de um item: sem o botão Projeto, e as abas são as do painel. */
   inPanel: boolean;
   /** Ver `HubScope`. */
   project(): string | null;
   /** Última visualização usada ali. */
   view(): string;
+  /** O conteúdo que estaria no `.base`. */
+  config(): string;
   save(view: string, config?: string): void;
   /** Mudou a visualização aberta ou a lista delas. */
   changed?(): void;
@@ -100,7 +102,7 @@ export class HubScreen extends Component {
       c.setQuery(query);
       this.viewChanged();
       this.remember();
-      for (const other of this.plugin.hubScreens) if (other !== this) other.reload();
+      for (const other of this.plugin.hubScreens) if (other !== this && other.host.inPanel === this.host.inPanel) other.reload();
     };
     pinFixedViews(c);
     this.tab = tab;
@@ -139,7 +141,7 @@ export class HubScreen extends Component {
   /** Relê a configuração guardada (outra aba do hub pode tê-la mudado). */
   reload(): void {
     if (!this.tab) return;
-    this.tab.setViewData(this.plugin.hub?.config ?? hubBase(), false);
+    this.tab.setViewData(this.host.config(), false);
     const names = this.tab.controller.getQueryViewNames();
     // a visualização aberta aqui foi renomeada ou excluída na outra aba
     if (!names.includes(this.tab.controller.viewName)) this.select(names.find((n) => !this.host.inPanel || n !== homeName(this.tab?.controller)) ?? names[0]);
@@ -157,6 +159,12 @@ export class HubScreen extends Component {
     if (!this.tabs) return;
     this.tabs.draw(hubTabs(this.plugin.app, c), c.viewName);
     if (this.tabs.active) moveViewForm(c, this.tabs.active);
+  }
+
+  /** O recorte mudou: só esta tela refaz a lista. */
+  refresh(): void {
+    this.tab?.controller.hubReload?.();
+    this.offline?.refresh();
   }
 
   /** O que as abas fazem além de trocar de visualização; ausente sem o Bases. */

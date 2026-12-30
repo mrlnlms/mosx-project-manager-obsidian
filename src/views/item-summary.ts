@@ -10,10 +10,41 @@ const OPEN_ALL = 30;
 /** Daqui para baixo o recuo encolhe: o painel é estreito. */
 const DEEP = 6;
 
-/** O que foi aberto ou fechado à mão; vale enquanto o painel existir. */
-export interface SummaryState {
+/** Se uma parte do painel está recolhida; vale para todos os itens. */
+export interface Fold {
   closed: boolean;
+  /** Recolhida ou aberta à mão. */
+  changed?(): void;
+}
+
+/** O que foi aberto ou fechado à mão; vale enquanto o painel existir. */
+export interface SummaryState extends Fold {
   open: Map<string, boolean>;
+}
+
+/** Parte do painel que se recolhe pelo título. */
+export function foldable(parent: HTMLElement, title: string, state: Fold): { head: HTMLElement; body: HTMLElement; toggle: () => void } {
+  const box = parent.createDiv({ cls: "wi-summary" });
+  const head = box.createDiv({ cls: "tree-item-self mod-collapsible is-clickable wi-summary-head", attr: { role: "button", tabindex: "0", "data-wi-key": `fold:${title}` } });
+  const icon = collapseIcon(head);
+  head.createDiv({ cls: "tree-item-inner", text: title });
+  const body = box.createDiv({ cls: "wi-summary-list" });
+  const show = () => {
+    icon.toggleClass("is-collapsed", state.closed);
+    head.setAttr("aria-expanded", String(!state.closed));
+    body.toggleClass("wi-hidden", state.closed);
+  };
+  const toggle = () => {
+    state.closed = !state.closed;
+    show();
+    state.changed?.();
+  };
+  head.addEventListener("click", toggle);
+  head.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target === head) toggle();
+  });
+  show();
+  return { head, body, toggle };
 }
 
 export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext, today: string, state: SummaryState): void {
@@ -23,13 +54,9 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
   const parents = inside.filter((i) => index.children(i.id).length);
   const isOpen = (i: Item, level: number) => state.open.get(i.id) ?? (inside.length <= OPEN_ALL || level < 2);
 
-  const box = parent.createDiv({ cls: "wi-summary" });
-  const head = box.createDiv({ cls: "tree-item-self mod-collapsible is-clickable wi-summary-head", attr: { role: "button", tabindex: "0" } });
-  const icon = collapseIcon(head);
-  head.createDiv({ cls: "tree-item-inner", text: "Itens" });
+  const { head, body: list, toggle } = foldable(parent, "Itens", state);
   const all = progress(index, item, today);
   if (all.total) head.createSpan({ cls: "tree-item-flair", text: `${all.done} de ${all.total} feitos` });
-  const list = box.createDiv({ cls: "wi-summary-list" });
 
   const fill = () => {
     list.empty();
@@ -43,20 +70,6 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
       fill();
     });
   }
-  const show = () => {
-    icon.toggleClass("is-collapsed", state.closed);
-    head.setAttr("aria-expanded", String(!state.closed));
-    list.toggleClass("wi-hidden", state.closed);
-  };
-  const toggle = () => {
-    state.closed = !state.closed;
-    show();
-  };
-  head.addEventListener("click", toggle);
-  head.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target === head) toggle();
-  });
-  show();
   fill();
 }
 

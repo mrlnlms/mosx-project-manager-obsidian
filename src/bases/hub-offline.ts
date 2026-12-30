@@ -12,7 +12,7 @@ import { savedBase, savedGroups, type SavedBase, type SavedView } from "./offlin
 import { TYPES_KEY, enterScope, hiddenTypes, inProject, noCounts, savedTypes, scopeRoot, type HubScope } from "./scope";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
-import { FIXED, HOME_TYPE, hubBase, isHubHome } from "./templates";
+import { FIXED, HOME_TYPE, isHubHome } from "./templates";
 
 /** O mesmo das tabelas de itens no seletor do Bases. */
 const TABLE_ICON = "folder-kanban";
@@ -54,7 +54,7 @@ export class OfflineHub extends Component {
     private readonly host: HubHost,
   ) {
     super();
-    this.base = savedBase(parseYaml(plugin.hub?.config ?? hubBase()));
+    this.base = savedBase(parseYaml(host.config()));
   }
 
   override onload(): void {
@@ -68,6 +68,10 @@ export class OfflineHub extends Component {
     this.show(view);
     this.host.save(name);
     this.host.changed?.();
+  }
+
+  refresh(): void {
+    this.block?.schedule();
   }
 
   private show(view: SavedView): void {
@@ -166,12 +170,12 @@ export class OfflineHub extends Component {
 
   /** `value` null = volta ao padrão. */
   private save(view: SavedView, key: string, value: unknown): void {
-    const raw = parseYaml(this.plugin.hub?.config ?? hubBase()) as { views: Record<string, unknown>[] };
+    const raw = parseYaml(this.host.config()) as { views: Record<string, unknown>[] };
     for (const options of [view.options, ...raw.views.filter((v) => v.name === view.name)]) {
       if (value === null) delete options[key];
       else options[key] = value;
     }
-    this.plugin.saveHub({ config: stringifyYaml(raw) });
+    this.host.save(view.name, stringifyYaml(raw));
   }
 
   private notice(el: HTMLElement, text: string): void {

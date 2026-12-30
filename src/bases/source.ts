@@ -58,6 +58,7 @@ export class ItemSource {
       return properties().filter((p) => !p.startsWith("file."));
     };
     c.newItemMenu.open = async () => add();
+    c.hubReload = () => this.reload();
     this.restoreProperties = offerItemProperties(c, FIELD_TYPES, (key) => fieldValues(key, plugin.store.index, labelsOf(plugin)));
   }
 
@@ -71,7 +72,7 @@ export class ItemSource {
 
   release(): void {
     const c = this.controller;
-    for (const k of ["runQuery", "getProperties"] as const) Reflect.deleteProperty(c, k);
+    for (const k of ["runQuery", "getProperties", "hubReload"] as const) Reflect.deleteProperty(c, k);
     Reflect.deleteProperty(c.newItemMenu, "open");
     this.restoreProperties();
     // sem isto a próxima view herdaria os itens: o Bases só refaz a consulta quando o filtro muda

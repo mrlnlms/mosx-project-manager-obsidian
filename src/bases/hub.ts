@@ -17,14 +17,18 @@ export interface HubMemory {
   view: string;
   /** Ver `HubScope`. */
   project: string | null;
-  /** Aba aberta no painel de um projeto; vazio = Detalhes. */
+  /** Última aba usada no painel de um projeto; vazio = a primeira. */
   panel: string;
+  /** O mesmo que `config`, para o painel: uma só para todos os projetos, e independente da do hub. */
+  panelConfig: string;
 }
 
 export function hubMemory(raw: unknown): HubMemory | null {
   if (!raw || typeof raw !== "object") return null;
-  const { config, view, project, panel } = raw as Record<string, unknown>;
-  return typeof config === "string" && config.trim() ? { config: reordered(config), view: view === "Quadro novo" ? "Quadro" : typeof view === "string" ? view : "", project: typeof project === "string" ? project : null, panel: typeof panel === "string" ? panel : "" } : null;
+  const { config, view, project, panel, panelConfig } = raw as Record<string, unknown>;
+  return typeof config === "string" && config.trim() ? { config: reordered(config), view: view === "Quadro novo" ? "Quadro" : typeof view === "string" ? view : "", project: typeof project === "string" ? project : null, panel: typeof panel === "string" ? panel : "",
+    // salvo quando era uma só para os dois: o painel começa com uma cópia
+    panelConfig: reordered(typeof panelConfig === "string" && panelConfig.trim() ? panelConfig : config) } : null;
 }
 
 function reordered(config: string): string {
@@ -49,6 +53,7 @@ export class HubView extends ItemView {
       inPanel: false,
       project: () => hubProject(plugin),
       view: () => plugin.hub?.view ?? "",
+      config: () => plugin.hub?.config ?? hubBase(),
       save: (view, config) => {
         plugin.saveHub(config === undefined ? { view } : { view, config });
         this.app.workspace.requestSaveLayout();
@@ -98,12 +103,15 @@ export class HubView extends ItemView {
   }
 }
 
-/** Muda as visualizações guardadas do hub, inclusive nos que estão abertos. */
+/** Muda as visualizações guardadas do hub e do painel, inclusive nos que estão abertos. */
 function editHub(plugin: WorkItemsPlugin, edit: (view: Record<string, unknown>) => void): void {
-  const base = parseYaml(plugin.hub?.config ?? hubBase()) as { views?: Record<string, unknown>[] } | null;
-  if (!Array.isArray(base?.views)) return;
-  base.views.forEach(edit);
-  plugin.saveHub({ config: stringifyYaml(base) });
+  const edited = (config = hubBase()) => {
+    const base = parseYaml(config) as { views?: Record<string, unknown>[] } | null;
+    if (!Array.isArray(base?.views)) return config;
+    base.views.forEach(edit);
+    return stringifyYaml(base);
+  };
+  plugin.saveHub({ config: edited(plugin.hub?.config), panelConfig: edited(plugin.hub?.panelConfig) });
   for (const screen of plugin.hubScreens) screen.reload();
 }
 
@@ -118,7 +126,7 @@ export function addColumnToHub(plugin: WorkItemsPlugin, name: string): void {
 
 /** Status excluído: sai das colunas guardadas, para não voltar em dobro se for criado de novo. */
 export function dropColumnFromHub(plugin: WorkItemsPlugin, name: string): void {
-  if (!plugin.hub?.config.includes(name)) return;
+  if (![plugin.hub?.config, plugin.hub?.panelConfig].some((c) => c?.includes(name))) return;
   editHub(plugin, (v) => {
     if (Array.isArray(v.groupOrder)) v.groupOrder = v.groupOrder.filter((s: unknown) => s !== name);
   });
