@@ -6,6 +6,7 @@ import { ItemIndex } from "../model/tree";
 import { sanitizeFileName } from "../notes/paths";
 import type { Item, ItemType, Status } from "../model/types";
 import { fieldErrors, serializeItem } from "../model/validate";
+import { takeBack, trimStep, type Step } from "./history";
 import { newId } from "./ids";
 import { joinJsonl, parseJsonl, winners, type Line } from "./jsonl";
 import { mergeLines } from "./merge";
@@ -43,6 +44,9 @@ export interface StoreOptions {
   onProjectError?: (err: unknown, item: Item) => void;
 }
 
+/** Quantas ações dá para desfazer. */
+const MAX_STEPS = 100;
+
 /** Igual, sem contar `updated` (muda a cada tecla no texto da nota). */
 function sameProject(a: Item, b: Item): boolean {
   return JSON.stringify({ ...a, updated: "" }) === JSON.stringify({ ...b, updated: "" });
@@ -75,6 +79,18 @@ export class Store {
   private knownMtime: number | null = null;
   /** Texto do arquivo como o conhecemos: editar só uma nota de projeto não regrava o JSONL. */
   private written = "";
+
+  /** O que dá para desfazer e para refazer, do mais antigo ao mais novo; some ao fechar o Obsidian. */
+  private past: Step[] = [];
+  private future: Step[] = [];
+  /** A ação em curso: tudo o que muda no mesmo instante, ou dentro de `together`, é um passo só. */
+  private step: Step | null = null;
+  /** O item como estava ao sair: depois do passo que o criou, ele pode ter ganhado uma nota. */
+  private readonly dropped = new Map<string, Item>();
+  private recording = 0;
+  private grouping = 0;
+  /** O passo mexeu na identidade de um projeto com nota: não volta, nem o que veio antes dele. */
+  private sealed = false;
 
   private readonly now: () => Date;
   private readonly debounceMs: number;
@@ -161,9 +177,110 @@ export class Store {
     return () => this.listeners.delete(cb);
   }
 
+  // ---------- desfazer ----------
+
+  /** A última ação, para desfazê-la mais tarde (botão "Desfazer" dos avisos). */
+  get lastStep(): Step | null {
+    this.closeStep();
+    return this.past[this.past.length - 1] ?? null;
+  }
+
+  /** Desfaz um passo e o devolve; null = nada a desfazer. Lança Error se tudo nele já mudou depois. */
+  undo(step = this.lastStep): Step | null {
+    this.closeStep();
+    const i = step ? this.past.lastIndexOf(step) : -1;
+    if (!step || i < 0) return null;
+    this.past.splice(i, 1); // se falhar, não trava os anteriores
+    this.apply(step.after, step.before);
+    this.future.push(step);
+    return step;
+  }
+
+  redo(): Step | null {
+    this.closeStep();
+    const step = this.future.pop();
+    if (!step) return null;
+    this.apply(step.before, step.after);
+    this.past.push(step);
+    return step;
+  }
+
+  /** Várias mudanças, mesmo com esperas no meio, num desfazer só. */
+  async together<T>(run: () => Promise<T>): Promise<T> {
+    if (!this.grouping) this.closeStep();
+    this.grouping++;
+    try {
+      return await run();
+    } finally {
+      if (!--this.grouping) this.closeStep();
+    }
+  }
+
+  private record<T>(run: () => T): T {
+    this.recording++;
+    try {
+      return run();
+    } finally {
+      if (!--this.recording && this.step) {
+        for (const id of this.step.before.keys()) this.step.after.set(id, this.live(id));
+        if (!this.grouping) queueMicrotask(() => this.grouping || this.closeStep());
+      }
+    }
+  }
+
+  /** Antes de mudar um item: guarda como ele estava. */
+  private touch(id: string): void {
+    if (!this.recording) return;
+    this.step ??= { before: new Map(), after: new Map() };
+    if (!this.step.before.has(id)) this.step.before.set(id, this.live(id));
+  }
+
+  private closeStep(): void {
+    const step = this.step && trimStep(this.step);
+    const { sealed } = this;
+    this.step = null;
+    this.sealed = false;
+    if (!step) return;
+    this.future = [];
+    this.past = sealed ? [] : [...this.past, step].slice(-MAX_STEPS);
+  }
+
+  private live(id: string): Item | null {
+    const it = this.index.get(id);
+    return it && !it.deleted ? it : null;
+  }
+
+  private apply(from: Step["before"], to: Step["before"]): void {
+    const updated = formatStamp(this.now());
+    const back: Item[] = [];
+    const gone: Item[] = [];
+    const changed: Item[] = [];
+    for (const [id, was] of from) {
+      const want = to.get(id) ?? null;
+      const cur = this.live(id);
+      if (!want) {
+        if (cur) gone.push(cur);
+      } else if (cur) {
+        const next = was && takeBack(cur, was, want);
+        if (next) changed.push({ ...next, updated });
+      } else if (!was) back.push(this.dropped.get(id) ?? want);
+    }
+    if (!back.length && !gone.length && !changed.length) throw new Error("Não dá para voltar: isso já mudou depois, em outro lugar.");
+    for (const it of changed) this.assertValid(it);
+    for (const it of gone)
+      if (this.index.children(it.id).some((c) => !from.has(c.id))) throw new Error(`Não dá para voltar: já há itens novos dentro de "${it.title}".`);
+    this.putBack(back);
+    for (const it of changed) this.replace(it);
+    this.drop(gone);
+  }
+
   // ---------- mutações ----------
 
   create(input: NewItem): Item {
+    return this.record(() => this.createItem(input));
+  }
+
+  private createItem(input: NewItem): Item {
     const parentId = input.parent_id ?? null;
     const check = this.index.canAttach(input.type, parentId);
     if (!check.ok) throw new Error(check.reason);
@@ -199,6 +316,7 @@ export class Store {
       color: null,
     };
     this.assertValid(item);
+    this.touch(item.id);
     this.lines.push({ raw: serializeItem(item), item });
     this.commit();
     // com data, a ordem natural pode deixá-lo antes dos irmãos
@@ -208,52 +326,58 @@ export class Store {
   }
 
   update(id: string, patch: ItemPatch): Item {
-    const cur = this.requireItem(id);
-    const next: Item = { ...cur, ...patch, updated: formatStamp(this.now()) };
-    if (patch.title !== undefined) next.title = patch.title.trim();
-    if (next.title !== cur.title && this.isNoteProject(id) && sanitizeFileName(next.title) !== next.title)
-      throw new Error('O título do projeto é o nome da nota e não pode ter \\ / : * ? " < > | # ^ [ ].');
-    if (patch.category !== undefined) next.category = patch.category?.trim() || null;
-    if (patch.description !== undefined) next.description = patch.description?.trim() || null;
-    this.assertValid(next);
-    this.replace(next);
-    this.commit();
-    return next;
+    return this.record(() => {
+      const cur = this.requireItem(id);
+      const next: Item = { ...cur, ...patch, updated: formatStamp(this.now()) };
+      if (patch.title !== undefined) next.title = patch.title.trim();
+      if (next.title !== cur.title && this.isNoteProject(id) && sanitizeFileName(next.title) !== next.title)
+        throw new Error('O título do projeto é o nome da nota e não pode ter \\ / : * ? " < > | # ^ [ ].');
+      if (patch.category !== undefined) next.category = patch.category?.trim() || null;
+      if (patch.description !== undefined) next.description = patch.description?.trim() || null;
+      this.assertValid(next);
+      this.replace(next);
+      this.commit();
+      return next;
+    });
   }
 
   move(id: string, parentId: string | null): Item {
-    const cur = this.requireItem(id);
-    const check = this.index.canMove(id, parentId);
-    if (!check.ok) throw new Error(check.reason);
-    const next: Item = { ...cur, parent_id: parentId, updated: formatStamp(this.now()) };
-    this.replace(next);
-    this.commit();
-    return next;
+    return this.record(() => {
+      const cur = this.requireItem(id);
+      const check = this.index.canMove(id, parentId);
+      if (!check.ok) throw new Error(check.reason);
+      const next: Item = { ...cur, parent_id: parentId, updated: formatStamp(this.now()) };
+      this.replace(next);
+      this.commit();
+      return next;
+    });
   }
 
   /** Muda o tipo (projeto/atividade/tarefa), se for válido onde o item está. */
   changeType(id: string, type: ItemType): Item {
-    const cur = this.requireItem(id);
-    if (cur.type === type) return cur;
-    if (!this.index.typeChoices(id).includes(type)) {
-      const attach = this.index.canAttach(type, cur.parent_id);
-      throw new Error(attach.ok ? "Um item com atividades dentro só pode ser projeto." : attach.reason);
-    }
-    const next: Item = { ...cur, type, updated: formatStamp(this.now()) };
-    if (type === "meeting") {
-      // reunião exige início e fim com hora: o dia do item (ou hoje), 09:00–10:00
-      const day = (cur.start ?? cur.end ?? formatDate(this.now())).slice(0, 10);
-      next.start = `${day}T09:00`;
-      next.end = `${day}T10:00`;
-    } else if (cur.type === "meeting") {
-      next.start = cur.start?.slice(0, 10) ?? null;
-      next.end = cur.end?.slice(0, 10) ?? null;
-    }
-    this.assertValid(next);
-    if (this.opts.projects && (type === "project" || cur.type === "project")) return this.changeId(cur, next);
-    this.replace(next);
-    this.commit();
-    return next;
+    return this.record(() => {
+      const cur = this.requireItem(id);
+      if (cur.type === type) return cur;
+      if (!this.index.typeChoices(id).includes(type)) {
+        const attach = this.index.canAttach(type, cur.parent_id);
+        throw new Error(attach.ok ? "Um item com atividades dentro só pode ser projeto." : attach.reason);
+      }
+      const next: Item = { ...cur, type, updated: formatStamp(this.now()) };
+      if (type === "meeting") {
+        // reunião exige início e fim com hora: o dia do item (ou hoje), 09:00–10:00
+        const day = (cur.start ?? cur.end ?? formatDate(this.now())).slice(0, 10);
+        next.start = `${day}T09:00`;
+        next.end = `${day}T10:00`;
+      } else if (cur.type === "meeting") {
+        next.start = cur.start?.slice(0, 10) ?? null;
+        next.end = cur.end?.slice(0, 10) ?? null;
+      }
+      this.assertValid(next);
+      if (this.opts.projects && (type === "project" || cur.type === "project")) return this.changeId(cur, next);
+      this.replace(next);
+      this.commit();
+      return next;
+    });
   }
 
   /**
@@ -264,6 +388,9 @@ export class Store {
   private changeId(cur: Item, changed: Item): Item {
     const next: Item = { ...changed, id: newId(changed.type, changed.title, (i) => this.idTaken(i), this.random) };
     delete next.problems;
+    if (cur.note) this.sealed = this.recording > 0;
+    this.touch(cur.id);
+    this.touch(next.id);
     const fromNote = this.isNoteProject(cur.id);
     this.lines.push({ raw: serializeItem(next), item: next });
     for (const it of this.index.all()) {
@@ -298,66 +425,87 @@ export class Store {
 
   /** Igual a reorder, com vários itens seguidos, na ordem dada e numa só escrita. Devolve quantas atividades viraram tarefa. `seen`: posições na tela, se ela não estiver na ordem natural (Gantt). */
   reorderMany(ids: string[], parentId: string | null, index: number, seen: ReadonlyMap<string, number> = new Map()): number {
-    const moving = ids.map((id) => {
-      const cur = this.requireItem(id);
-      if (parentId === cur.parent_id || this.index.canMove(id, parentId).ok) return cur;
-      if (cur.type === "activity" && this.index.canMove(id, parentId, "task").ok) return { ...cur, type: "task" as const };
-      const check = this.index.canMove(id, parentId);
-      throw new Error(check.ok ? "Não dá para mover aqui." : check.reason);
+    return this.record(() => {
+      const moving = ids.map((id) => {
+        const cur = this.requireItem(id);
+        if (parentId === cur.parent_id || this.index.canMove(id, parentId).ok) return cur;
+        if (cur.type === "activity" && this.index.canMove(id, parentId, "task").ok) return { ...cur, type: "task" as const };
+        const check = this.index.canMove(id, parentId);
+        throw new Error(check.ok ? "Não dá para mover aqui." : check.reason);
+      });
+      const converted = moving.filter((m) => m.type !== this.requireItem(m.id).type).length;
+      const siblings = siblingsAsSeen(this.index.children(parentId), seen, (s) => s).filter((s) => !ids.includes(s.id));
+      const at = Math.max(0, Math.min(index, siblings.length));
+      siblings.splice(at, 0, ...moving);
+      const stamp = formatStamp(this.now());
+      siblings.forEach((s, i) => {
+        const order = i + 1;
+        if (ids.includes(s.id)) this.replace({ ...s, parent_id: parentId, order, updated: stamp });
+        else if (s.order !== order) this.replace({ ...s, order, updated: stamp });
+      });
+      this.commit();
+      return converted;
     });
-    const converted = moving.filter((m) => m.type !== this.requireItem(m.id).type).length;
-    const siblings = siblingsAsSeen(this.index.children(parentId), seen, (s) => s).filter((s) => !ids.includes(s.id));
-    const at = Math.max(0, Math.min(index, siblings.length));
-    siblings.splice(at, 0, ...moving);
-    const stamp = formatStamp(this.now());
-    siblings.forEach((s, i) => {
-      const order = i + 1;
-      if (ids.includes(s.id)) this.replace({ ...s, parent_id: parentId, order, updated: stamp });
-      else if (s.order !== order) this.replace({ ...s, order, updated: stamp });
-    });
-    this.commit();
-    return converted;
   }
 
   /** `id` passa a depender de `onId` (onId termina antes de id começar). */
   addDependency(id: string, onId: string): Item {
-    const cur = this.requireItem(id);
-    const check = this.index.canDepend(id, onId);
-    if (!check.ok) throw new Error(check.reason);
-    const next: Item = { ...cur, depends_on: [...cur.depends_on, onId], updated: formatStamp(this.now()) };
-    this.replace(next);
-    this.commit();
-    return next;
+    return this.record(() => {
+      const cur = this.requireItem(id);
+      const check = this.index.canDepend(id, onId);
+      if (!check.ok) throw new Error(check.reason);
+      const next: Item = { ...cur, depends_on: [...cur.depends_on, onId], updated: formatStamp(this.now()) };
+      this.replace(next);
+      this.commit();
+      return next;
+    });
   }
 
   removeDependency(id: string, onId: string): Item {
-    const cur = this.requireItem(id);
-    if (!cur.depends_on.includes(onId)) return cur;
-    const next: Item = { ...cur, depends_on: cur.depends_on.filter((d) => d !== onId), updated: formatStamp(this.now()) };
-    this.replace(next);
-    this.commit();
-    return next;
+    return this.record(() => {
+      const cur = this.requireItem(id);
+      if (!cur.depends_on.includes(onId)) return cur;
+      const next: Item = { ...cur, depends_on: cur.depends_on.filter((d) => d !== onId), updated: formatStamp(this.now()) };
+      this.replace(next);
+      this.commit();
+      return next;
+    });
   }
 
   /** Soft delete do item e de toda a subárvore, numa só escrita. Devolve os itens marcados. */
   remove(id: string): Item[] {
     this.requireItem(id);
-    const stamp = formatStamp(this.now());
     const affected = this.index.subtree(id, { includeSelf: true });
-    const notes = affected.filter((it) => this.isNoteProject(it.id));
-    for (const it of affected) {
+    this.record(() => this.drop(affected));
+    return affected;
+  }
+
+  private drop(items: Item[]): void {
+    const updated = formatStamp(this.now());
+    const notes = items.filter((it) => this.isNoteProject(it.id));
+    for (const it of items) {
+      this.touch(it.id);
+      this.dropped.set(it.id, it);
       if (this.isNoteProject(it.id)) this.projects.delete(it.id);
-      else this.replace({ ...it, deleted: true, updated: stamp });
+      else this.replace({ ...it, deleted: true, updated });
     }
     this.commit();
     for (const it of notes) this.releaseProject(it, null);
-    return affected;
   }
 
   /** Desfaz `remove`: recebe a lista que ele devolveu. */
   restore(items: Item[]): void {
+    this.record(() => {
+      for (const it of items) this.touch(it.id);
+      this.putBack(items);
+      this.commit();
+    });
+  }
+
+  private putBack(items: Item[]): void {
     const stamp = formatStamp(this.now());
     for (const it of items) {
+      this.dropped.delete(it.id);
       if (this.pos.has(it.id)) this.replace({ ...it, deleted: false, updated: stamp });
       else {
         const item = { ...it, note: this.lateNote.get(it.id) ?? it.note };
@@ -365,7 +513,7 @@ export class Store {
         this.putProject(item, this.unsaved.get(it.id) ?? item);
       }
     }
-    this.commit();
+    if (items.length) this.rebuild();
   }
 
   /** Grava agora o que estiver pendente e espera a fila esvaziar. */
@@ -614,6 +762,7 @@ export class Store {
 
   /** Atualiza a linha vencedora do id no lugar, ou a nota, se o projeto vive numa. */
   private replace(item: Item): void {
+    this.touch(item.id);
     const saved = this.isNoteProject(item.id) ? this.projects.get(item.id) : undefined;
     if (saved) {
       this.putProject(item, saved);

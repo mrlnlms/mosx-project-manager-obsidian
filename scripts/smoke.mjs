@@ -1044,7 +1044,9 @@ async function inApp(DIR, VIEWS, PROJECT) {
       const before = view.get("split");
       assert(!root.querySelector(".wi-check"), "caixa de seleção no Cronograma");
       toggle().click();
-      await until("tabela recolhida", () => table().offsetWidth === 76 && root.querySelector(".wi-gantt-name[data-at]"));
+      await until("tabela recolhida", () => table().offsetWidth === 54 && root.querySelector(".wi-gantt-name[data-at]"));
+      assert(![...root.querySelectorAll(".wi-split-table .wi-bases-title .wi-type-icon")].some((x) => x.offsetWidth) && c.view.rows.every((r) => root.querySelector(`.wi-gantt-body [data-id="${r.el.dataset.id}"] .wi-gantt-name .wi-mark`)), "o ícone do tipo não foi só para as datas");
+      assert(table().querySelector(".bases-thead .wi-bases-lead").lastElementChild.getBoundingClientRect().right <= table().getBoundingClientRect().right, "botão do cabeçalho cortado");
       const checkNames = () => {
         const pane = gantt().getBoundingClientRect();
         for (const { el } of c.view.rows) {
@@ -1072,13 +1074,13 @@ async function inApp(DIR, VIEWS, PROJECT) {
       c.view.rows.find((r) => r.el.querySelector(".wi-tree-toggle svg")).el.querySelector(".wi-tree-toggle").click();
       await until("abrir pela faixa", () => entries().length === rowsBefore);
       leaf.view.containerEl.querySelector(".wi-bases-foot .wi-bases-new").click();
-      await until("New traz a tabela", () => table().offsetWidth > 76 && root.querySelector(".wi-draft-title")?.offsetWidth);
+      await until("New traz a tabela", () => table().offsetWidth > 54 && root.querySelector(".wi-draft-title")?.offsetWidth);
       root.querySelector(".wi-draft-title").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await until("rascunho fechado", () => !root.querySelector(".wi-draft-row"));
       toggle().click();
-      await until("recolhida de novo", () => table().offsetWidth === 76);
+      await until("recolhida de novo", () => table().offsetWidth === 54);
       toggle().click();
-      await until("tabela de volta", () => table().offsetWidth > 76 && !root.querySelector(".wi-gantt-name") && view.get("split") === before);
+      await until("tabela de volta", () => table().offsetWidth > 54 && !root.querySelector(".wi-gantt-name") && view.get("split") === before);
 
       // com pouco espaço para o nome, os botões só ocupam lugar com o cursor na linha
       const buttons = () => [".wi-bases-actions .wi-add-inside", ".wi-bases-icons .wi-icon-btn"].map((sel) => root.querySelector(sel).offsetWidth);
@@ -1934,6 +1936,22 @@ async function inApp(DIR, VIEWS, PROJECT) {
         await click(row(t.id, ".wi-gantt-bar"));
         press("Backspace");
         await until("sem datas, na mesma linha", () => dates(t.id) === "null null" && row(t.id, ".wi-gantt-drawable") && !row(t.id, ".wi-gantt-bar"));
+        // sem a barra, o foco fica com a janela, e o atalho é o da aba ativa
+        const mac = navigator.platform.startsWith("Mac");
+        const modZ = (target, shiftKey = false) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: mac, ctrlKey: !mac, shiftKey, bubbles: true, cancelable: true }));
+        modZ(document.body);
+        await until("Cmd+Z devolve as datas", () => dates(t.id) === was && row(t.id, ".wi-gantt-bar"));
+        modZ(document.body, true);
+        await until("Cmd+Shift+Z refaz", () => dates(t.id) === "null null");
+        store.update(a.id, { status: "doing" });
+        await sleep(20);
+        // na célula da tabela, uma vez só: o atalho nativo não desfaz outra ação junto
+        modZ(el.querySelector(".wi-bases-table"));
+        assert(store.get(a.id).status === "todo" && dates(t.id) === "null null", "desfez mais de uma ação");
+        const field = document.body.createEl("textarea");
+        modZ(field);
+        field.remove();
+        assert(dates(t.id) === "null null", "desfez com o foco num campo de texto");
         await undo();
         await until("datas de volta", () => dates(t.id) === was && row(t.id, ".wi-gantt-bar"));
         await click(row(m.id, ".wi-gantt-bar"));

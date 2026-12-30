@@ -173,8 +173,8 @@ export interface NativeTable extends BasesView {
   rows: NativeRow[];
   activeCell: CellIndex | null;
   selection: { groupIdx: number; top: number; bottom: number } | null;
-  undoStack: Transaction[];
-  redoStack: Transaction[];
+  undoTransaction(): Promise<void>;
+  redoTransaction(): Promise<void>;
   onDataUpdated(): void;
   updateVirtualDisplay(): void;
   onGroupCollapsedChange(group: BasesEntryGroup): void;
@@ -437,7 +437,7 @@ export function offerItemProperties(c: NativeController, types: Record<string, s
 
 const TABLE_METHODS = [
   "updateVirtualDisplay", "getRowBaseHeight", "getRowHeightMult", "getEphemeralState", "createRenderer", "updateProperty",
-  "clearSelectedCells", "createTransaction", "onTableCellContextmenu", "onTableSelectionStart", "onDataUpdated",
+  "clearSelectedCells", "createTransaction", "undoTransaction", "redoTransaction", "onTableCellContextmenu", "onTableSelectionStart", "onDataUpdated",
 ] as const;
 const CONTROLLER_METHODS = ["requestNotifyView", "notifyView", "runQuery", "getProperties", "getSearchQuery", "getCurrentFile", "clearError", "update"] as const;
 
@@ -445,7 +445,7 @@ const CONTROLLER_METHODS = ["requestNotifyView", "notifyView", "runQuery", "getP
 function missingInTable(table: NativeTable): string[] {
   const out: string[] = [];
   for (const m of TABLE_METHODS) if (typeof table[m] !== "function") out.push(`table.${m}`);
-  for (const k of ["groups", "rows", "undoStack", "redoStack"] as const) if (!Array.isArray(table[k])) out.push(`table.${k}`);
+  for (const k of ["groups", "rows"] as const) if (!Array.isArray(table[k])) out.push(`table.${k}`);
   if (!Array.isArray(table.header?.cells)) out.push("table.header");
   if (typeof table.columnInfo !== "object") out.push("table.columnInfo");
   for (const k of ["scrollEl", "containerEl", "theadEl"] as const) if (!(table[k] instanceof HTMLElement)) out.push(`table.${k}`);

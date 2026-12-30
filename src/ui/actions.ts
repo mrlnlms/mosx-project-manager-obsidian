@@ -3,7 +3,7 @@ import { Notice, setIcon } from "obsidian";
 import type { Item, ItemType } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { createNote, resolveNote } from "../notes/promote";
-import { TYPE_LABEL } from "../views/shared";
+import { TYPE_LABEL, guard } from "../views/shared";
 import { ConfirmModal, ItemSuggestModal, PromptModal, moveChoices } from "./modals";
 
 /** Tipo da view do painel lateral de edição (views/item-panel.ts). */
@@ -102,16 +102,17 @@ function removeWithUndo(plugin: WorkItemsPlugin, items: Item[], message: (remove
   } catch (e) {
     new Notice(e instanceof Error ? e.message : String(e));
   }
-  if (removed.length) undoNotice(message(removed), () => plugin.store.restore(removed));
+  if (removed.length) undoNotice(plugin, message(removed));
 }
 
-/** Aviso com o botão "Desfazer". */
-export function undoNotice(message: string, run: () => void): void {
+/** Aviso com o botão "Desfazer", que volta a ação que acabou de ser feita, mesmo com outras depois dela. */
+export function undoNotice({ store }: WorkItemsPlugin, message: string): void {
+  const step = store.lastStep;
   const text = createFragment((f) => {
     f.createDiv({ text: message });
     const undo = f.createEl("button", { text: "Desfazer", cls: "wi-undo" });
     undo.addEventListener("click", () => {
-      run();
+      if (step) guard(() => store.undo(step));
       notice.hide();
     });
   });

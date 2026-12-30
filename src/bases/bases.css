@@ -465,11 +465,8 @@
 .wi-split-table .wi-bases-lead .wi-drag-handle {
   margin-inline: var(--size-2-1) var(--size-2-3);
 }
-.wi-rail .wi-bases-lead .wi-type-icon {
-  margin-inline-start: var(--size-2-2);
-}
 
-/* tabela recolhida: uma faixa com alça, seta e tipo; os nomes passam para as datas */
+/* tabela recolhida: uma faixa com alça e seta; os nomes, com o tipo, passam para as datas */
 .wi-rail .wi-split-table {
   overflow-x: hidden;
 }

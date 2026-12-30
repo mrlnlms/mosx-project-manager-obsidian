@@ -32,16 +32,16 @@ export function mark(el: HTMLElement | null | undefined): void {
   el?.focus({ preventScroll: true });
 }
 
-function clearDates({ id, type, title }: Item, { plugin: { store }, state }: ViewContext): void {
+function clearDates({ id, type, title }: Item, { plugin, state }: ViewContext): void {
+  const { store } = plugin;
   const cur = store.get(id);
   if (!cur || (!cur.start && !cur.end)) return;
   if (type === "meeting") {
     new Notice("Reunião precisa de dia e hora. Arraste para mudar, ou exclua a reunião.");
     return;
   }
-  const { start, end } = cur;
   // o item continua à mão para receber datas novas: na lista "sem data" ou na linha dele
   state.tray = true;
   state.filtered.fresh.add(id);
-  if (guard(() => store.update(id, { start: null, end: null }))) undoNotice(`Datas de "${title}" apagadas.`, () => guard(() => store.update(id, { start, end })));
+  if (guard(() => store.update(id, { start: null, end: null }))) undoNotice(plugin, `Datas de "${title}" apagadas.`);
 }

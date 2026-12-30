@@ -302,7 +302,7 @@ describe("projetos com e sem nota, sequências aleatórias", () => {
       for (let step = 0; step < 25; step++) {
         const projects = store.index.all().filter((i) => i.type === "project");
         const p = projects[rnd(Math.max(1, projects.length))];
-        const op = rnd(11);
+        const op = rnd(13);
         log.push(`${op}:${p?.title ?? "-"}`);
         if (op <= 1 || !p) {
           const q = store.create({ type: "project", title: `P${n++}` });
@@ -328,6 +328,18 @@ describe("projetos com e sem nota, sequências aleatórias", () => {
           alive.add(JSON.parse(line).id);
           await storage.process(PATH, (text) => `${text}${line}\n`);
         } else if (op === 10) await store.flush();
+        else if (op >= 11) {
+          // os que vieram de fora e ainda não foram lidos continuam no arquivo
+          const unread = [...alive].filter((id) => !store.get(id));
+          try {
+            if (op === 11) store.undo();
+            else store.redo();
+          } catch {
+            // recusado: nada mudou
+          }
+          alive.clear();
+          for (const id of [...unread, ...store.index.all().map((i) => i.id)]) alive.add(id);
+        }
       }
       for (let i = 0; i < 5; i++) await store.flush();
       await store.checkExternal();

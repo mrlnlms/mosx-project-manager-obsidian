@@ -38,6 +38,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - O `items.jsonl` fica na pasta do plugin e o usuário não o vê: sem opção de pasta nem menção ao arquivo na interface. Limites conhecidos: desinstalar o plugin apaga os dados, e o Obsidian Sync não os leva.
 - **Gravar nunca descarta o que está no disco:** só por `Storage.process`, que mescla o que mudou por fora (`store/merge.ts`).
 - Diff mínimo: editar muda a linha no lugar, item novo vai para o fim. A ordem das linhas não tem significado.
+- Desfazer (`store/history.ts`): toda mutação pública do store passa por `record`; o que muda no mesmo instante, ou em `together`, é um passo só. Volta campo a campo, sem passar por cima do que mudou depois. `note` fica de fora. As teclas estão em `ui/undo.ts`, e a tabela do Bases usa o mesmo histórico.
 - Esquema só cresce. Chaves desconhecidas, `event_id` (reservado para o Google Calendar) e linhas inválidas são preservados.
 - Tags não fazem parte do modelo.
 - Mudança externa: comparar `mtime` no foco e a cada 5 s. `vault.on('modify')` não é confiável para `.jsonl`.

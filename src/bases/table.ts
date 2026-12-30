@@ -8,6 +8,7 @@ import { isOverdue, keepOrder } from "../model/query";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
 import { confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderDepends } from "../ui/fields";
+import { undoLast } from "../ui/undo";
 import { draftTitle, draftType, newDraft, saveDraft } from "../views/draft";
 import {
   STATUS_LABEL, TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton, orphanMark, treeToggle, typeIcon,
@@ -16,7 +17,7 @@ import {
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { CALCULATED, editableFields, toChange, type Fields } from "./fields";
-import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass } from "./internals";
+import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass, type Transaction } from "./internals";
 import { tableColumnSize } from "./boards";
 import { RAIL_PX, Timeline } from "./timeline";
 import type { PlacedRow } from "../views/gantt";
@@ -107,6 +108,11 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       return !!this.dates && this.config?.get(TABLE_KEY) === false && this.data.properties.includes("note.title");
     }
 
+    /** Alça e seta; agrupado, o cabeçalho tem um botão a mais. */
+    private get railWidth(): number {
+      return this.grouped ? RAIL_PX.grouped : RAIL_PX.plain;
+    }
+
     override onload(): void {
       super.onload();
       plugin.mounted.add(this);
@@ -158,6 +164,20 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       };
       // o do controlador já traz os tipos das propriedades dos itens: é deles o ícone de cada coluna
       return Object.create(this.queryController.app, { fileManager: { value: fileManager } }) as App;
+    }
+
+    /** Colar, limpar e mudar em lote: um desfazer só. */
+    override createTransaction(run: (changes: Transaction["changes"]) => Promise<void>): Promise<void> {
+      return plugin.store.together(() => super.createTransaction(run));
+    }
+
+    // o histórico é o do store, que tem também o que não é célula: criar, mover, excluir, arrastar datas
+    override async undoTransaction(): Promise<void> {
+      undoLast(plugin);
+    }
+
+    override async redoTransaction(): Promise<void> {
+      undoLast(plugin, true);
     }
 
     private changeType(item: Item, type: ItemType): Item {
@@ -330,7 +350,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const name = this.columnInfo["note.title"];
       const { dates, rail } = this;
       if (dates) this.fitColumns();
-      if (!name) return dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), false) ?? false;
+      if (!name) return dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), null) ?? false;
       const before = name.getWidth(this.minColWidth, this.maxColWidth);
       this.spare = 0;
       if (!name.customWidth) {
@@ -338,7 +358,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         // a tabela nativa só mede o texto
         else if (name.contentWidth && name.contentWidth !== this.nameWidth) this.nameWidth = name.contentWidth += NAME_EXTRAS_PX;
       }
-      const moved = dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), rail) ?? false;
+      const moved = dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), rail ? this.railWidth : null) ?? false;
       // o pixel a menos é o mesmo que a tabela nativa deixa ao esticar a última coluna
       if (dates && !rail) this.spare = Math.max(0, dates.table.clientWidth - 1 - this.columnsWidth());
       return name.getWidth(this.minColWidth, this.maxColWidth) !== before || moved;
@@ -352,7 +372,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         this.fitted.add(info);
         const own = info.getWidth.bind(info);
         const isName = p === "note.title";
-        info.getWidth = (min, max) => (this.rail ? (isName ? RAIL_PX : 0) : own(min, max) + (isName ? this.spare : 0));
+        info.getWidth = (min, max) => (this.rail ? (isName ? this.railWidth : 0) : own(min, max) + (isName ? this.spare : 0));
       }
     }
 
@@ -493,7 +513,9 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         if (!set.delete(item.id)) set.add(item.id);
         this.redraw();
       });
-      if (!this.showsType() || this.rail) typeIcon(box, item.type);
+      // com a tabela recolhida, o ícone e o aviso vão com o nome, nas datas
+      if (this.rail) return;
+      if (!this.showsType()) typeIcon(box, item.type);
       orphanMark(box, plugin.store.index, item);
     }
 

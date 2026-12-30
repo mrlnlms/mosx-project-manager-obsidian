@@ -6,14 +6,14 @@ import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
 import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
 import { mark } from "../views/mark";
-import { itemMark, type ViewContext } from "../views/shared";
+import { itemMark, orphanMark, type ViewContext } from "../views/shared";
 
 /** Sem largura escolhida, as datas ficam ao menos com este pedaço da tela. */
 const MIN_DATES = 1 / 3;
 /** O que sobra de cada lado ao arrastar a divisória até o fim, em px. */
 const MIN_PANE = 140;
-/** Tabela recolhida: cabem a alça, a seta e o ícone do tipo. */
-export const RAIL_PX = 76;
+/** Tabela recolhida: cabem a alça e a seta. */
+export const RAIL_PX = { plain: 54, grouped: 76 };
 /** Losango e bolinha não comportam o nome: ele vem depois da bolinha de dependência. */
 const LINK_ROOM = 12;
 
@@ -119,13 +119,13 @@ export class Timeline {
     this.split.remove();
   }
 
-  /** Dá à tabela a largura escolhida ou, sem escolha, a das colunas. Devolve se mudou. */
-  fit(columns: number, chosen: unknown, rail: boolean): boolean {
-    this.split.toggleClass("wi-rail", rail);
+  /** Dá à tabela a largura escolhida ou, sem escolha, a das colunas; `rail`: a da faixa, com ela recolhida. Devolve se mudou. */
+  fit(columns: number, chosen: unknown, rail: number | null): boolean {
+    this.split.toggleClass("wi-rail", rail !== null);
     if (!this.resizing) this.chosen = typeof chosen === "number" ? chosen : null;
     const total = this.split.clientWidth;
     if (!total) return false;
-    if (rail) return this.setWidth(RAIL_PX);
+    if (rail !== null) return this.setWidth(rail);
     const max = this.chosen === null ? total * (1 - MIN_DATES) : total - MIN_PANE;
     return this.setWidth(Math.round(Math.max(Math.min(MIN_PANE, total / 2), Math.min(this.chosen ?? columns, max))));
   }
@@ -176,8 +176,9 @@ export class Timeline {
 
   private addName(track: HTMLElement, { item, span, y }: PlacedRow, ctx: ViewContext, range: TimeRange): void {
     const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}` });
-    if (ctx.config.color_by === "project") itemMark(el, item);
+    itemMark(el, item);
     el.appendText(item.title);
+    orphanMark(el, ctx.plugin.store.index, item);
     const plan = planOf(ctx.plugin.store.index, item);
     if (plan?.undated) el.createSpan({ cls: "wi-gantt-name-note", text: ` · ${undatedLabel(plan)}` });
     let bar = null;

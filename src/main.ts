@@ -7,6 +7,7 @@ import { formatDate } from "./model/dates";
 import { createNote, onNoteRenamed } from "./notes/promote";
 import { ITEM_VIEW, editItem, openNote } from "./ui/actions";
 import { ItemSuggestModal, PromptModal } from "./ui/modals";
+import { bindUndoKeys } from "./ui/undo";
 import { guard } from "./views/shared";
 import { ItemsBlock } from "./blocks/items-block";
 import { startManaging } from "./notes/link";
@@ -74,6 +75,7 @@ export default class WorkItemsPlugin extends Plugin {
     });
 
     registerBases(this);
+    bindUndoKeys(this);
 
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
