@@ -1,7 +1,7 @@
 // Gantt, com arrastar datas e desenhar dependências.
 import { Menu, setIcon } from "obsidian";
 import type { Zoom } from "../blocks/config";
-import { dependencyConflict, dragDates, drawnDates, ganttSpan, withMargin, type DragMode } from "../model/calendar";
+import { axisDates, dependencyConflict, dragDates, drawnDates, ganttSpan, withMargin, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
 import { planOf, planParts, slackDays } from "../model/plan";
 import { keepOrder } from "../model/query";
@@ -11,6 +11,7 @@ import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { STATUS_LABEL, barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, itemMark, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
 import { LazyRows } from "./lazy";
+import { mark as markBar, markable } from "./mark";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
 
 const PX_PER_DAY: Record<Zoom, number> = { day: 28, week: 10, month: 3.5 };
@@ -64,7 +65,7 @@ export function rowSpans(items: Item[], { plugin }: ViewContext): ReturnType<typ
 /** Do primeiro ao último dia dos itens, com folga; `room` é a largura que o eixo ao menos preenche. */
 export function timeRange(spans: ReturnType<typeof ganttSpan>[], today: string, zoom: Zoom, room: number): TimeRange {
   const px = PX_PER_DAY[zoom];
-  const dates = spans.flatMap((s) => (s.from && s.to ? [s.from, s.to] : []));
+  const dates = axisDates(spans.flatMap((s) => (s.from && s.to ? [s.from, s.to] : [])), today);
   // para marcar datas é preciso ter o hoje à mão
   if (!dates.length || spans.some((s) => s.shape === "none")) dates.push(today);
   dates.sort();
@@ -91,7 +92,7 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   state.ganttOrder = new Map(kept.map((r, i) => [r.item.id, i]));
   const minDepth = kept.reduce((m, r) => Math.min(m, r.depth), Infinity);
   const all: GanttRow[] = kept.map((r) => ({ item: r.item, depth: r.depth - minDepth, span: ganttSpan(r.item), collapsed: null }));
-  const dated = all.filter((r) => r.span.shape !== "none");
+  const dated = all.filter((r) => r.span.shape !== "none" || state.filtered.fresh.has(r.item.id));
   const rows = showUndated ? all : dated;
   const hidden = all.length - rows.length;
 
@@ -260,7 +261,11 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
     if (p.kind === "only") continue; // por baixo do arraste que marca o período
     el.title = `${item.title}\n${planned}`;
     el.addEventListener("pointerdown", (e) => e.stopPropagation());
-    el.addEventListener("click", () => void editItem(ctx.plugin, item));
+    markable(el, item, ctx);
+    el.addEventListener("click", () => {
+      markBar(el);
+      void editItem(ctx.plugin, item);
+    });
   }
   const tail = (x: number) => {
     if (!plan?.undated) return;
@@ -301,6 +306,7 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
     else mark.createSpan({ cls: `wi-mark-dot wi-bar-${item.status}` }); // no losango não cabe o ícone
   }
   mark.title = tip;
+  markable(mark, item, ctx);
   tail(endX);
   const link = track.createDiv({ cls: "wi-gantt-link", attr: { "aria-label": "Arraste até outra linha: ela passa a depender desta" } });
   link.style.left = `${endX + LINK_GAP}px`;
@@ -364,7 +370,11 @@ function enableDraw(track: HTMLElement, item: Item, ctx: ViewContext, geo: Geome
       block?.removeClass("wi-drag-active");
       const next = e.type === "pointerup" ? show(e) : null;
       anchor = null;
-      // gravado: a marcação fica na tela até o redesenho trocar pela barra
+      // gravado: a marcação fica na tela, com o foco, até o redesenho trocar pela barra
+      if (next && ghost) {
+        markable(ghost, item, ctx);
+        markBar(ghost);
+      }
       if (!next || !guard(() => ctx.plugin.store.update(item.id, next))) clear();
     };
     doc.addEventListener("pointermove", onMove);
@@ -453,6 +463,7 @@ function enableDateDrag(
     };
     const onUp = () => {
       finish();
+      markBar(mark);
       if (!moved) {
         void editItem(ctx.plugin, item);
         return;

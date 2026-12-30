@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarDays, drawnDates, ganttSpan, monthGrid, placeOnCalendar } from "../src/model/calendar";
+import { axisDates, calendarDays, drawnDates, ganttSpan, monthGrid, placeOnCalendar } from "../src/model/calendar";
 import { keepOrder, query } from "../src/model/query";
 import { makeStore } from "./helpers";
 
@@ -96,6 +96,9 @@ describe("gantt", () => {
     expect(ganttSpan(store.get("mtg-sessao-p07")!)).toEqual({ shape: "bar", from: "2026-12-01", to: "2026-12-01" });
     expect(ganttSpan(store.get("tsk-confirmar-presenca-rodada-1")!)).toEqual({ shape: "milestone", from: "2026-11-06", to: "2026-11-06" });
     expect(ganttSpan(store.get("tsk-pedir-3-depoimentos")!).shape).toBe("none");
+  });
+  it("um ano errado no arquivo não estica o eixo", () => {
+    expect(axisDates(["2027-01-05", "0202-12-28", "2026-12-01", "9999-01-01"], "2026-12-18")).toEqual(["2026-12-01", "2027-01-05"]);
   });
   it("atividades de Campo e Análise se sobrepõem", async () => {
     const { store } = await makeStore();

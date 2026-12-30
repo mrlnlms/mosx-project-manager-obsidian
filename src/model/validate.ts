@@ -2,6 +2,9 @@
 import { DATE_RE, DATETIME_RE } from "./dates";
 import { ITEM_TYPES, KNOWN_KEYS, STATUSES, type Item, type ItemType, type Status } from "./types";
 
+/** Antes disto é ano digitado pela metade (0026). */
+const MIN_DATE = "1900";
+
 const known = new Set<string>(KNOWN_KEYS);
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -70,6 +73,7 @@ export function fieldErrors(item: Item): string[] {
   for (const f of ["start", "end"] as const) {
     const v = item[f];
     if (v !== null && !re.test(v)) errs.push(`Data inválida em ${f}: "${v}" (esperado ${fmt}).`);
+    else if (v !== null && v < MIN_DATE) errs.push(`Confira o ano em ${f}: "${v.slice(0, 4)}".`);
   }
   if (item.type === "meeting" && (!item.start || !item.end)) errs.push("Reunião precisa de início e fim com hora.");
   if (item.start && item.end && item.start > item.end) errs.push("O início não pode ser depois do fim.");

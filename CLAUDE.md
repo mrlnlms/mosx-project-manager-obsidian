@@ -66,6 +66,8 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Não redesenhar com campo focado nem durante arraste (`.wi-drag-active`); a atualização pendente entra no `focusout`. Tirar o campo do DOM no `blur` impede o `focusout` de chegar ao bloco.
 - O conteúdo de linhas e cartões só é criado perto da tela (`views/lazy.ts`). A linha existe sempre, mas pode estar vazia: não procurar nada dentro dela fora do preenchimento.
 - Ordem, filtros e larguras do cabeçalho da tabela ficam em `data.json` por bloco, nunca no YAML da nota. `ctx.rows` são as linhas já filtradas; pais fora do filtro entram como contexto (`arrangeRows`).
+- Barra marcada (`views/mark.ts`) é a que tem o foco: o contorno só existe enquanto Delete vale para ela. O redesenho devolve o foco por `data-wi-key`.
+- Campo de data só pelo `ui/date-input.ts`: o navegador dispara `change` a cada tecla, com o ano pela metade.
 - Bloco escondido não se redesenha; atualiza ao aparecer.
 - A descrição usa o editor interno do Obsidian (`ui/markdown-editor.ts`, API não pública); se ele faltar, volta ao campo de texto. O que precisa ser desmontado a cada redesenho entra em `this.drawing`.
 - Erro de configuração vira mensagem dentro do bloco, nunca exceção.

@@ -162,6 +162,12 @@ describe("validação nas mutações", () => {
     expect(() => store.move("act-campo-sessoes", "mtg-sessao-p03")).toThrow();
   });
 
+  it("ano digitado pela metade é recusado", async () => {
+    const { store } = await makeStore();
+    const t = store.create({ type: "task", title: "Com data", end: "2026-12-20" });
+    expect(() => store.update(t.id, { end: "0202-12-20" })).toThrow("Confira o ano");
+    expect(store.get(t.id)?.end).toBe("2026-12-20");
+  });
   it("reunião nova sem data recebe hoje 09:00–10:00", async () => {
     const { store } = await makeStore();
     const m = store.create({ type: "meeting", title: "Reunião rápida" });

@@ -159,7 +159,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     }
     if (focusKey) {
       const f = el.querySelector<HTMLElement>(`[data-wi-key="${focusKey}"]`);
-      f?.focus();
+      f?.focus({ preventScroll: f.tabIndex < 0 }); // a barra marcada pode ter saído da tela
       if (f instanceof HTMLInputElement && f.type === "text") f.setSelectionRange(f.value.length, f.value.length);
     }
   }

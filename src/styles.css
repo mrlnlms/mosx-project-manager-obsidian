@@ -920,6 +920,15 @@
 .wi-drag-active .wi-cal-tray * {
   cursor: grabbing;
 }
+/* com o foco, Delete apaga as datas (views/mark.ts); a cor do texto se lê sobre qualquer barra */
+.wi-block :is(.wi-cal, .wi-gantt) [data-wi-key^="dates:"] {
+  outline: none;
+}
+.wi-block :is(.wi-cal, .wi-gantt) [data-wi-key^="dates:"].wi-marked {
+  outline: 2px solid var(--text-normal);
+  outline-offset: 1px;
+  z-index: 2;
+}
 /* prazo × planejado dentro, como no Cronograma */
 .wi-cal-bar > span {
   position: relative; /* acima da folga */

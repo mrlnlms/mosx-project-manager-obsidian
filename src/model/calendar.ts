@@ -96,6 +96,14 @@ export function ganttSpan(item: Item): { shape: GanttShape; from: string | null;
   return { shape: "none", from: null, to: null };
 }
 
+/** O eixo do Gantt vai até aqui em volta de hoje: um ano errado no arquivo faria o desenho travar. */
+const AXIS_DAYS = 3660;
+
+/** As datas que o eixo do Gantt abrange, em ordem; a barra de quem passa disso sai pela borda. */
+export function axisDates(dates: string[], today: string): string[] {
+  return dates.filter((d) => Math.abs(diffDays(today, d)) <= AXIS_DAYS).sort();
+}
+
 /**
  * Período do eixo do Gantt: semanas ou meses completos, com mais um livre de cada lado para
  * puxar as barras. Na escala de dias, três de cada lado.

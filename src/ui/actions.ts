@@ -102,12 +102,16 @@ function removeWithUndo(plugin: WorkItemsPlugin, items: Item[], message: (remove
   } catch (e) {
     new Notice(e instanceof Error ? e.message : String(e));
   }
-  if (!removed.length) return;
+  if (removed.length) undoNotice(message(removed), () => plugin.store.restore(removed));
+}
+
+/** Aviso com o botão "Desfazer". */
+export function undoNotice(message: string, run: () => void): void {
   const text = createFragment((f) => {
-    f.createDiv({ text: message(removed) });
+    f.createDiv({ text: message });
     const undo = f.createEl("button", { text: "Desfazer", cls: "wi-undo" });
     undo.addEventListener("click", () => {
-      plugin.store.restore(removed);
+      run();
       notice.hide();
     });
   });

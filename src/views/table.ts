@@ -5,6 +5,7 @@ import { isOverdue, siblingsAsSeen } from "../model/query";
 import { Notice, setIcon } from "obsidian";
 import { STATUSES, type Item, type ItemType } from "../model/types";
 import { ITEM_VIEW, confirmDeleteMany, editItem, moveItem } from "../ui/actions";
+import { dateInput } from "../ui/date-input";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
   STATUS_LABEL,
@@ -734,19 +735,9 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       return;
     }
     case "start":
-    case "end": {
-      const input = td.createEl("input", {
-        type: item.type === "meeting" ? "datetime-local" : "date",
-        cls: "wi-cell-input wi-date-input",
-      });
-      input.value = item[col] ?? "";
-      input.addEventListener("change", () => {
-        const v = input.value || null;
-        if (v === item[col]) return;
-        if (!guard(() => store.update(item.id, { [col]: v }))) input.value = item[col] ?? "";
-      });
+    case "end":
+      dateInput(td, item, col, store);
       return;
-    }
     case "type": {
       const choices = store.index.typeChoices(item.id);
       if (choices.length < 2) {

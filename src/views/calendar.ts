@@ -8,6 +8,7 @@ import { editItem } from "../ui/actions";
 import { DayListModal } from "../ui/day-list";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { planTip, undatedLabel } from "./gantt";
+import { mark, markable } from "./mark";
 import { barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -193,6 +194,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         part.toggleClass("wi-cont-before", piece.before);
         part.toggleClass("wi-cont-after", piece.after);
         part.title = tip;
+        if (item.start || item.end) markable(part, item, ctx);
         return part;
       };
       pieces.filter((p) => p.kind === "over" || p.kind === "only").forEach((piece, i) => {
@@ -202,7 +204,10 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
           itemMark(part, item);
           part.createSpan({ cls: "wi-chip-title", text: item.title + note });
         }
-        part.addEventListener("click", () => void editItem(plugin, item));
+        part.addEventListener("click", () => {
+          mark(part);
+          void editItem(plugin, item);
+        });
       });
       if (!own) continue;
       const bar = place(own, `wi-cal-bar ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`);
@@ -477,7 +482,11 @@ function startTrayDrag(down: PointerEvent, chip: HTMLElement, item: Item, grid: 
     ghost?.remove();
     // quem está marcando datas continua com a lista aberta
     ctx.state.tray = true;
-    // gravado: a prévia fica até o redesenho trocar pela barra
+    // gravado: a prévia fica, com o foco, até o redesenho trocar pela barra
+    if (dropped && previews.length) {
+      markable(previews[0], item, ctx);
+      mark(previews[0]);
+    }
     if (!dropped || !day || !guard(() => ctx.plugin.store.update(item.id, { start: day, end: day }))) clear();
   };
   doc.addEventListener("pointermove", onMove);
@@ -546,6 +555,7 @@ function startDrag(
     bar.removeClass("wi-dragging");
     block?.removeClass("wi-drag-active");
     if (e.type !== "pointerup") return;
+    mark(bar);
     if (!started) {
       void editItem(ctx.plugin, item);
       return;

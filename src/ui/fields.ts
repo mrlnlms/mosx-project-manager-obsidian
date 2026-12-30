@@ -5,6 +5,7 @@ import { PROJECT_COLORS, STATUSES, type Item } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
 import { pickDependency } from "./actions";
+import { dateInput } from "./date-input";
 import { markdownEditor } from "./markdown-editor";
 
 /** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
@@ -133,15 +134,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   }
 
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
-    const input = row(label).createEl("input", {
-      type: item.type === "meeting" ? "datetime-local" : "date",
-      cls: "wi-cell-input wi-date-input",
-    });
-    input.value = item[field] ?? "";
-    input.addEventListener("change", () => {
-      const v = input.value || null;
-      if (v !== cur()[field] && !guard(() => store.update(item.id, { [field]: v }))) input.value = cur()[field] ?? "";
-    });
+    dateInput(row(label), item, field, store);
   }
 
   renderDepends(row("Depende de"), item, plugin);

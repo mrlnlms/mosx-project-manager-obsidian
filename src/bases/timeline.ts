@@ -5,6 +5,7 @@ import { planOf } from "../model/plan";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
 import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
+import { mark } from "../views/mark";
 import { itemMark, type ViewContext } from "../views/shared";
 
 /** Sem largura escolhida, as datas ficam ao menos com este pedaço da tela. */
@@ -141,6 +142,9 @@ export class Timeline {
     const { ctx, rowHeight } = next;
     const room = this.scroller.clientWidth;
     const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands, next.names, next.groups, ctx.config.color_by]);
+    // a barra marcada continua marcada depois do redesenho
+    const { activeElement } = this.body.doc;
+    const marked = this.body.contains(activeElement) ? activeElement?.getAttribute("data-wi-key") : null;
     if (layout !== this.drawn) this.drawAll(next, room);
     this.drawn = layout;
 
@@ -164,6 +168,7 @@ export class Timeline {
         this.tracks.delete(y);
         this.names.delete(y);
       }
+    if (marked && !this.body.contains(this.body.doc.activeElement)) mark(this.body.querySelector<HTMLElement>(`[data-wi-key="${CSS.escape(marked)}"]`));
     this.placeNames();
     this.select(ctx.state.selected);
     this.level();
@@ -187,7 +192,10 @@ export class Timeline {
     if (bar) {
       el.addClass("mod-open");
       el.addEventListener("pointerdown", (e) => e.stopPropagation());
-      el.addEventListener("click", () => void editItem(ctx.plugin, item));
+      el.addEventListener("click", () => {
+        mark(track.querySelector<HTMLElement>("[data-wi-key]"));
+        void editItem(ctx.plugin, item);
+      });
     }
     this.names.set(y, { el, bar });
   }

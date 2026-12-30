@@ -1883,6 +1883,132 @@ async function inApp(DIR, VIEWS, PROJECT) {
         leaf.view.reload();
       }
     });
+    await check("hub: datas pela metade ou apagadas continuam à vista; Delete na barra marcada apaga e Desfazer devolve", async () => {
+      const day = (n) => `2026-12-${String(n).padStart(2, "0")}`;
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const full = { start: day(14), end: day(17) };
+      const p = store.create({ type: "project", title: "Projeto das datas", ...full });
+      const a = store.create({ type: "activity", title: "Atividade das datas", parent_id: p.id, ...full });
+      const t = store.create({ type: "task", title: "Tarefa das datas", parent_id: a.id, ...full });
+      const m = store.create({ type: "meeting", title: "Reunião das datas", parent_id: a.id, start: `${day(15)}T10:00`, end: `${day(15)}T11:00` });
+      const focused = () => document.activeElement?.getAttribute("data-wi-key");
+      const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      const undo = async () => (await until("Desfazer", () => [...document.querySelectorAll(".wi-undo")].pop())).click();
+      const dates = (id) => `${store.get(id).start} ${store.get(id).end}`;
+      const was = `${full.start} ${full.end}`;
+      // o clique na barra troca o item do painel lateral, que pode ser o do usuário
+      const panel = app.workspace.getLeavesOfType("work-items-item")[0];
+      const shown = panel?.getViewState();
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        const h = leaf.view.tab.controller;
+        plugin.saveHub({ project: p.id });
+        plugin.emitChange();
+        for (const name of ["Calendário", "Cronograma"]) h.query.views.find((v) => v.name === name).set("types", ["project", "activity", "meeting", "task"]);
+
+        h.selectView("Cronograma");
+        const row = (id, sel = "") => el.querySelector(`.wi-gantt-body [data-id="${id}"] ${sel}`);
+        await until("barras", () => [p, a, t, m].every((x) => row(x.id, ".wi-gantt-bar")));
+        for (const x of [p, a, t]) {
+          store.update(x.id, { end: null });
+          await until("só o início vira bolinha", () => row(x.id, ".wi-gantt-point") && !row(x.id, ".wi-gantt-bar"));
+          store.update(x.id, { start: null, end: full.end });
+          await until("só o fim vira losango", () => row(x.id, ".wi-gantt-milestone"));
+          store.update(x.id, full);
+          await until("barra de volta", () => row(x.id, ".wi-gantt-bar"));
+        }
+        const click = async (mark) => {
+          const [x, y] = center(mark);
+          ptr(mark, "pointerdown", x, y);
+          ptr(document, "pointerup", x, y);
+          await sleep(150); // o painel lateral abre
+        };
+        await click(row(t.id, ".wi-gantt-bar"));
+        assert(focused() === `dates:${t.id}` && el.querySelectorAll(".wi-marked").length === 1, "a barra não ficou marcada");
+        store.update(t.id, { title: "Tarefa com outro nome" });
+        await until("marcada depois do redesenho", () => row(t.id, ".wi-marked") && focused() === `dates:${t.id}`);
+        press("Escape");
+        assert(!el.querySelector(".wi-marked"), "Esc não desmarca");
+        await click(row(t.id, ".wi-gantt-bar"));
+        press("Backspace");
+        await until("sem datas, na mesma linha", () => dates(t.id) === "null null" && row(t.id, ".wi-gantt-drawable") && !row(t.id, ".wi-gantt-bar"));
+        await undo();
+        await until("datas de volta", () => dates(t.id) === was && row(t.id, ".wi-gantt-bar"));
+        await click(row(m.id, ".wi-gantt-bar"));
+        press("Delete");
+        assert(store.get(m.id).start, "reunião ficou sem data");
+
+        store.update(t.id, { start: null, end: null });
+        await until("linha vazia", () => row(t.id, ".wi-gantt-drawable") && !row(t.id, ".wi-gantt-bar"));
+        const y = center(row(t.id, ".wi-gantt-track"))[1];
+        const left = el.querySelector(".wi-split-dates").getBoundingClientRect().left + 80;
+        ptr(row(t.id, ".wi-gantt-track"), "pointerdown", left, y);
+        ptr(document, "pointermove", left + 50, y);
+        ptr(document, "pointerup", left + 50, y);
+        await until("período marcado no arraste", () => row(t.id, ".wi-gantt-bar.wi-marked"));
+        press("Delete");
+        await until("e apagado em seguida", () => dates(t.id) === "null null");
+
+        store.update(t.id, full);
+        h.selectView("Calendário");
+        const bars = (id, sel = ".wi-cal-bar") => [...el.querySelectorAll(`.wi-cal ${sel}[data-id="${id}"]`)];
+        for (const x of [t, a, p]) {
+          for (const half of [{ start: full.start, end: null }, { start: null, end: full.end }]) {
+            store.update(x.id, half);
+            await until(`um dia só: ${x.type}`, () => bars(x.id).length === 1 && Math.round(bars(x.id)[0].getBoundingClientRect().width / (bars(x.id)[0].closest(".wi-cal-week").clientWidth / 7)) === 1);
+          }
+          store.update(x.id, full);
+        }
+        // de uma semana a outra: os dois pedaços acendem
+        store.update(t.id, { start: day(18), end: day(22) });
+        const [bar] = await until("dois pedaços", () => bars(t.id).length === 2 && bars(t.id));
+        await click(bar);
+        assert(bars(t.id, ".wi-marked").length === 2, "nem todos os pedaços acenderam");
+        press("Delete");
+        await until("na lista sem data", () => !bars(t.id).length && el.querySelector(`.wi-cal-chip[data-id="${t.id}"]`));
+        await undo();
+        await until("de volta ao calendário", () => bars(t.id).length === 2 && dates(t.id) === `${day(18)} ${day(22)}`);
+      } finally {
+        if (panel) await panel.setViewState(shown);
+        else app.workspace.getLeavesOfType("work-items-item")[0]?.detach();
+        document.querySelectorAll(".notice").forEach((n) => n.remove());
+        store.remove(p.id);
+        plugin.hub = kept;
+        leaf.view.reload();
+      }
+    });
+    await check("painel: digitar a data grava só ao terminar; data pela metade volta a que estava", async () => {
+      const t = store.create({ type: "task", title: "Data digitada", start: "2026-12-10", end: "2026-12-20" });
+      const side = app.workspace.getRightLeaf(true);
+      try {
+        await side.setViewState({ type: "work-items-item", state: { item: t.id } });
+        await app.workspace.revealLeaf(side);
+        const input = await until("campo", () => side.view.containerEl.querySelectorAll(".wi-date-input")[1]);
+        input.focus();
+        const type = (v) => {
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
+          input.value = v;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        for (const v of ["0002-12-20", "0020-12-20", "0202-12-20"]) type(v);
+        assert(store.get(t.id).end === "2026-12-20" && input.value === "0202-12-20", "gravou ou desfez no meio da digitação");
+        type("2027-12-20");
+        input.blur();
+        await until("gravou ao sair", () => store.get(t.id).end === "2027-12-20");
+        const again = await until("campo refeito", () => side.view.containerEl.querySelectorAll(".wi-date-input")[1]);
+        again.focus();
+        again.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
+        again.value = "0027-12-20";
+        again.blur();
+        assert(store.get(t.id).end === "2027-12-20" && again.value === "2027-12-20", "aceitou o ano 27");
+      } finally {
+        document.querySelectorAll(".notice").forEach((n) => n.remove());
+        side.detach();
+        store.remove(t.id);
+      }
+    });
     await check("hub: o calendário rola sem fim, com o título no mês à vista e poucas semanas de cada vez; arrastar até a borda muda de mês", async () => {
       const kept = plugin.hub;
       const el = leaf.view.contentEl;
