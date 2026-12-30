@@ -7,7 +7,7 @@ import { remountHubs } from "./hub";
 import { rememberView } from "./last-view";
 import type { BaseStates } from "./source";
 import { TABLE_OPTION, TABLE_VIEW, itemsTableClass } from "./table";
-import { GANTT_TYPE, newBase, newViewOrder, projectBase } from "./templates";
+import { GANTT_TYPE, newBase, newViewGroups, newViewOrder, projectBase } from "./templates";
 
 /** Liga a integração e acompanha o Bases: ao ser desligado, ele esquece as nossas visualizações. */
 export function registerBases(plugin: WorkItemsPlugin): void {
@@ -47,7 +47,7 @@ function integrate(plugin: WorkItemsPlugin, part: Component): void {
       }
     const c = controller as NativeController;
     if (prepared.has(c)) return;
-    const stops = [offerOnlyOurViews(app, c, own, TABLE_VIEW, newViewOrder)];
+    const stops = [offerOnlyOurViews(app, c, own, TABLE_VIEW, newViewOrder, (type) => newViewGroups(type, plugin.ownStatuses()))];
     if (canRememberView(c)) stops.push(rememberView(plugin, c));
     prepared.set(c, () => stops.forEach((stop) => stop()));
   };

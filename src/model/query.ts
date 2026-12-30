@@ -1,6 +1,6 @@
 // Consulta de itens: filtros e ordenação. Puro.
 import { siblingOrder, type ItemIndex } from "./tree";
-import { STOPPED, type Item, type ItemType, type Status } from "./types";
+import { STOPPED, isOpenStatus, type Item, type ItemType, type Status } from "./types";
 
 export const SORT_KEYS = ["tree", "start", "end", "title", "created", "updated"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
@@ -30,11 +30,9 @@ export interface Row {
   depth: number;
 }
 
-export const DEFAULT_STATUS: Status[] = ["todo", "doing", "blocked", "paused", "done"];
-
 export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?: boolean } = {}): Row[] {
-  const status = spec.status ?? (opts.showCancelled ? [...DEFAULT_STATUS, "cancelled"] : DEFAULT_STATUS);
-  const statusSet = new Set<Status>(status);
+  const statusSet = spec.status && new Set<Status>(spec.status);
+  const wanted = (s: Status) => (statusSet ? statusSet.has(s) : !!opts.showCancelled || s !== "cancelled");
   const typeSet = spec.types ? new Set<ItemType>(spec.types) : null;
 
   const catSet = spec.category?.length ? new Set(spec.category.map((c) => c.toLowerCase())) : null;
@@ -44,9 +42,9 @@ export function query(index: ItemIndex, spec: QuerySpec, opts: { showCancelled?:
   /** O item acompanha o projeto parado; dentro do escopo do próprio projeto, vale o status do item. */
   const passesStatus = (item: Item): boolean => {
     const project = index.projectOf(item.id);
-    if (!project || project.id === item.id || project.id === rootProject || !STOPPED.includes(project.status)) return statusSet.has(item.status);
-    if (!statusSet.has(project.status)) return false;
-    return onlyStopped || (!spec.hideStopped && statusSet.has(item.status));
+    if (!project || project.id === item.id || project.id === rootProject || !STOPPED.includes(project.status)) return wanted(item.status);
+    if (!wanted(project.status)) return false;
+    return onlyStopped || (!spec.hideStopped && wanted(item.status));
   };
 
   const rows = index.subtreeWithDepth(spec.root, spec.includeSelf).filter(({ item, depth }) => {
@@ -118,6 +116,6 @@ export function isOverdue(item: Item, today: string): boolean {
   return (
     item.end !== null &&
     item.end.slice(0, 10) < today &&
-    (item.status === "todo" || item.status === "doing" || item.status === "blocked")
+    isOpenStatus(item.status)
   );
 }

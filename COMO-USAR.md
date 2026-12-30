@@ -164,12 +164,12 @@ Os dois se somam ao **Filter**: com um projeto escolhido e o filtro em "Fazendo"
 
 O seletor com o nome da visualização tem duas partes:
 
-- **Em cima, as fixas:** Início, Tabela, Cronograma, Calendário e Quadro. Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só o **Projeto**, a contagem e o **New**.
+- **Em cima, as fixas:** Início, Tabela, Cronograma, Calendário, Quadro e Quadro novo (em teste, ao lado do outro). Começam sem filtro nenhum. Dá para filtrar, ordenar e configurar, mas não trocar o layout, duplicar, excluir nem mudar de lugar. O Início não tem configuração, filtro nem busca: na barra dele ficam só o **Projeto**, a contagem e o **New**.
 - **Abaixo da linha, as suas:** o que você criar em **Add view**, com o layout e os filtros que quiser. Dá para arrastar pelo ícone para reordenar, duplicar e excluir.
 
 As mesmas visualizações podem aparecer como **abas**, acima da barra: `Cmd+P` → **Work Items: Hub: alternar entre abas e seletor**, ou a opção **Visualizações do hub** nas configurações do plugin. A seta na aba aberta (ou o botão direito em qualquer uma, menos o Início) abre a configuração, o **+** cria e as suas podem ser arrastadas. Com o Bases desligado, só dá para trocar de aba.
 
-A tela é a do Bases. Com ele desligado, Início, Quadro, Cronograma e Calendário continuam funcionando no hub; as tabelas e os botões da barra (busca, filtro, ordem…) dão lugar a um aviso com o botão **Ligar o Bases**, que traz tudo de volta na hora. Enquanto isso, ordem escolhida e filtros além de `==` e `!=` não valem. Blocos `base` dentro de notas só funcionam com o Bases ligado; os blocos `items` funcionam sempre.
+A tela é a do Bases. Com ele desligado, Início, Quadro, Quadro novo, Cronograma e Calendário continuam funcionando no hub; as tabelas e os botões da barra (busca, filtro, ordem…) dão lugar a um aviso com o botão **Ligar o Bases**, que traz tudo de volta na hora. Enquanto isso, ordem escolhida e filtros além de `==` e `!=` não valem. Blocos `base` dentro de notas só funcionam com o Bases ligado; os blocos `items` funcionam sempre.
 
 O hub anterior continua disponível: ícone **Hub antigo**, ou `Cmd+P` → **Work Items: Abrir hub antigo**.
 
@@ -178,12 +178,22 @@ O hub anterior continua disponível: ícone **Hub antigo**, ou `Cmd+P` → **Wor
 A tabela original do Bases, com os seus itens no lugar das notas, e mais início, quadro, calendário e Gantt. Não substitui nada: os blocos `items` e o hub antigo continuam iguais. Precisa do Bases ligado (Obsidian 1.10 ou mais novo; testado no 1.16).
 
 - **Criar:** `Cmd+P` → **Work Items: Criar arquivo .base de itens**. Para pôr numa nota de projeto só o que é dele: **Work Items: Inserir base com os itens deste projeto**.
-- **Separada das outras bases:** uma base de itens só oferece as visualizações de itens (Tabela, Início, Quadro, Calendário e Gantt), e as bases de notas não mostram nada do plugin. Por isso a base de itens nasce pelos comandos acima.
+- **Separada das outras bases:** uma base de itens só oferece as visualizações de itens (Tabela, Início, Quadro, Quadro novo, Calendário e Gantt), e as bases de notas não mostram nada do plugin. Por isso a base de itens nasce pelos comandos acima.
 - **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
 - **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
 - **Calendário:** no hub, começa só com reuniões e tarefas, porque projetos e atividades tomariam uma linha de cada dia; mude na contagem de resultados, na barra. Numa aba própria, ele rola sem parar de um mês para o outro: o título mostra o mês que está no meio da tela, e os dias dos outros ficam apagados. As setas deslizam até o começo do mês, e **Hoje** volta. Arrastar um item até a borda de cima ou de baixo rola junto, para levá-lo a outro mês. São cinco semanas por tela, com quantos itens couberem; o **+N** abre a lista do dia. Dentro de uma nota, o calendário mostra um mês por vez, trocado pelas setas. Com projetos e atividades à vista, a barra deles mostra a diferença para o planejado, como no Cronograma: folga apagada, estouro listrado em vermelho, contorno tracejado em quem não tem as duas datas. Isso vale com **Posicionar por** em "Início até fim", que é o padrão.
 - **Cor por** (configuração do Calendário e do Cronograma): em **Status**, a barra tem a cor do status. Em **Projeto**, tem a cor escolhida no painel do projeto (**Cor**), forte no projeto, média na atividade e clara em tarefa e reunião, e a folga vira só um contorno. O status não aparece na barra: está na dica, ao passar o mouse, e na coluna **Status** da tabela. Projeto sem cor e item solto ficam em cinza.
 - **Group no quadro:** divide em faixas, uma por projeto, tipo ou o que você escolher; as colunas continuam sendo os status. Clique no título da faixa para recolher. Arraste entre as colunas da mesma faixa: soltar em outra não é aceito, porque não mudaria o projeto do item. Por projeto ou tipo, o que você adiciona numa faixa nasce nela; nos outros agrupamentos, o **+ Adicionar** fica no alto das colunas.
+- **Quadro novo (em teste):** no hub e nas bases de itens; o Quadro de sempre continua igual.
+  - **Colunas e faixas:** ficam juntas no menu **Group**, em duas partes.
+  - **Colunas:** começam pelos status; dá para trocar por projeto ou tipo. A lixeira volta aos status. Na lista do menu, desmarque as que não quer ver e arraste para mudar a ordem (Obsidian 1.14.3 ou mais novo).
+  - **Novo status:** com as colunas por status, fica no fim da lista do menu. O status criado vale no plugin inteiro: seletores, filtros, cores (roxo) e todas as visualizações. Conta como em aberto, então o item atrasa e aparece no Início. Aparece depois de Bloqueado; arraste na lista para mudar. Em outros quadros por colunas que você já tenha, entra em **Colunas ocultas**. Para excluir, **⋯** no título da coluna → **Excluir status**: só dá quando nenhum item o usa.
+  - **Colunas ocultas:** ficam listadas no fim do quadro, com a quantidade de itens. Dá para soltar um cartão nelas sem trazê-las de volta; o olho as mostra de novo.
+  - **⋯ no título da coluna:** recolher (vira uma tira estreita, que ainda aceita cartões), ocultar e abrir a escolha de colunas e faixas. O **+** ao lado adiciona ali.
+  - **Rolagem:** numa aba própria, cada coluna ocupa a altura da tela e rola sozinha, com o título sempre à vista. Dentro de uma nota, o quadro tem a altura que precisar.
+  - **Arrastar:** por status, muda o status. Por projeto, leva o item para a raiz do outro projeto, mesmo que ele estivesse dentro de uma atividade. Por tipo, muda o tipo, se couber no lugar em que o item está. Durante o arraste, as colunas que não aceitam o cartão ficam apagadas.
+  - **Faixas:** dividem o quadro na horizontal, por projeto, tipo ou status; começam em **Nenhuma**. O que está nas colunas não aparece nas faixas. Se você escolher nas colunas o que está nas faixas, os dois trocam de lugar. Clique no título de uma faixa para recolher; soltar um cartão em outra muda também o que ela representa. Com o Bases desligado, vale a última escolha.
+  - **Largura das colunas:** na configuração da visualização, vale para todas.
 - **Gantt (Cronograma):** à esquerda, a mesma tabela, com o que ela faz: editar nas células, arrastar, agrupar, recolher. Só as caixas de seleção não aparecem: para mexer em vários itens de uma vez, use a Tabela. À direita, as datas das mesmas linhas, com as barras e as dependências. Os dois lados rolam juntos para baixo, e cada um rola sozinho para o lado.
   - **Properties** cria colunas na tabela. Começa só com o nome.
   - **Botões da linha** (nota, adicionar dentro e **⋯**): ficam no fim da coluna do nome, aqui e na tabela. A setinha de abrir no painel fica ao lado do nome. Com a coluna estreita, ela se junta aos outros, e todos só aparecem ao passar o mouse, menos o da nota que já existe.
@@ -266,7 +276,7 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 | `scope` | `this` (item da nota), `all`, ou um id | `this` |
 | `include_self` | `true`/`false` (mostra o próprio item do escopo) | `false` |
 | `types` | `[project, activity, meeting, task]` | todos |
-| `status` | `[todo, doing, blocked, paused, done, cancelled]` | todos menos `cancelled` |
+| `status` | `[todo, doing, blocked, paused, done, cancelled]`, ou o nome de um status criado por você | todos menos `cancelled` |
 | `category` | categorias de projeto (traz tudo dentro dele) | — |
 | `unassigned` | `true`/`false` (só itens fora de projeto) | `false` |
 | `depth` | níveis abaixo do escopo (`0` = todos) | `0` |

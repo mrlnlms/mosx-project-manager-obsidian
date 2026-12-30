@@ -61,3 +61,14 @@ export function savedBase(raw: unknown): SavedBase {
   );
   return { views, titleLabel: labels.title ?? "Nome", labels };
 }
+
+/** O agrupamento guardado na visualização, como o menu Group o deixou. */
+export function savedGroups({ options }: SavedView): { property: string | null; order: unknown[] | null; descending: boolean } {
+  const { property, direction } = record(options.groupBy);
+  const { groupOrder } = options;
+  return {
+    property: typeof property === "string" ? property.replace(/^note\./, "") : null,
+    order: typeof property === "string" && Array.isArray(groupOrder) ? groupOrder : null,
+    descending: direction === "DESC",
+  };
+}

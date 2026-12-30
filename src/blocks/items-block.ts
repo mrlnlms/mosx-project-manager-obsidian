@@ -186,7 +186,7 @@ export class ItemsBlock extends LiveBlock {
   private readonly tabStates: ViewState[] = [];
 
   protected parse(): ReturnType<typeof parseBlock> {
-    return parseBlock(this.source.trim() ? parseYaml(this.source) : null);
+    return parseBlock(this.source.trim() ? parseYaml(this.source) : null, this.plugin.ownStatuses());
   }
 
   protected initialState(_active: number): ViewState {

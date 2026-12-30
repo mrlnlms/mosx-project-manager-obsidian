@@ -3,7 +3,7 @@
 // "prj-" é o que liga a gestão; nota sem ele nunca é tocada.
 import { DATE_RE } from "./dates";
 import { slotsFromText, slotsToText } from "./slots";
-import { STATUSES, type Item, type Status } from "./types";
+import { allStatuses, type Item, type Status } from "./types";
 
 export type Frontmatter = Record<string, unknown>;
 
@@ -35,16 +35,19 @@ function text(v: unknown): string | null {
 /**
  * Lê o projeto do frontmatter. Valor que o plugin não entende não derruba a leitura:
  * o campo recebe o padrão e o motivo vai para `problems` (o YAML não é alterado).
+ * `own`: os status criados pelo usuário. A nota pode já ter um `status` dela: outro valor não cria um.
  */
-export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: NoteRef): Item | null {
+export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: NoteRef, own: readonly string[] = []): Item | null {
   const id = projectIdOf(fm);
   if (!fm || !id) return null;
   const problems: string[] = [];
 
   let status: Status = "todo";
-  if (STATUSES.includes(fm.status as Status)) status = fm.status as Status;
+  const statuses = allStatuses(own);
+  const known = statuses.find((s) => s === fm.status);
+  if (known) status = known;
   else if (fm.status !== undefined && fm.status !== null && fm.status !== "")
-    problems.push(`status "${String(fm.status)}" desconhecido (use ${STATUSES.join(", ")})`);
+    problems.push(`status "${String(fm.status)}" desconhecido (use ${statuses.join(", ")})`);
 
   const date = (key: "start" | "end"): string | null => {
     const v = fm[key];

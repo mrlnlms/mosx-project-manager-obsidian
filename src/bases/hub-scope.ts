@@ -2,7 +2,7 @@
 import { Component, setIcon } from "obsidian";
 import { NO_PROJECT } from "../blocks/hub-config";
 import type WorkItemsPlugin from "../main";
-import { ITEM_TYPES, STATUSES, type Item, type ItemType } from "../model/types";
+import { ITEM_TYPES, isOpenStatus, type Item, type ItemType } from "../model/types";
 import { typeIcon } from "../views/shared";
 import { noCounts, type TypeCounts } from "./scope";
 
@@ -147,7 +147,7 @@ export class HubScopeBar extends Component {
       });
     };
     const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const isOver = (p: Item) => STATUSES.indexOf(p.status) >= STATUSES.indexOf("paused");
+    const isOver = (p: Item) => !isOpenStatus(p.status);
     const projects = plugin.store.index
       .all()
       .filter((i) => i.type === "project")

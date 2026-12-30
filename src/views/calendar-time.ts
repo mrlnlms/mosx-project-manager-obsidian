@@ -8,7 +8,7 @@ import { editItem, undoNotice } from "../ui/actions";
 import { bindDraft, draftTitle, draftType } from "./draft";
 import { mark, markable } from "./mark";
 import { edgeScroll, trackPointer } from "./pointer";
-import { STATUS_LABEL, barColor, fmtDate, fmtRange, guard, itemMark, shortPath, type ViewContext } from "./shared";
+import { barColor, fmtDate, fmtRange, guard, itemMark, shortPath, type ViewContext, statusKey, statusLabel } from "./shared";
 
 /** Altura mínima de um bloco no CSS (1,5em de 3,4em por hora), em minutos: é com ela que se vê quem cobre quem. */
 const MIN_MINUTES = 27;
@@ -168,14 +168,14 @@ export function renderHours(cal: HTMLElement, ctx: ViewContext, { days, blocks, 
   const drawBlock = (column: HTMLElement, b: PlacedBlock) => {
     const { item } = b;
     const length = b.to - b.from;
-    const el = column.createDiv({ cls: `wi-time-block ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`, attr: { "data-id": item.id } });
+    const el = column.createDiv({ cls: `wi-time-block ${barColor(ctx, item)} wi-status-${statusKey(item.status)} wi-type-${item.type}`, attr: { "data-id": item.id } });
     put(el, b);
     el.toggleClass("mod-slot", b.slot !== null);
     el.toggleClass("mod-line", length < TWO_LINES);
     el.toggleClass("wi-cont-before", b.before);
     el.toggleClass("wi-cont-after", b.after);
     const due = b.slot !== null && fmtRange(item);
-    el.title = [plugin.store.index.pathOf(item.id).text, `${STATUS_LABEL[item.status]} — ${b.slot === null ? fmtRange(item) : fmtSlot(b)}`, due && `Datas da tarefa: ${due}`].filter(Boolean).join("\n");
+    el.title = [plugin.store.index.pathOf(item.id).text, `${statusLabel(item.status)} — ${b.slot === null ? fmtRange(item) : fmtSlot(b)}`, due && `Datas da tarefa: ${due}`].filter(Boolean).join("\n");
     const name = el.createDiv({ cls: "wi-time-title" });
     itemMark(name, item);
     name.createSpan({ cls: "wi-chip-title", text: item.title });

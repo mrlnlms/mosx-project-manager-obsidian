@@ -1,6 +1,6 @@
 // Tudo o que usamos do Bases e que NÃO é API pública fica aqui. Conferido no Obsidian 1.16.2.
 // Se um update mudar algo, `missingInTable` e `missingInController` acusam e a view mostra um aviso em vez de quebrar.
-import { BasesEntry, type App, type BasesEntryGroup, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile, type View, type WorkspaceLeaf } from "obsidian";
+import { BasesEntry, NullValue, type App, type BasesEntryGroup, type BasesPropertyId, type BasesView, type BasesViewFactory, type BasesViewRegistration, type Component, type QueryController, type TFile, type View, type WorkspaceLeaf } from "obsidian";
 import type { Fields } from "./fields";
 import type { Item } from "../model/types";
 import { addButton } from "../views/draft";
@@ -82,7 +82,9 @@ export interface NativeController extends QueryController {
 
 /** Um botão da barra e o seu popover. */
 interface BarMenu {
-  toolbarItem?: { containerEl: HTMLElement; setEnabled?(on: boolean): void };
+  toolbarItem?: { containerEl: HTMLElement; setEnabled?(on: boolean): void; menu?: { pageStack?: unknown[] } };
+  open?(): void;
+  createPage?(menu: unknown): GroupPage;
 }
 
 /** O botão da contagem. A página dele também abre por dentro do "Display", no celular. */
@@ -114,6 +116,8 @@ interface ViewConfig {
   name: string;
   type: string;
   order?: BasesPropertyId[] | null;
+  groupBy?: { property: string; direction: string } | null;
+  groupOrder?: unknown[] | null;
   get(key: string): unknown;
   /** null apaga. Grava a base. */
   set(key: string, value: unknown): void;
@@ -239,7 +243,7 @@ export function hideFromOtherBases(app: App, types: Iterable<string>): void {
  * Numa base de itens, o seletor só oferece as nossas visualizações, e a nova nasce como tabela de itens
  * (o Bases a criaria como tabela de notas). Devolve como desfazer.
  */
-export function offerOnlyOurViews(app: App, c: NativeController, types: ReadonlySet<string>, table: string, orderFor: (type: string) => BasesPropertyId[]): () => void {
+export function offerOnlyOurViews(app: App, c: NativeController, types: ReadonlySet<string>, table: string, orderFor: (type: string) => BasesPropertyId[], groupFor: (type: string) => Pick<ViewConfig, "groupBy" | "groupOrder">): () => void {
   const bases = basesPlugin(app);
   const menu = c.viewMenu?.toolbarItem?.menu;
   if (!bases?.getRegistrations || typeof menu?.show !== "function") return () => {};
@@ -259,6 +263,7 @@ export function offerOnlyOurViews(app: App, c: NativeController, types: Readonly
         if (added && (!order || view.order?.join() === order.join())) {
           order = orderFor(view.type);
           view.order = [...order];
+          Object.assign(view, groupFor(view.type));
         }
         // o formulário lê a lista do plugin, sem dizer para qual base: vale só durante este desenho
         const before = Object.getOwnPropertyDescriptor(bases, "getRegistrations");
@@ -530,6 +535,138 @@ export function groupProperty(view: BasesView): string | null {
 
 export function groupCollapsed(view: BasesView, group: BasesEntryGroup): boolean {
   return (view as unknown as NativeGroups).isGroupCollapsed?.(group) ?? false;
+}
+
+interface GroupingConfig {
+  name: string;
+  groupBy?: { property: string; direction: "ASC" | "DESC" } | null;
+  /** Obsidian 1.14.3 ou mais novo. */
+  groupOrder?: unknown[] | null;
+  setGroupBy?(by: { property: string; direction: "ASC" | "DESC" }): void;
+  setGroupOrder?(order: unknown[] | null): void;
+}
+
+const groupingOf = (view: BasesView) => view.config as unknown as GroupingConfig;
+
+/** O que está escolhido no menu Group. */
+export function savedGrouping(view: BasesView): { property: string | null; order: unknown[] | null; descending: boolean } {
+  const { groupBy, groupOrder } = groupingOf(view);
+  return { property: groupProperty(view), order: groupBy && groupOrder ? groupOrder : null, descending: groupBy?.direction === "DESC" };
+}
+
+/** O valor de todos os grupos, com os desmarcados; vazio quando o menu não está em ordem manual. */
+function allGroups(view: BasesView): (string | null)[] {
+  const c = view as unknown as { queryController: { getAllGroups?(): { key: unknown }[] } };
+  return (c.queryController.getAllGroups?.() ?? []).map(({ key }) => (key instanceof NullValue ? null : String(key)));
+}
+
+/** Como gravar as colunas mostradas; undefined se este Obsidian não guarda essa escolha. */
+export function setGrouping(view: BasesView): ((property: string, order: (string | null)[]) => void) | undefined {
+  const config = groupingOf(view);
+  if (typeof config.setGroupBy !== "function" || typeof config.setGroupOrder !== "function") return undefined;
+  return (property, order) => {
+    config.setGroupBy?.({ property: `note.${property}`, direction: config.groupBy?.direction ?? "ASC" });
+    config.setGroupOrder?.(order);
+  };
+}
+
+export function openGroupMenu(view: BasesView): (() => void) | undefined {
+  const { groupMenu } = (view as unknown as { queryController: NativeController }).queryController;
+  return typeof groupMenu?.open === "function" ? () => groupMenu.open?.() : undefined;
+}
+
+type GroupRow = { group: "rows" } | { group: "actions"; name: string };
+
+/** Página do menu Group. */
+interface GroupPage {
+  containerEl: HTMLElement;
+  display(): void;
+  /** As linhas da lista: os valores e, no fim, "Add group" e "Hide all". */
+  items?: GroupRow[];
+  toggleAllItem?: GroupRow;
+  showItems?(): void;
+  /** O que foi digitado no "Add group". */
+  addValue?(value: unknown): void;
+  groupByRow?: { propertyCombobox?: { filterProperties?(test: (property: string) => boolean): void } } | null;
+}
+
+function groupMenuOf(view: BasesView): BarMenu | undefined {
+  return (view as unknown as { queryController: NativeController }).queryController.groupMenu;
+}
+
+/**
+ * O menu Group do quadro novo: só as propriedades de `allowed`, "Add group" que cria um status, e as faixas
+ * no fim. `addStatus` devolve o nome da coluna. Devolve como desfazer: a barra é da base inteira.
+ */
+export function extendGroupMenu(view: BasesView, allowed: readonly string[], addStatus: (name: string) => string | null, fill: (at: HTMLElement) => void): () => void {
+  const menu = groupMenuOf(view);
+  if (typeof menu?.createPage !== "function") return () => {};
+  const create = menu.createPage.bind(menu);
+  menu.createPage = (host) => {
+    const page = create(host);
+    const at = createDiv({ cls: "bases-toolbar-section wi-group-lanes" });
+    page.containerEl.append(at);
+    page.containerEl.querySelector(".bases-groupby-container .bases-toolbar-section-header")?.setText("Colunas");
+
+    const showItems = page.showItems?.bind(page);
+    if (showItems)
+      page.showItems = () => {
+        const byStatus = (groupProperty(view) ?? "status") === "status";
+        // projeto e tipo já estão todos na lista: não há valor a digitar
+        page.items = page.items?.filter((i) => i.group === "rows" || i === page.toggleAllItem || byStatus);
+        for (const i of page.items ?? []) if (i.group === "actions" && i !== page.toggleAllItem) i.name = "Novo status";
+        showItems();
+      };
+    const addValue = page.addValue?.bind(page);
+    if (addValue)
+      page.addValue = (value) => {
+        const name = addStatus(String(value));
+        if (name) addValue(name);
+      };
+
+    const display = page.display.bind(page);
+    page.display = () => {
+      display();
+      page.groupByRow?.propertyCombobox?.filterProperties?.((p) => allowed.includes(p.replace(/^note\./, "")));
+      at.empty();
+      fill(at);
+    };
+    return page;
+  };
+  return () => void Reflect.deleteProperty(menu, "createPage");
+}
+
+/** Mostra no menu Group, se aberto, o que mudou por fora dele. */
+function redrawGroupMenu(view: BasesView): void {
+  const pages = groupMenuOf(view)?.toolbarItem?.menu?.pageStack;
+  (pages?.[pages.length - 1] as GroupPage | undefined)?.display?.();
+}
+
+/**
+ * Acerta o que o menu Group deixa pela metade ao trocar a propriedade das colunas:
+ * - sem propriedade (a lixeira), ou com uma fora de `allowed` (base salva antes), voltam os status;
+ * - em ordem manual ele desmarca todas, e o quadro ficaria vazio: aqui todas voltam marcadas (`valuesOf`: as que existem sem itens);
+ * - `onChange` recebe a anterior, para as faixas não ficarem iguais às colunas.
+ * `before` e o que devolve identificam a visualização e a propriedade; desmarcar tudo à mão continua valendo.
+ */
+export function followColumns(view: BasesView, before: string, allowed: readonly string[], valuesOf: (property: string) => string[] | null, onChange: (from: string, to: string) => void): string {
+  const config = groupingOf(view);
+  const key = () => JSON.stringify([config.name, groupProperty(view) ?? "status"]);
+  const [name, from] = before ? (JSON.parse(before) as [string, string]) : ["", ""];
+  const property = groupProperty(view);
+  const stray = property !== null && !allowed.includes(property);
+  if (stray || (!property && name === config.name)) setGrouping(view)?.("status", valuesOf("status") ?? []);
+  if (name !== config.name) return key();
+  if (stray || !property) redrawGroupMenu(view);
+  else if (key() === before) return before;
+  else if (config.groupOrder?.length === 0) {
+    const all = valuesOf(property) ?? allGroups(view);
+    if (all.length) config.setGroupOrder?.(all);
+  }
+  const to = groupProperty(view) ?? "status";
+  if (to !== from) onChange(from, to);
+  redrawGroupMenu(view);
+  return key();
 }
 
 /** Recolhe ou abre todos os grupos; quem chama redesenha. */

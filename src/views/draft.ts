@@ -2,7 +2,7 @@
 import type { ItemType } from "../model/types";
 import { TYPE_LABEL, createHere, type Draft, type ViewContext } from "./shared";
 
-export function newDraft(ctx: ViewContext, types: ItemType[], where: Pick<Draft, "status" | "lane" | "parent" | "place" | "day" | "time"> = {}): Draft {
+export function newDraft(ctx: ViewContext, types: ItemType[], where: Pick<Draft, "status" | "column" | "lane" | "parent" | "place" | "day" | "time"> = {}): Draft {
   const { new_type } = ctx.config;
   return { type: types.includes(new_type) ? new_type : types[0], title: "", ...where };
 }

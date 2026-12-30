@@ -1,0 +1,333 @@
+// Quadro novo: colunas por qualquer propriedade, cada uma com a sua rolagem, e faixas opcionais.
+import { Menu, setIcon } from "obsidian";
+import { createIn, type BoardGroup } from "../bases/columns";
+import { canReach, isThere, type Target } from "../model/board";
+import { isOverdue, type Row } from "../model/query";
+import { siblingOrder } from "../model/tree";
+import { isBuiltIn, type Item, type ItemType } from "../model/types";
+import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
+import { DRAG_TYPE, fillCard } from "./kanban";
+import { LazyRows } from "./lazy";
+import { attachContextMenu, creatableTypes, emptyState, guard, type BoardLayout, type ViewContext, statusKey } from "./shared";
+
+/** Onde dá para soltar e criar: uma coluna, ou o cruzamento dela com uma faixa. */
+interface Cell {
+  column: BoardGroup;
+  lane?: BoardGroup;
+}
+
+export function renderColumns(el: HTMLElement, ctx: ViewContext): void {
+  const { board, state } = ctx;
+  if (!board) throw new Error("O quadro novo só funciona no hub e nas bases de itens.");
+  const view = new Board(el, ctx, board);
+  const box = el.createDiv({ cls: "wi-board", attr: { "data-wi-scroll": "board" } });
+  box.style.setProperty("--wi-col-w", `${board.width}px`);
+  box.toggleClass("wi-board-in-lanes", !!board.lanes);
+  if (!board.columns.length) {
+    const none = box.createDiv({ cls: "wi-board-none" });
+    emptyState(none, "Nenhuma coluna marcada.");
+    if (board.showAll) none.createEl("button", { text: "Mostrar todas" }).addEventListener("click", board.showAll);
+  } else if (board.lanes) view.drawLanes(box, board.lanes);
+  else for (const column of board.columns) view.drawColumn(box, column);
+  if (board.hidden.length && board.columns.length) view.drawHidden(box);
+
+  // o filtro ou o agrupamento mudou e a linha aberta não tem mais lugar
+  if (state.draft && !el.querySelector(".wi-draft")) state.draft = null;
+  // o New da barra: a primeira coluna em que dá para criar
+  const first = board.columns.find((column) => !column.folded && view.typesIn({ column }).length);
+  toolbarButton(ctx, first ? () => view.open({ column: first }) : null);
+  view.start();
+}
+
+class Board {
+  /** O cartão que está sendo arrastado deste quadro. */
+  private dragged: Item | null = null;
+  private readonly lazies: LazyRows[] = [];
+  private readonly drops: { el: HTMLElement; cell: Cell }[] = [];
+  /** Onde entra a linha de "+ Adicionar" de cada lugar. */
+  private readonly places = new Map<string, { cell: Cell; put: (card: HTMLElement) => void }>();
+
+  constructor(
+    private readonly el: HTMLElement,
+    private readonly ctx: ViewContext,
+    private readonly board: BoardLayout,
+  ) {}
+
+  /** Depois de tudo na página: só então as medidas valem. */
+  start(): void {
+    for (const lazy of this.lazies) lazy.start();
+  }
+
+  // ---------- desenho ----------
+
+  drawColumn(box: HTMLElement, column: BoardGroup): void {
+    const cell = { column };
+    const col = box.createDiv({ cls: "wi-board-col", attr: { "data-column": column.key ?? "" } });
+    this.acceptDrops(col, cell);
+    if (column.folded) {
+      this.drawFolded(col, column);
+      return;
+    }
+    this.drawHead(col, column);
+    const list = col.createDiv({ cls: "wi-board-list", attr: { "data-wi-scroll": `col:${encodeURIComponent(column.id)}` } });
+    this.place(cell, (card) => list.prepend(card));
+    const lazy = new LazyRows(list, this.ctx.state.heights);
+    this.lazies.push(lazy);
+    this.drawCards(list, column.rows, lazy);
+  }
+
+  drawLanes(box: HTMLElement, lanes: BoardGroup[]): void {
+    const { columns } = this.board;
+    const main = box.createDiv({ cls: "wi-board-lanes" });
+    const heads = main.createDiv({ cls: "wi-board-row wi-board-heads" });
+    for (const column of columns) {
+      const head = heads.createDiv({ cls: "wi-board-col", attr: { "data-column": column.key ?? "" } });
+      if (column.folded) this.drawFolded(head, column);
+      else {
+        this.drawHead(head, column);
+        this.place({ column }, (card) => head.append(card));
+      }
+    }
+    const lazy = new LazyRows(main, this.ctx.state.heights);
+    this.lazies.push(lazy);
+    for (const lane of lanes) {
+      const ids = new Set(lane.rows.map((r) => r.item.id));
+      const inLane = columns.map((column) => column.rows.filter((r) => ids.has(r.item.id)));
+      const count = new Set(inLane.flat().map((r) => r.item.id)).size;
+      // tudo o que há nela está em colunas ocultas
+      if (!count) continue;
+      const title = main.createDiv({ cls: "wi-board-lane" }).createEl("button", { cls: "wi-board-lane-head", attr: { "aria-expanded": String(!lane.folded) } });
+      setIcon(title.createSpan({ cls: "wi-board-chevron" }), lane.folded ? "chevron-right" : "chevron-down");
+      title.createSpan({ cls: "wi-board-name", text: lane.label });
+      title.createSpan({ cls: "wi-board-count", text: String(count) });
+      title.addEventListener("click", () => this.board.fold(lane, !lane.folded));
+      if (lane.folded) continue;
+      const row = main.createDiv({ cls: "wi-board-row", attr: { "data-lane": lane.key ?? "" } });
+      columns.forEach((column, i) => {
+        const cell = { column, lane };
+        const col = row.createDiv({ cls: "wi-board-col", attr: { "data-column": column.key ?? "" } });
+        this.acceptDrops(col, cell);
+        if (column.folded) {
+          col.addClass("wi-board-folded");
+          if (inLane[i].length) col.createSpan({ cls: "wi-board-count", text: String(inLane[i].length) });
+          return;
+        }
+        const list = col.createDiv({ cls: "wi-board-list" });
+        this.drawCards(list, inLane[i], lazy);
+        this.place(cell, (card) => list.append(card));
+        if (this.typesIn(cell).length) addButton(col.createDiv({ cls: "wi-kanban-new" }), () => this.open(cell));
+      });
+    }
+  }
+
+  private drawHead(col: HTMLElement, column: BoardGroup): void {
+    const head = col.createDiv({ cls: "wi-board-head" });
+    this.drawName(head, column);
+    const button = (icon: string, label: string, run: (e: MouseEvent) => void) => {
+      const b = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
+      setIcon(b, icon);
+      b.addEventListener("mousedown", (e) => e.preventDefault()); // a linha aberta não fecha antes do clique
+      b.addEventListener("click", run);
+    };
+    button("more-horizontal", "Opções da coluna", (e) => this.columnMenu(column).showAtMouseEvent(e));
+    if (this.typesIn({ column }).length) button("plus", `Adicionar em ${column.label}`, () => this.open({ column }));
+    head.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      this.columnMenu(column).showAtMouseEvent(e);
+    });
+  }
+
+  private drawName(box: HTMLElement, column: BoardGroup): void {
+    if (column.status) box.createSpan({ cls: `wi-board-dot wi-badge-${statusKey(column.status)}` });
+    box.createSpan({ cls: "wi-board-name", text: column.label, title: column.label });
+    box.createSpan({ cls: "wi-board-count", text: String(column.rows.length) });
+  }
+
+  private drawFolded(col: HTMLElement, column: BoardGroup): void {
+    col.addClass("wi-board-folded");
+    const b = col.createEl("button", { cls: "wi-board-unfold", attr: { "aria-label": `Expandir ${column.label}` } });
+    this.drawName(b, column);
+    b.addEventListener("click", () => this.board.fold(column, false));
+  }
+
+  /** As desmarcadas, no fim: dá para soltar nelas sem trazê-las de volta. */
+  drawHidden(box: HTMLElement): void {
+    const { hidden, toggle } = this.board;
+    const list = box.createDiv({ cls: "wi-board-hidden" });
+    list.createDiv({ cls: "wi-board-hidden-title", text: "Colunas ocultas" });
+    for (const { column, count } of hidden) {
+      const row = list.createDiv({ cls: "wi-board-hidden-col", attr: { "data-column": column.key ?? "" } });
+      if (column.status) row.createSpan({ cls: `wi-board-dot wi-badge-${statusKey(column.status)}` });
+      row.createSpan({ cls: "wi-board-name", text: column.label, title: column.label });
+      row.createSpan({ cls: "wi-board-count", text: String(count) });
+      if (toggle) {
+        const b = row.createEl("button", { cls: "clickable-icon", attr: { "aria-label": `Mostrar ${column.label}` } });
+        setIcon(b, "eye");
+        b.addEventListener("click", () => toggle(column, true));
+      }
+      this.acceptDrops(row, { column });
+    }
+  }
+
+  private columnMenu(column: BoardGroup): Menu {
+    const { fold, toggle, edit, removeStatus } = this.board;
+    const menu = new Menu();
+    menu.addItem((m) => m.setTitle("Recolher coluna").setIcon("chevrons-left-right-ellipsis").onClick(() => fold(column, true)));
+    if (toggle) menu.addItem((m) => m.setTitle("Ocultar coluna").setIcon("eye-off").onClick(() => toggle(column, false)));
+    if (edit) menu.addItem((m) => m.setTitle("Colunas e faixas…").setIcon("list-checks").onClick(edit));
+    if (removeStatus && column.status && !isBuiltIn(column.status))
+      menu.addItem((m) => m.setSection("danger").setTitle("Excluir status").setIcon("trash-2").setWarning(true).onClick(() => removeStatus(column)));
+    return menu;
+  }
+
+  private drawCards(list: HTMLElement, rows: Row[], lazy: LazyRows): void {
+    const { ctx } = this;
+    const items = rows.map((r) => r.item);
+    if (!ctx.keepOrder) items.sort(siblingOrder);
+    for (const item of items) {
+      const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(item.status)}`, attr: { draggable: "true", "data-id": item.id } });
+      if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
+      const menu = (m: Menu) => this.cardMenu(m, item);
+      lazy.add(card, item.id, () => fillCard(card, item, ctx, menu));
+      attachContextMenu(card, item, ctx, menu);
+      this.drag(card, item);
+    }
+  }
+
+  /** Mudar de coluna sem arrastar. Entre projetos já existe "Mover para…". */
+  private cardMenu(menu: Menu, item: Item): void {
+    const { index } = this.ctx.plugin.store;
+    for (const column of [...this.board.columns, ...this.board.hidden.map((h) => h.column)]) {
+      const { target } = column;
+      if (!target || "parent" in target || isThere(index, item, target) || !canReach(index, item, target).ok) continue;
+      menu.addItem((m) => m.setTitle(`Mover para coluna: ${column.label}`).setIcon("columns-3").onClick(() => this.apply(item, [target])));
+    }
+    menu.addSeparator();
+  }
+
+  // ---------- arrastar ----------
+
+  private drag(card: HTMLElement, item: Item): void {
+    card.addEventListener("dragstart", (e) => {
+      if (!e.dataTransfer) return;
+      e.dataTransfer.setData(DRAG_TYPE, item.id);
+      e.dataTransfer.setData("text/plain", item.title);
+      e.dataTransfer.effectAllowed = "move";
+      this.dragged = item;
+      this.el.addClass("wi-drag-active");
+      card.addClass("wi-dragging");
+      for (const { el, cell } of this.drops) el.toggleClass("wi-no-drop", !this.targetsFor(item, cell));
+    });
+    card.addEventListener("dragend", () => {
+      this.dragged = null;
+      this.el.removeClass("wi-drag-active");
+      card.removeClass("wi-dragging");
+      for (const { el } of this.drops) el.removeClass("wi-no-drop", "wi-drop-target");
+      // o arraste nativo não termina em pointerup, e é nele que o bloco aplica a atualização que ficou esperando
+      this.el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    });
+  }
+
+  /** O que muda ao soltar `item` ali; null = não dá. */
+  private targetsFor(item: Item, { column, lane }: Cell): Target[] | null {
+    const { index } = this.ctx.plugin.store;
+    const targets: Target[] = [];
+    for (const group of lane ? [column, lane] : [column]) {
+      if (group.rows.some((r) => r.item.id === item.id)) continue;
+      if (!group.target || !canReach(index, item, group.target).ok) return null;
+      targets.push(group.target);
+    }
+    return targets;
+  }
+
+  private acceptDrops(el: HTMLElement, cell: Cell): void {
+    this.drops.push({ el, cell });
+    el.addEventListener("dragover", (e) => {
+      const targets = this.dragged && this.targetsFor(this.dragged, cell);
+      if (!targets) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      el.toggleClass("wi-drop-target", targets.length > 0);
+    });
+    el.addEventListener("dragleave", (e) => {
+      if (!el.contains(e.relatedTarget as Node | null)) el.removeClass("wi-drop-target");
+    });
+    el.addEventListener("drop", (e) => {
+      const item = this.dragged && this.ctx.plugin.store.get(this.dragged.id);
+      const targets = item && this.targetsFor(item, cell);
+      if (!targets) return;
+      e.preventDefault();
+      this.apply(item, targets);
+    });
+  }
+
+  /** Num passo só do desfazer: tudo muda no mesmo instante. */
+  private apply({ id }: Item, targets: Target[]): void {
+    const { store } = this.ctx.plugin;
+    guard(() => {
+      for (const t of targets) {
+        if ("status" in t) store.update(id, { status: t.status });
+        else if ("parent" in t) store.move(id, t.parent);
+      }
+      // por último: virar ou deixar de ser projeto troca o id
+      for (const t of targets) if ("type" in t) store.changeType(id, t.type);
+    });
+  }
+
+  // ---------- criar ----------
+
+  private where({ column, lane }: Cell): ReturnType<typeof createIn> {
+    return createIn(lane ? [column.target, lane.target] : [column.target]);
+  }
+
+  typesIn(cell: Cell): ItemType[] {
+    const at = this.where(cell);
+    if (!at) return [];
+    const outside = [cell.column, cell.lane].some((g) => g?.target && "parent" in g.target && g.target.parent === null);
+    // projeto novo iria para a coluna dele, e não para "Sem projeto"
+    return creatableTypes(this.ctx, at.parent ?? this.ctx.rootId).filter((t) => (!at.type || t === at.type) && !(outside && t === "project"));
+  }
+
+  private keyOf({ column, lane }: Cell): string {
+    return JSON.stringify([column.id, lane?.id]);
+  }
+
+  private isOpenIn({ column, lane }: Cell): boolean {
+    const { draft } = this.ctx.state;
+    return !!draft && draft.column === column.id && draft.lane === lane?.id;
+  }
+
+  /** Registra onde a linha nova entra; se já estava aberta ali, ela volta. */
+  private place(cell: Cell, put: (card: HTMLElement) => void): void {
+    this.places.set(this.keyOf(cell), { cell, put });
+    const { draft } = this.ctx.state;
+    if (draft && this.isOpenIn(cell) && this.typesIn(cell).includes(draft.type)) this.drawDraft(cell);
+  }
+
+  open(cell: Cell): void {
+    const { ctx, el } = this;
+    const { state } = ctx;
+    if (!this.isOpenIn(cell) || !el.querySelector(".wi-draft")) {
+      // linha com nome em outra coluna não se perde
+      if (state.draft) saveDraft(ctx, state.draft);
+      const at = this.where(cell);
+      if (!at) return;
+      const old = el.querySelector(".wi-draft");
+      state.draft = newDraft(ctx, this.typesIn(cell), { status: at.status, parent: at.parent, column: cell.column.id, lane: cell.lane?.id });
+      old?.remove();
+      this.drawDraft(cell);
+    }
+    focusDraft(el);
+  }
+
+  private drawDraft(cell: Cell): void {
+    const { ctx } = this;
+    const { draft } = ctx.state;
+    if (!draft) return;
+    const card = createDiv({ cls: "wi-card wi-draft" });
+    const field = draftTitle(card, draft);
+    const type = draftType(card, draft, this.typesIn(cell));
+    this.places.get(this.keyOf(cell))?.put(card);
+    bindDraft(card, field, type, ctx);
+  }
+}

@@ -1,7 +1,7 @@
 // Parse, serialização e validação de itens. Puro.
 import { DATE_RE, DATETIME_RE } from "./dates";
 import { MIN_DATE, readSlots, slotError } from "./slots";
-import { ITEM_TYPES, KNOWN_KEYS, STATUSES, type Item, type ItemType, type Status } from "./types";
+import { ITEM_TYPES, KNOWN_KEYS, type Item, type ItemType } from "./types";
 
 const known = new Set<string>(KNOWN_KEYS);
 
@@ -11,7 +11,7 @@ const strOrNull = (v: unknown): string | null => (isStr(v) ? v : null);
 
 /**
  * Converte um objeto lido do JSONL num Item. Devolve string com o motivo se a linha
- * for inválida (sem id, tipo ou status desconhecido, título vazio). Regras de data e
+ * for inválida (sem id ou status, tipo desconhecido, título vazio). Regras de data e
  * hierarquia não invalidam a linha no carregamento: são checadas nas mutações.
  */
 export function parseItem(raw: unknown): Item | string {
@@ -19,7 +19,8 @@ export function parseItem(raw: unknown): Item | string {
   const o = raw as Record<string, unknown>;
   if (!isStr(o.id) || !o.id) return "sem id";
   if (!ITEM_TYPES.includes(o.type as ItemType)) return `tipo inválido: ${String(o.type)}`;
-  if (!STATUSES.includes(o.status as Status)) return `status inválido: ${String(o.status)}`;
+  // um status que não conhecemos foi criado em outro lugar: o item aparece com ele
+  if (!isStr(o.status) || !o.status.trim()) return `status inválido: ${String(o.status)}`;
   if (!isStr(o.title) || !o.title.trim()) return "título vazio";
 
   const extra: Record<string, unknown> = {};
@@ -33,7 +34,7 @@ export function parseItem(raw: unknown): Item | string {
     type: o.type as ItemType,
     parent_id: strOrNull(o.parent_id),
     title: o.title,
-    status: o.status as Status,
+    status: o.status,
     start: strOrNull(o.start),
     end: strOrNull(o.end),
     note: strOrNull(o.note),

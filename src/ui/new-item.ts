@@ -2,9 +2,9 @@
 import { Modal, Setting } from "obsidian";
 import type WorkItemsPlugin from "../main";
 import { formatDate } from "../model/dates";
-import { STATUSES, type Item, type ItemType, type Status } from "../model/types";
+import type { Item, ItemType, Status } from "../model/types";
 import type { NewItem } from "../store/store";
-import { STATUS_LABEL, TYPE_LABEL, guard } from "../views/shared";
+import { TYPE_LABEL, guard, statusLabel } from "../views/shared";
 import { ItemSuggestModal, type ItemChoice } from "./modals";
 
 interface NewItemOptions {
@@ -58,7 +58,7 @@ export class NewItemModal extends Modal {
     );
 
     new Setting(contentEl).setName("Status").addDropdown((d) => {
-      for (const s of STATUSES) d.addOption(s, STATUS_LABEL[s]);
+      for (const s of this.plugin.statuses()) d.addOption(s, statusLabel(s));
       d.setValue(draft.status).onChange((v) => (draft.status = v as Status));
     });
 

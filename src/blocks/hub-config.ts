@@ -93,7 +93,8 @@ function newType(f: HubFilters): ItemType {
   return (f.type === "project" || f.type === "plan") && !f.project ? "project" : "task";
 }
 
-export function hubConfig(state: HubState): Record<string, unknown> {
+/** `own`: os status criados pelo usuário, que contam como em aberto. */
+export function hubConfig(state: HubState, own: readonly string[] = []): Record<string, unknown> {
   const view = (tab: HubTab, name: string): Record<string, unknown> => {
     const f = state[tab];
     const inProject = f.project !== null && f.project !== NO_PROJECT;
@@ -107,7 +108,7 @@ export function hubConfig(state: HubState): Record<string, unknown> {
       unassigned: f.project === NO_PROJECT,
       types: HUB_TYPE[f.type].value,
       // no quadro as colunas são os status (pausado e cancelado seguem a regra do quadro)
-      status: tab === "kanban" ? null : HUB_STATUS[f.status].value,
+      status: tab === "kanban" ? null : [...HUB_STATUS[f.status].value, ...(f.status === "open" || f.status === "all" ? own : [])],
       new_type: newType(f),
       ...(tab === "table" ? { columns } : {}),
       ...(tab === "gantt" ? { zoom: "week" } : {}),

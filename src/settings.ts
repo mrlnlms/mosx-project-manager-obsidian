@@ -11,6 +11,8 @@ export interface WorkItemsSettings {
   showCancelled: boolean;
   /** Onde o hub mostra as visualizações: no seletor da barra ou em abas acima dela. */
   hubViews: "menu" | "tabs";
+  /** Status criados pelo usuário, na ordem em que nasceram. */
+  statuses: string[];
 }
 
 export const DEFAULT_SETTINGS: WorkItemsSettings = {
@@ -20,6 +22,7 @@ export const DEFAULT_SETTINGS: WorkItemsSettings = {
   weekStart: 1,
   showCancelled: false,
   hubViews: "menu",
+  statuses: [],
 };
 
 function folder(v: string, fallback: string): string {
@@ -40,15 +43,15 @@ export class WorkItemsSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     containerEl.empty();
 
-    const folders: [keyof WorkItemsSettings, string, string][] = [
+    const folders: ["projectFolder" | "meetingFolder" | "taskFolder", string, string][] = [
       ["projectFolder", "Pasta das notas de projeto", DEFAULT_SETTINGS.projectFolder],
       ["meetingFolder", "Pasta das notas de reunião", DEFAULT_SETTINGS.meetingFolder],
       ["taskFolder", "Pasta das notas de tarefa e atividade", DEFAULT_SETTINGS.taskFolder],
     ];
     for (const [key, name, def] of folders) {
       new Setting(containerEl).setName(name).addText((t) =>
-        t.setPlaceholder(def).setValue(String(s[key])).onChange(async (v) => {
-          (s[key] as string) = folder(v, def);
+        t.setPlaceholder(def).setValue(s[key]).onChange(async (v) => {
+          s[key] = folder(v, def);
           await this.plugin.saveSettings();
         }),
       );

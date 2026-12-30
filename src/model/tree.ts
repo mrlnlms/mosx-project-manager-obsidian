@@ -1,6 +1,6 @@
 // Índices e regras de hierarquia. Puro.
 import { dayOf } from "./dates";
-import type { Item, ItemType } from "./types";
+import { isBuiltIn, type Item, type ItemType } from "./types";
 
 /** O que está dentro de um item, em todos os níveis. */
 export interface Inside {
@@ -63,8 +63,12 @@ export class ItemIndex {
   /** Um item de cada ciclo de pais (edição externa, sincronização), mostrado como raiz para o resto não sumir. */
   private readonly cut = new Set<string>();
 
+  /** Status criados pelo usuário que algum item tem. */
+  readonly ownStatuses: readonly string[];
+
   constructor(items: Iterable<Item>) {
     for (const it of items) if (!it.deleted) this.byId.set(it.id, it);
+    this.ownStatuses = [...new Set([...this.byId.values()].map((i) => i.status).filter((s) => !isBuiltIn(s)))];
     this.cutCycles();
     for (const it of this.byId.values()) {
       const key = this.effectiveParent(it);

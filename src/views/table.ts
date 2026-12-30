@@ -3,12 +3,11 @@ import type { Column } from "../blocks/config";
 import { arrangeRows, type TableRow } from "../blocks/table-layout";
 import { isOverdue, siblingsAsSeen } from "../model/query";
 import { Notice, setIcon } from "obsidian";
-import { STATUSES, type Item, type ItemType } from "../model/types";
+import type { Item, ItemType } from "../model/types";
 import { ITEM_VIEW, confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { dateInput } from "../ui/date-input";
 import { renderCategory, renderDepends } from "../ui/fields";
 import {
-  STATUS_LABEL,
   TYPE_LABEL,
   attachContextMenu,
   creatableTypes,
@@ -23,6 +22,8 @@ import {
   type Draft,
   type ViewContext,
   type ViewState,
+  statusKey,
+  statusLabel,
 } from "./shared";
 import { LazyRows, scrollParent } from "./lazy";
 import { renderHeadCell, type Widths } from "./table-head";
@@ -151,7 +152,7 @@ export function renderTable(el: HTMLElement, base: ViewContext): void {
     const collapsed = hasKids && folded.collapsed.has(item.id);
     if (collapsed) hideBelow = level;
 
-    const tr = body.createEl("tr", { cls: `wi-row wi-status-${item.status}`, attr: { "data-id": item.id } });
+    const tr = body.createEl("tr", { cls: `wi-row wi-status-${statusKey(item.status)}`, attr: { "data-id": item.id } });
     if (isOverdue(item, ctx.today)) tr.addClass("wi-overdue");
     if (context) tr.addClass("wi-context");
     const addBox = selection.addRow(tr, item);
@@ -297,9 +298,9 @@ class Selection {
     bar.createSpan({ cls: "wi-bulk-count", text: n === 1 ? "1 selecionado" : `${n} selecionados` });
     const status = bar.createEl("select", { cls: "dropdown", attr: { "aria-label": "Mudar status" } });
     status.createEl("option", { value: "", text: "Status…" });
-    for (const s of STATUSES) status.createEl("option", { value: s, text: STATUS_LABEL[s] });
+    for (const s of plugin.statuses()) status.createEl("option", { value: s, text: statusLabel(s) });
     status.addEventListener("change", () => {
-      const next = STATUSES.find((s) => s === status.value);
+      const next = plugin.statuses().find((s) => s === status.value);
       if (!next) return;
       status.value = "";
       for (const id of items()) if (plugin.store.get(id)?.status !== next) guard(() => plugin.store.update(id, { status: next }));
@@ -734,7 +735,7 @@ function renderCell(td: HTMLElement, col: Column, item: Item, ctx: ViewContext):
       return;
     case "status": {
       const sel = td.createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
-      for (const s of STATUSES) sel.createEl("option", { value: s, text: STATUS_LABEL[s] });
+      for (const s of ctx.plugin.statuses()) sel.createEl("option", { value: s, text: statusLabel(s) });
       sel.value = item.status;
       sel.addEventListener("change", () => {
         if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = item.status;

@@ -1,10 +1,11 @@
 // Peças comuns às views.
 import { Menu, Notice, setIcon, type Component } from "obsidian";
+import type { BoardGroup } from "../bases/columns";
 import type { BlockConfig, CalendarMode, Column } from "../blocks/config";
 import type { TableLayout } from "../blocks/table-layout";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
-import { PROJECT_COLORS, type Item, type ItemType, type Slot, type Status } from "../model/types";
+import { PROJECT_COLORS, type Item, type ItemType, type BuiltInStatus, type Slot, type Status, isBuiltIn } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { newRowHeights, type RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
@@ -19,6 +20,24 @@ export interface RowGroup {
   rows: Row[];
   /** O que um item precisa para nascer neste grupo; ausente quando não dá para saber. */
   create?: { parent?: string; type?: ItemType };
+}
+
+/** O quadro novo, já com as escolhas de quem usa. */
+export interface BoardLayout {
+  columns: BoardGroup[];
+  /** Colunas desmarcadas, com quantos itens há em cada uma. */
+  hidden: { column: BoardGroup; count: number }[];
+  lanes: BoardGroup[] | null;
+  /** Largura de cada coluna, em px. */
+  width: number;
+  fold: (group: BoardGroup, folded: boolean) => void;
+  /** Mostra ou esconde uma coluna; ausente quando não dá para guardar essa escolha. */
+  toggle?: (column: BoardGroup, shown: boolean) => void;
+  showAll?: () => void;
+  /** Exclui um status criado pelo usuário. */
+  removeStatus?: (column: BoardGroup) => void;
+  /** Abre o menu Group; ausente sem o Bases. */
+  edit?: () => void;
 }
 
 /** O que o cartão do quadro mostra além do nome. */
@@ -50,6 +69,8 @@ export interface ViewContext {
   dragRow?: (down: PointerEvent, item: Item) => void;
   /** Agrupamento do Bases, no quadro e no Gantt; `rows` continua com tudo. */
   groups?: RowGroup[];
+  /** Colunas, faixas e escolhas do quadro novo. */
+  board?: BoardLayout;
   /** Recolhe ou abre todos os grupos. */
   foldGroups?: (collapse: boolean) => void;
   /** Propriedades escolhidas na base para o cartão; sem isto, caminho e datas. */
@@ -64,7 +85,7 @@ export interface ViewContext {
 
 /** Classes que dão a cor da barra: a do status ou a do projeto, num tom por tipo. */
 export function barColor({ plugin, config }: ViewContext, item: Item): string {
-  if (config.color_by === "status") return `wi-bar-${item.status}`;
+  if (config.color_by === "status") return `wi-bar-${statusKey(item.status)}`;
   const color = PROJECT_COLORS.find((c) => c === plugin.store.index.projectOf(item.id)?.color);
   return `wi-bar-by-project wi-tone-${item.type}${color ? ` wi-bar-${color}` : ""}`;
 }
@@ -140,6 +161,8 @@ export interface Draft {
   status?: Status;
   /** Faixa do quadro em que foi aberto. */
   lane?: string;
+  /** Coluna do quadro novo em que foi aberto. */
+  column?: string;
   /** Item em que vai entrar; sem isto, a raiz do bloco. */
   parent?: string;
   place?: "first" | "last";
@@ -157,7 +180,7 @@ export interface MenuContext {
   onScreen?: readonly ("note" | "child" | "depends")[];
 }
 
-export const STATUS_LABEL: Record<Status, string> = {
+export const STATUS_LABEL: Record<BuiltInStatus, string> = {
   todo: "A fazer",
   doing: "Fazendo",
   blocked: "Bloqueado",
@@ -165,6 +188,12 @@ export const STATUS_LABEL: Record<Status, string> = {
   done: "Feito",
   cancelled: "Cancelado",
 };
+
+/** O nome na tela; o de um status criado pelo usuário é o próprio valor. */
+export const statusLabel = (s: Status): string => (isBuiltIn(s) ? STATUS_LABEL[s] : s);
+
+/** Fim das classes de cor (`wi-bar-…`): os criados pelo usuário têm uma só. */
+export const statusKey = (s: Status): string => (isBuiltIn(s) ? s : "own");
 
 export const TYPE_LABEL: Record<ItemType, string> = {
   project: "Projeto",
@@ -371,7 +400,7 @@ export function fmtRange(item: Item): string {
 }
 
 export function statusBadge(parent: HTMLElement, status: Status): HTMLElement {
-  return parent.createSpan({ cls: `wi-badge wi-badge-${status}`, text: STATUS_LABEL[status] });
+  return parent.createSpan({ cls: `wi-badge wi-badge-${statusKey(status)}`, text: statusLabel(status) });
 }
 
 export function emptyState(parent: HTMLElement, text = "Nenhum item."): void {

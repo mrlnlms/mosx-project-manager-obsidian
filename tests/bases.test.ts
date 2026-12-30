@@ -140,7 +140,7 @@ describe("base sem o Bases", () => {
   });
   it("o hub nasce com as visualizações fixas, sem filtro", () => {
     const { views } = savedBase(parse(hubBase()));
-    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Cronograma", "Calendário", "Quadro"]);
+    expect(views.map((v) => v.name)).toEqual(["Início", "Tabela", "Cronograma", "Calendário", "Quadro", "Quadro novo"]);
     expect(views.every((v) => v.options[FIXED] === true && v.options.filters === undefined)).toBe(true);
   });
 });

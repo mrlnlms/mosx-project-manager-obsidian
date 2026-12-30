@@ -1,7 +1,7 @@
 // Item ⇄ propriedades mostradas no Bases. Puro.
 import { planOf, slackDays } from "../model/plan";
 import type { ItemIndex } from "../model/tree";
-import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
+import { ITEM_TYPES, allStatuses, isBuiltIn, type BuiltInStatus, type Item, type ItemType, type Status } from "../model/types";
 import type { ItemPatch } from "../store/store";
 
 export type Fields = Record<string, unknown>;
@@ -9,8 +9,12 @@ export type Fields = Record<string, unknown>;
 /** Nomes em português: é o que aparece nos filtros, nos grupos e na busca do Bases. */
 export interface Labels {
   type: Record<ItemType, string>;
-  status: Record<Status, string>;
+  status: Record<BuiltInStatus, string>;
+  /** Status criados pelo usuário; só importam onde a lista inteira conta. */
+  own?: readonly string[];
 }
+
+export const statusName = (s: Status, { status }: Labels): string => (isBuiltIn(s) ? status[s] : s);
 
 const EDITABLE = ["title", "type", "status", "start", "end", "description", "category"] as const;
 
@@ -19,7 +23,7 @@ export function editableFields(item: Item, labels: Labels): Fields {
   return {
     title: item.title,
     type: labels.type[item.type],
-    status: labels.status[item.status],
+    status: statusName(item.status, labels),
     start: item.start,
     end: item.end,
     description: item.description,
@@ -81,17 +85,17 @@ export const CALCULATED = new Set(["progress", "planned_start", "planned_end", "
 /** O que sugerir ao preencher um filtro: os valores que existem. Tipo e status vêm inteiros, na ordem de sempre. */
 export function fieldValues(key: string, index: ItemIndex, labels: Labels): string[] {
   if (key === "type") return ITEM_TYPES.map((t) => labels.type[t]);
-  if (key === "status") return STATUSES.map((s) => labels.status[s]);
+  if (key === "status") return allStatuses(labels.own).map((s) => statusName(s, labels));
   // texto longo não serve de sugestão
   if (key === "description") return [];
   const found = new Set(index.all().flatMap((i) => allFields(i, index, labels)[key] ?? []).map(String));
   return [...found].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
-function byLabel<T extends string>(all: readonly T[], labels: Record<T, string>, v: unknown, what: string): T {
+function byLabel<T extends string>(all: readonly T[], label: (k: T) => string, v: unknown, what: string): T {
   const s = String(v ?? "").trim().toLowerCase();
-  const found = all.find((k) => k === s || labels[k].toLowerCase() === s);
-  if (!found) throw new Error(`${what} "${String(v ?? "")}" não existe (use ${all.map((k) => labels[k]).join(", ")}).`);
+  const found = all.find((k) => k === s || label(k).toLowerCase() === s);
+  if (!found) throw new Error(`${what} "${String(v ?? "")}" não existe (use ${all.map(label).join(", ")}).`);
   return found;
 }
 
@@ -112,10 +116,10 @@ export function toChange(item: Item, before: Fields, after: Fields, labels: Labe
         patch.title = (text(v) ?? "").replace(/\s+/g, " ");
         break;
       case "type":
-        type = byLabel(ITEM_TYPES, labels.type, v, "Tipo");
+        type = byLabel(ITEM_TYPES, (t) => labels.type[t], v, "Tipo");
         break;
       case "status":
-        patch.status = byLabel(STATUSES, labels.status, v, "Status");
+        patch.status = byLabel(allStatuses(labels.own), (s) => statusName(s, labels), v, "Status");
         break;
       case "start":
       case "end":

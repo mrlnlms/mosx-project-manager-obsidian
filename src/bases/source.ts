@@ -10,6 +10,9 @@ import { makeEntry, missingInController, offerItemProperties, type ItemEntry, ty
 
 export const LABELS: Labels = { type: TYPE_LABEL, status: STATUS_LABEL };
 
+/** Com os status criados pelo usuário: para listar, escolher ou reconhecer um. */
+export const labelsOf = (plugin: WorkItemsPlugin): Labels => ({ ...LABELS, own: plugin.ownStatuses() });
+
 /** Recolhidos, mês, marcados… de cada visualização de cada base aberta: trocar e voltar não perde nada. */
 export type BaseStates = WeakMap<QueryController, Map<string, ViewState>>;
 
@@ -55,7 +58,7 @@ export class ItemSource {
       return properties().filter((p) => !p.startsWith("file."));
     };
     c.newItemMenu.open = async () => add();
-    this.restoreProperties = offerItemProperties(c, FIELD_TYPES, (key) => fieldValues(key, plugin.store.index, LABELS));
+    this.restoreProperties = offerItemProperties(c, FIELD_TYPES, (key) => fieldValues(key, plugin.store.index, labelsOf(plugin)));
   }
 
   /** Estado da visualização aberta. O Bases reaproveita a mesma view entre duas do mesmo tipo. */

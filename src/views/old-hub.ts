@@ -35,7 +35,8 @@ class HubBlock extends ItemsBlock {
       // projeto excluído enquanto estava no filtro
       if (f.project && f.project !== NO_PROJECT && !this.plugin.store.get(f.project)) f.project = null;
     }
-    return parseBlock(hubConfig(this.filters));
+    const own = this.plugin.ownStatuses();
+    return parseBlock(hubConfig(this.filters, own), own);
   }
 
   /** Fixa: a aba escolhida não muda quando um filtro muda. */

@@ -7,7 +7,7 @@ import { BOARDS, BoardBlock, cardFields, clickAdd, drawBoard, nameColumn, tableC
 import { allFields } from "./fields";
 import { HubScopeBar, hubProject } from "./hub-scope";
 import { HubTabs } from "./hub-tabs";
-import { savedBase, type SavedBase, type SavedView } from "./offline";
+import { savedBase, savedGroups, type SavedBase, type SavedView } from "./offline";
 import { TYPES_KEY, enterScope, hiddenTypes, inProject, noCounts, savedTypes, scopeRoot, type HubScope } from "./scope";
 import { LABELS } from "./source";
 import { TABLE_VIEW } from "./table";
@@ -134,7 +134,20 @@ export class OfflineHub extends Component {
           rootId: scopeRoot(now),
           sorted: false,
           card: cardFields(plugin, order, (prop) => labels[prop.replace(/^note\./, "")] ?? prop, () => ""),
+          columns: {
+            ...savedGroups(view),
+            setOrder: (property, next) => {
+              const { descending } = savedGroups(view);
+              this.save(view, "groupBy", { property: `note.${property}`, direction: descending ? "DESC" : "ASC" });
+              this.save(view, "groupOrder", next);
+              this.block?.schedule();
+            },
+          },
           option: (key) => view.options[key],
+          save: (key, value) => {
+            this.save(view, key, value);
+            this.block?.schedule();
+          },
           sourcePath: "",
           toolbar,
           state,

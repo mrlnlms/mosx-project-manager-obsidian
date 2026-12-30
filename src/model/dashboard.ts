@@ -2,7 +2,7 @@
 import { addDays, dayOf, diffDays, parseDate, timeOf } from "./dates";
 import { isOverdue } from "./query";
 import { isWork, type ItemIndex } from "./tree";
-import type { Item } from "./types";
+import { isOpenStatus, type Item } from "./types";
 
 export const WEEK_DAYS = 7;
 
@@ -26,7 +26,7 @@ export interface Dashboard {
   openEnded: Item[];
 }
 
-const isOpen = (i: Item) => i.status === "todo" || i.status === "doing" || i.status === "blocked";
+const isOpen = (i: Item) => isOpenStatus(i.status);
 
 /** Primeira data do item (início ou fim) entre dois dias, inclusive. */
 export function dateWithin(item: Item, from: string, to: string): string | null {

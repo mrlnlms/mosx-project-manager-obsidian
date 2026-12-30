@@ -52,6 +52,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - O que marca uma nota como projeto é `item_id` com prefixo `prj-`. Pasta ou propriedades como `tipo` nunca ativam nada.
 - Projeto cuja nota some continua existindo, sem nota. Excluir projeto não apaga a nota. Nenhuma tarefa é excluída sem pedido.
 - Projeto pausado ou cancelado leva os itens junto nas views, sem mudar o status deles. Projeto feito não esconde nada.
+- Status: os seis de fábrica são chaves (`todo`…); os criados pelo usuário são o próprio nome, gravado no item, e a lista fica em `settings.statuses` (`plugin.statuses()`). Contam sempre como em aberto (`isOpenStatus`) e têm a classe de cor `own` (`statusKey`). No JSONL, um desconhecido é aceito; no frontmatter vira aviso, porque a nota pode ter um `status` dela.
 - Status não se propaga, nem por hierarquia nem por dependência.
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Data de projeto e atividade é a que o usuário põe. O planejado (`model/plan.ts`) é calculado das tarefas e reuniões de dentro, aparece ao lado e nunca é gravado nem preenche a data.
@@ -91,6 +92,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Modos do calendário (`mode`): o cabeçalho e o mês estão em `views/calendar.ts`; horas, ano e lista em `calendar-time.ts`, `calendar-year.ts` e `calendar-list.ts`. A faixa "dia todo" é a mesma semana do mês (`drawWeek`), com quantos dias forem. O modo escolhido fica na configuração da visualização (base e hub) ou no `data.json` (blocos). A sobreposição (`model/timegrid.ts`) conta com a altura mínima do bloco no CSS.
 - Calendário numa aba própria é contínuo, no mês (`endless` em `views/calendar.ts`): cada semana tem lugar fixo numa página de cem anos, e só existem as que estão perto da tela. Os períodos dos itens são calculados uma vez por desenho, nunca por semana. Nas notas continua um mês por vez, para não prender a rolagem da página.
 - Grupos no quadro (faixas) vêm de `data.groupedData`, com o título e os recolhidos nativos (`groupHeading`). Botão da barra sem efeito numa visualização fica inativo, não some (`inert` em `BOARDS`).
+- Quadro novo (`COLUMNS_TYPE`, em teste ao lado do Quadro até o usuário decidir): o Group nativo escolhe as **colunas** (`groupBy` e `groupOrder`), e as faixas são uma parte nossa no mesmo menu (`lanes`, `extendGroupMenu`). Os dois eixos nunca têm a mesma propriedade: escolher nas colunas a das faixas troca os dois de lugar. `bases/columns.ts` monta colunas e faixas, `model/board.ts` diz o que soltar muda, `views/columns.ts` desenha. Trocar a propriedade em ordem manual esvazia o `groupOrder`: `followColumns` marca todas. Colunas e faixas só por projeto, tipo e status (`AXES`): poucos valores, e soltar muda o item. Fixa nova no hub chega às configurações já salvas por `withNewFixed`.
 - Trocar de visualização é pelo seletor nativo do Bases; `last-view.ts` só lembra a última usada dentro de cada nota.
 - As linhas têm um `TFile` que só existe em memória: nunca passá-lo para o vault.
 

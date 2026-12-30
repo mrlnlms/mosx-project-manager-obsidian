@@ -14,6 +14,9 @@ import { startManaging } from "./notes/link";
 import { VaultProjectNotes, linkedItem, migrateProjects, scanNotes, syncNote } from "./notes/project-notes";
 import { DEFAULT_SETTINGS, WorkItemsSettingTab, type WorkItemsSettings } from "./settings";
 import { Store } from "./store/store";
+import { allStatuses, isBuiltIn, type Status } from "./model/types";
+import { fold } from "./ui/modals";
+import { statusLabel } from "./views/shared";
 import type { HubState } from "./blocks/hub-config";
 import { isEmptyLayout, parseLayout, type TableLayout } from "./blocks/table-layout";
 import { OLD_HUB_VIEW, OldHubView, openOldHub } from "./views/old-hub";
@@ -279,6 +282,41 @@ export default class WorkItemsPlugin extends Plugin {
     return () => this.listeners.delete(cb);
   }
 
+  /** Status criados pelo usuário. Os que só aparecem num item (outro aparelho) também contam. */
+  ownStatuses(): string[] {
+    return [...new Set([...this.settings.statuses, ...this.store.index.ownStatuses])];
+  }
+
+  /** Todos os status que um item pode ter. */
+  statuses(): Status[] {
+    return allStatuses(this.ownStatuses());
+  }
+
+  /** Cria um status e devolve o nome dele na tela; se já existe um igual, devolve esse. null = sem nome. */
+  addStatus(typed: string): string | null {
+    const name = typed.trim().replace(/\s+/g, " ");
+    if (!name) return null;
+    const same = this.statuses().find((s) => [s, statusLabel(s)].some((n) => fold(n) === fold(name)));
+    if (same) return statusLabel(same);
+    this.settings.statuses = [...this.settings.statuses, name];
+    void this.saveSettings();
+    // uma nota de projeto pode já ter este valor
+    scanNotes(this);
+    return name;
+  }
+
+  /** Só sai se nenhum item o usa: status de item não muda sem pedido. */
+  removeStatus(name: Status): boolean {
+    const used = this.store.index.all().filter((i) => i.status === name).length;
+    if (used) {
+      new Notice(`Não dá para excluir "${name}": ${used === 1 ? "1 item ainda está nele" : `${used} itens ainda estão nele`}. Mude o status deles antes.`);
+      return false;
+    }
+    this.settings.statuses = this.settings.statuses.filter((s) => s !== name);
+    void this.saveSettings();
+    return true;
+  }
+
   emitChange(): void {
     for (const cb of [...this.listeners]) cb();
   }
@@ -332,7 +370,8 @@ export default class WorkItemsPlugin extends Plugin {
     this.hub = hubMemory(savedHub);
     this.tabs = tabs && typeof tabs === "object" ? tabs : {};
     this.tables = tables && typeof tables === "object" ? tables : {};
-    this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    const { statuses } = settings;
+    this.settings = { ...DEFAULT_SETTINGS, ...settings, statuses: Array.isArray(statuses) ? statuses.filter((s) => typeof s === "string" && !!s.trim() && !isBuiltIn(s)) : [] };
   }
 
   async saveSettings(): Promise<void> {

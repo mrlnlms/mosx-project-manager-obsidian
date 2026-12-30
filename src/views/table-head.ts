@@ -3,7 +3,7 @@ import { setIcon } from "obsidian";
 import type { Column } from "../blocks/config";
 import { FILTER_KIND, MIN_WIDTH, filterOptions, isBlank, nextSort, type ColumnFilter } from "../blocks/table-layout";
 import { STATUSES, ITEM_TYPES } from "../model/types";
-import { STATUS_LABEL, TYPE_LABEL, type ViewContext } from "./shared";
+import { TYPE_LABEL, statusLabel, type ViewContext } from "./shared";
 
 export const HEADER: Record<Column, string> = {
   title: "Título",
@@ -25,7 +25,7 @@ function sortEnds(column: Column): [string, string] {
     case "end":
       return ["Mais antiga", "Mais recente"];
     case "status":
-      return [STATUS_LABEL[STATUSES[0]], STATUS_LABEL[STATUSES[STATUSES.length - 1]]];
+      return [statusLabel(STATUSES[0]), statusLabel(STATUSES[STATUSES.length - 1])];
     case "type":
       return [TYPE_LABEL[ITEM_TYPES[0]], TYPE_LABEL[ITEM_TYPES[ITEM_TYPES.length - 1]]];
     case "note":
@@ -129,7 +129,7 @@ function startResize(down: PointerEvent, edge: HTMLElement, th: HTMLElement, col
 }
 
 function optionLabel(column: Column, value: string): string {
-  if (column === "status") return STATUS_LABEL[STATUSES.find((s) => s === value) ?? "todo"];
+  if (column === "status") return statusLabel(value);
   if (column === "type") return TYPE_LABEL[ITEM_TYPES.find((t) => t === value) ?? "task"];
   if (column === "note") return value ? "Com nota" : "Sem nota";
   return value || "Sem categoria";

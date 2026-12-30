@@ -1,6 +1,6 @@
 // Configuração do bloco `items`. Puro: recebe o objeto já lido do YAML.
 import { SORT_KEYS, type SortKey } from "../model/query";
-import { ITEM_TYPES, STATUSES, type ItemType, type Status } from "../model/types";
+import { ITEM_TYPES, allStatuses, type ItemType, type Status } from "../model/types";
 
 export const VIEWS = ["table", "kanban", "tree", "calendar", "gantt", "dashboard"] as const;
 export type ViewKind = (typeof VIEWS)[number];
@@ -78,8 +78,8 @@ function bool(key: string, v: unknown): boolean {
   return v;
 }
 
-/** Valida o objeto do YAML. Lança Error com mensagem em português. */
-export function parseConfig(raw: unknown): BlockConfig {
+/** Valida o objeto do YAML. Lança Error com mensagem em português. `own`: os status criados pelo usuário. */
+export function parseConfig(raw: unknown, own: readonly string[] = []): BlockConfig {
   const cfg: BlockConfig = {
     view: "table",
     scope: "this",
@@ -115,7 +115,7 @@ export function parseConfig(raw: unknown): BlockConfig {
   }
   if (o.include_self !== undefined) cfg.include_self = bool("include_self", o.include_self);
   if (o.types !== undefined && o.types !== null) cfg.types = listOf("types", o.types, ITEM_TYPES);
-  if (o.status !== undefined && o.status !== null) cfg.status = listOf("status", o.status, STATUSES);
+  if (o.status !== undefined && o.status !== null) cfg.status = listOf("status", o.status, allStatuses(own));
   if (o.category !== undefined && o.category !== null) cfg.category = listOf("category", o.category, null);
   if (o.unassigned !== undefined) cfg.unassigned = bool("unassigned", o.unassigned);
   if (o.depth !== undefined) {
@@ -164,9 +164,9 @@ export interface Tab {
  * mapas com `name`, `view` e chaves próprias. As chaves de fora de `views` valem para
  * todas as abas; as da aba sobrescrevem. Sem `views`, o bloco tem uma aba só (sem barra).
  */
-export function parseBlock(raw: unknown): { tabs: Tab[]; tabbed: boolean } {
+export function parseBlock(raw: unknown, own: readonly string[] = []): { tabs: Tab[]; tabbed: boolean } {
   if (raw === null || raw === undefined || typeof raw !== "object" || Array.isArray(raw) || !("views" in raw)) {
-    const config = parseConfig(raw);
+    const config = parseConfig(raw, own);
     return { tabs: [{ name: VIEW_LABEL[config.view], config }], tabbed: false };
   }
   const { views, ...shared } = raw as Record<string, unknown>;
@@ -174,16 +174,16 @@ export function parseBlock(raw: unknown): { tabs: Tab[]; tabbed: boolean } {
   if (!Array.isArray(views) || !views.length) throw new Error("views: esperado uma lista, ex.: views: [table, kanban].");
   const tabs = views.map((entry, i): Tab => {
     const pos = `views, aba ${i + 1}`;
-    let own: Record<string, unknown>;
-    if (typeof entry === "string") own = { view: entry };
-    else if (entry && typeof entry === "object" && !Array.isArray(entry)) own = { ...(entry as Record<string, unknown>) };
+    let entryKeys: Record<string, unknown>;
+    if (typeof entry === "string") entryKeys = { view: entry };
+    else if (entry && typeof entry === "object" && !Array.isArray(entry)) entryKeys = { ...(entry as Record<string, unknown>) };
     else throw new Error(`${pos}: use o nome de uma view ou um mapa com view.`);
-    const name = own.name;
-    delete own.name;
+    const name = entryKeys.name;
+    delete entryKeys.name;
     if (name !== undefined && (typeof name !== "string" || !name.trim())) throw new Error(`${pos}: name precisa ser um texto.`);
     let config: BlockConfig;
     try {
-      config = parseConfig({ ...shared, ...own });
+      config = parseConfig({ ...shared, ...entryKeys }, own);
     } catch (e) {
       throw new Error(`${pos}: ${e instanceof Error ? e.message : String(e)}`);
     }

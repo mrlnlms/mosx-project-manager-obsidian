@@ -1,7 +1,7 @@
 // O que o usuário muda pelo cabeçalho da tabela: ordem, filtros e larguras. Puro.
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
-import { ITEM_TYPES, STATUSES, type Item } from "../model/types";
+import { ITEM_TYPES, statusRank, type Item } from "../model/types";
 import { CALENDAR_MODES, COLUMNS, type CalendarMode, type Column } from "./config";
 
 export interface TableSort {
@@ -114,8 +114,8 @@ const collator = new Intl.Collator("pt", { numeric: true });
 export function filterOptions(index: ItemIndex, rows: Row[], column: Column, chosen: string[]): string[] {
   const found = new Set(chosen);
   for (const { item } of rows) for (const v of setValues(index, item, column)) found.add(v);
-  const fixed: readonly string[] | null = column === "status" ? STATUSES : column === "type" ? ITEM_TYPES : null;
-  if (fixed) return fixed.filter((v) => found.has(v));
+  if (column === "type") return ITEM_TYPES.filter((v) => found.has(v));
+  if (column === "status") return [...found].sort((a, b) => statusRank(a) - statusRank(b) || collator.compare(a, b));
   return [...found].sort((a, b) => (a && b ? collator.compare(a, b) : a ? -1 : b ? 1 : 0));
 }
 
@@ -158,7 +158,7 @@ function comparer(index: ItemIndex, { column, desc }: TableSort): (a: Item, b: I
       case "type":
         return ITEM_TYPES.indexOf(item.type);
       case "status":
-        return STATUSES.indexOf(item.status);
+        return statusRank(item.status);
       case "start":
       case "end":
         return item[column] ?? "";

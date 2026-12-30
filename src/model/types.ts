@@ -4,7 +4,23 @@ export const ITEM_TYPES = ["project", "activity", "meeting", "task"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 export const STATUSES = ["todo", "doing", "blocked", "paused", "done", "cancelled"] as const;
-export type Status = (typeof STATUSES)[number];
+export type BuiltInStatus = (typeof STATUSES)[number];
+/** Um dos de fábrica, ou o nome de um criado pelo usuário, que é gravado como está. */
+export type Status = BuiltInStatus | (string & {});
+
+export const isBuiltIn = (s: Status): s is BuiltInStatus => (STATUSES as readonly string[]).includes(s);
+
+/** Falta fazer. Os criados pelo usuário são sempre etapas do trabalho em aberto. */
+export const isOpenStatus = (s: Status): boolean => s !== "paused" && s !== "done" && s !== "cancelled";
+
+/** Todos, na ordem de sempre; os criados pelo usuário ficam depois de Bloqueado. */
+export function allStatuses(own: readonly string[] = []): Status[] {
+  const at = STATUSES.indexOf("paused");
+  return [...STATUSES.slice(0, at), ...own, ...STATUSES.slice(at)];
+}
+
+/** A posição de um status numa ordenação, sem precisar da lista dos criados. */
+export const statusRank = (s: Status): number => (isBuiltIn(s) ? STATUSES.indexOf(s) : STATUSES.indexOf("paused") - 0.5);
 
 /** Projeto parado: os itens dentro dele acompanham o status dele nas views (ver query). */
 export const STOPPED: readonly Status[] = ["paused", "cancelled"];

@@ -4,7 +4,6 @@ import { isOverdue, type Row } from "../model/query";
 import { siblingOrder } from "../model/tree";
 import type { Item, ItemType, Status } from "../model/types";
 import {
-  STATUS_LABEL,
   attachContextMenu,
   creatableTypes,
   fmtDate,
@@ -17,18 +16,21 @@ import {
   typeIcon,
   type RowGroup,
   type ViewContext,
+  statusKey,
+  statusLabel,
 } from "./shared";
 import { LazyRows } from "./lazy";
 import { toggleGroups } from "./table";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft } from "./draft";
 
 const BASE_COLUMNS: Status[] = ["todo", "doing", "blocked", "done"];
-const DRAG_TYPE = "application/x-wi-id";
+export const DRAG_TYPE = "application/x-wi-id";
 
 export function kanbanColumns(ctx: ViewContext): Status[] {
   const { status } = ctx.config;
   const withCancelled = status ? status.includes("cancelled") : ctx.plugin.settings.showCancelled;
   const cols: Status[] = withCancelled ? [...BASE_COLUMNS, "cancelled"] : [...BASE_COLUMNS];
+  cols.splice(cols.indexOf("done"), 0, ...ctx.plugin.ownStatuses());
   // "Pausado" só ocupa espaço quando pedido no bloco ou quando há item pausado
   if (status?.includes("paused") || ctx.rows.some((r) => r.item.status === "paused")) cols.splice(cols.indexOf("done"), 0, "paused");
   return status ? cols.filter((c) => status.includes(c)) : cols;
@@ -86,9 +88,24 @@ export function renderKanban(el: HTMLElement, ctx: ViewContext): void {
   lazy.start();
 }
 
+/** O conteúdo do cartão; os dois quadros usam o mesmo. */
+export function fillCard(card: HTMLElement, item: Item, ctx: ViewContext, columnMenu: (menu: Menu) => void): void {
+  const top = card.createDiv({ cls: "wi-card-top" });
+  typeIcon(top, item.type);
+  titleText(top, item, ctx, "wi-card-title");
+  const { path: showPath, start, end, others } = ctx.card ?? { path: true, start: true, end: true };
+  const path = showPath && shortPath(ctx.plugin.store.index, item);
+  if (path) card.createDiv({ cls: "wi-card-path", text: path });
+  for (const { label, text } of others?.(item) ?? []) card.createDiv({ cls: "wi-card-field", text: `${label}: ${text}` });
+  const foot = card.createDiv({ cls: "wi-card-foot" });
+  foot.createSpan({ cls: "wi-card-dates", text: start && end ? fmtRange(item) : fmtDate(start ? item.start : end ? item.end : null) });
+  if (!item.note) noteButton(foot, item, ctx);
+  menuButton(foot, item, ctx, columnMenu);
+}
+
 function columnHead(col: HTMLElement, status: Status, count: number): void {
   const head = col.createDiv({ cls: "wi-kanban-head" });
-  head.createSpan({ cls: `wi-badge wi-badge-${status}`, text: STATUS_LABEL[status] });
+  head.createSpan({ cls: `wi-badge wi-badge-${statusKey(status)}`, text: statusLabel(status) });
   head.createSpan({ cls: "wi-kanban-count", text: String(count) });
 }
 
@@ -126,7 +143,7 @@ function drawLane(el: HTMLElement, board: HTMLElement, lane: Lane, columns: Stat
   const columnMenu = (item: Item) => (menu: Menu) => {
     for (const c of columns) {
       if (c === item.status) continue;
-      menu.addItem((m) => m.setTitle(`Mover para coluna: ${STATUS_LABEL[c]}`).setIcon("columns-3").onClick(() => moveTo(item, c)));
+      menu.addItem((m) => m.setTitle(`Mover para coluna: ${statusLabel(c)}`).setIcon("columns-3").onClick(() => moveTo(item, c)));
     }
     menu.addSeparator();
   };
@@ -138,21 +155,9 @@ function drawLane(el: HTMLElement, board: HTMLElement, lane: Lane, columns: Stat
     if (heads) columnHead(col, status, items.length);
     const list = col.createDiv({ cls: "wi-kanban-list" });
     for (const item of items) {
-      const card = list.createDiv({ cls: `wi-card wi-status-${item.status}`, attr: { draggable: "true", "data-id": item.id } });
+      const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(item.status)}`, attr: { draggable: "true", "data-id": item.id } });
       if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
-      lazy.add(card, item.id, () => {
-        const top = card.createDiv({ cls: "wi-card-top" });
-        typeIcon(top, item.type);
-        titleText(top, item, ctx, "wi-card-title");
-        const { path: showPath, start, end, others } = ctx.card ?? { path: true, start: true, end: true };
-        const path = showPath && shortPath(store.index, item);
-        if (path) card.createDiv({ cls: "wi-card-path", text: path });
-        for (const { label, text } of others?.(item) ?? []) card.createDiv({ cls: "wi-card-field", text: `${label}: ${text}` });
-        const foot = card.createDiv({ cls: "wi-card-foot" });
-        foot.createSpan({ cls: "wi-card-dates", text: start && end ? fmtRange(item) : fmtDate(start ? item.start : end ? item.end : null) });
-        if (!item.note) noteButton(foot, item, ctx);
-        menuButton(foot, item, ctx, columnMenu(item));
-      });
+      lazy.add(card, item.id, () => fillCard(card, item, ctx, columnMenu(item)));
       attachContextMenu(card, item, ctx, columnMenu(item));
       card.addEventListener("dragstart", (e) => {
         e.dataTransfer?.setData(DRAG_TYPE, item.id);

@@ -55,7 +55,7 @@ export function syncNote(plugin: WorkItemsPlugin, file: TFile, frontmatter?: Fro
     path: file.path,
     created: formatStamp(new Date(file.stat.ctime)),
     updated: formatStamp(new Date(file.stat.mtime)),
-  });
+  }, plugin.ownStatuses());
   if (plugin.store.syncProjectNote(file.path, item) === "duplicate" && item && !plugin.duplicatesWarned.has(file.path)) {
     plugin.duplicatesWarned.add(file.path);
     const first = plugin.store.get(item.id);

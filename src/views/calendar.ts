@@ -16,7 +16,7 @@ import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, save
 import { planTip, undatedLabel } from "./gantt";
 import { mark, markable } from "./mark";
 import { DRAG_THRESHOLD, edgeScroll } from "./pointer";
-import { STATUS_LABEL, barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext } from "./shared";
+import { barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext, statusKey, statusLabel } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -340,7 +340,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         continue;
       }
       const plan = near.get(item)?.plan ?? null;
-      const tip = [plugin.store.index.pathOf(item.id).text, [STATUS_LABEL[item.status], fmtRange(item)].filter(Boolean).join(" — "), plan && planTip(item, plan)].filter(Boolean).join("\n");
+      const tip = [plugin.store.index.pathOf(item.id).text, [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" — "), plan && planTip(item, plan)].filter(Boolean).join("\n");
       const own = pieces.find((p) => p.kind === "own");
       const note = plan?.undated ? ` · ${undatedLabel(plan)}` : "";
       const place = (piece: WeekPiece, cls: string) => {
@@ -374,7 +374,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
       });
       for (const piece of pieces) {
         if (piece.slot === undefined) continue;
-        const part = place(piece, `wi-cal-bar mod-slot ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`);
+        const part = place(piece, `wi-cal-bar mod-slot ${barColor(ctx, item)} wi-status-${statusKey(item.status)} wi-type-${item.type}`);
         itemMark(part, item);
         part.createSpan({ cls: "wi-chip-time", text: timeOf(item.slots[piece.slot].start) ?? "" });
         part.createSpan({ cls: "wi-chip-title", text: item.title });
@@ -382,7 +382,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         part.addEventListener("pointerdown", (e) => startDrag(e, part, item, grid, ctx, item.slots[piece.slot as number]));
       }
       if (!own) continue;
-      const bar = place(own, `wi-cal-bar ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`);
+      const bar = place(own, `wi-cal-bar ${barColor(ctx, item)} wi-status-${statusKey(item.status)} wi-type-${item.type}`);
       if (plan?.start) {
         const width = own.to - own.from + 1;
         for (const p of pieces)
@@ -453,7 +453,7 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
   const list = tray.createDiv({ cls: "wi-cal-tray-list", attr: { "data-wi-scroll": "tray" } });
   for (const item of items) {
     if (!isUndated(item)) continue;
-    const chip = list.createDiv({ cls: `wi-cal-chip wi-status-${item.status}`, attr: { "data-id": item.id } });
+    const chip = list.createDiv({ cls: `wi-cal-chip wi-status-${statusKey(item.status)}`, attr: { "data-id": item.id } });
     typeIcon(chip, item.type);
     const text = chip.createDiv({ cls: "wi-cal-chip-text" });
     text.createDiv({ cls: "wi-cal-chip-title", text: item.title });
@@ -570,7 +570,7 @@ function drawPreview({ weeks }: Grid, next: Item, ctx: ViewContext, gridRow: str
   for (const wk of weeks) {
     const cols = wk.days.map((d, i) => (days.includes(d) ? i : -1)).filter((i) => i >= 0);
     if (!cols.length) continue;
-    const p = wk.el.createDiv({ cls: `wi-cal-bar wi-cal-preview wi-bar-${next.status} wi-status-${next.status} wi-type-${next.type}` });
+    const p = wk.el.createDiv({ cls: `wi-cal-bar wi-cal-preview wi-bar-${statusKey(next.status)} wi-status-${statusKey(next.status)} wi-type-${next.type}` });
     p.style.gridColumn = `${cols[0] + 1} / ${cols[cols.length - 1] + 2}`;
     p.style.gridRow = gridRow;
     if (wk.days[0] > days[0]) p.addClass("wi-cont-before");

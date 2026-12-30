@@ -2,9 +2,9 @@
 import { setIcon, type Component } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
 import { moveSlot, suggestSlot } from "../model/slots";
-import { PROJECT_COLORS, STATUSES, type Item, type Slot } from "../model/types";
+import { PROJECT_COLORS, type Item, type Slot } from "../model/types";
 import type WorkItemsPlugin from "../main";
-import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
+import { TYPE_LABEL, guard, typeIcon, statusKey, statusLabel } from "../views/shared";
 import { pickDependency } from "./actions";
 import { dateField, dateInput } from "./date-input";
 import { markdownEditor } from "./markdown-editor";
@@ -17,7 +17,7 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
     const { store } = plugin;
     const cur = store.get(item.id) ?? item;
     for (const d of store.index.dependencies(cur.id)) {
-      const chip = box.createSpan({ cls: `wi-dep-chip wi-status-${d.status}` });
+      const chip = box.createSpan({ cls: `wi-dep-chip wi-status-${statusKey(d.status)}` });
       if (dependencyConflict(d, cur)) {
         chip.addClass("wi-dep-conflict");
         chip.setAttr("aria-label", `Começa antes de "${d.title}" terminar`);
@@ -175,7 +175,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   typeCell.createSpan({ text: ` ${TYPE_LABEL[item.type]}` });
 
   const sel = row("Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
-  for (const s of STATUSES) sel.createEl("option", { value: s, text: STATUS_LABEL[s] });
+  for (const s of plugin.statuses()) sel.createEl("option", { value: s, text: statusLabel(s) });
   sel.value = item.status;
   sel.addEventListener("change", () => {
     if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = cur().status;

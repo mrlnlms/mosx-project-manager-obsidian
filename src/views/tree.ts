@@ -17,6 +17,7 @@ import {
   titleText,
   treeToggle, typeIcon,
   type ViewContext,
+  statusKey,
 } from "./shared";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft } from "./draft";
 
@@ -35,7 +36,7 @@ export function renderTree(el: HTMLElement, ctx: ViewContext): void {
     const collapsed = state.collapsed.has(item.id);
     if (hasKids && collapsed) hideBelow = depth;
 
-    const row = list.createDiv({ cls: `wi-tree-row wi-status-${item.status}`, attr: { "data-id": item.id } });
+    const row = list.createDiv({ cls: `wi-tree-row wi-status-${statusKey(item.status)}`, attr: { "data-id": item.id } });
     if (isOverdue(item, ctx.today)) row.addClass("wi-overdue");
     row.style.paddingInlineStart = `${(depth - minDepth) * 1.25}em`;
 

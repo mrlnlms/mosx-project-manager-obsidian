@@ -14,6 +14,8 @@ export function isHubHome(type: string, fixed: unknown): boolean {
 export const GANTT_TYPE = "work-items-gantt";
 export const CALENDAR_TYPE = "work-items-calendar";
 const KANBAN_TYPE = "work-items-kanban";
+/** O quadro novo, em teste ao lado do outro. */
+export const COLUMNS_TYPE = "work-items-columns";
 
 const TABLE_ORDER: BasesPropertyId[] = ["note.title", "note.type", "note.status", "note.start", "note.end"];
 
@@ -22,9 +24,17 @@ const CARD_ORDER: BasesPropertyId[] = ["note.title", "note.path", "note.start", 
 
 /** As propriedades com que uma visualização criada pelo seletor começa. */
 export function newViewOrder(type: string): BasesPropertyId[] {
-  if (type === KANBAN_TYPE) return CARD_ORDER;
+  if (type === KANBAN_TYPE || type === COLUMNS_TYPE) return CARD_ORDER;
   // as datas do Gantt já são as barras
   return type === GANTT_TYPE ? ["note.title"] : TABLE_ORDER;
+}
+
+/** As colunas do quadro novo enquanto ninguém escolhe outras. Escritas na base, aparecem marcadas no menu Group. */
+export const COLUMN_ORDER = ["A fazer", "Fazendo", "Bloqueado", "Pausado", "Feito", "Cancelado"];
+
+/** O agrupamento com que uma visualização criada pelo seletor começa. */
+export function newViewGroups(type: string, own: readonly string[] = []): { groupBy: { property: string; direction: string } | null; groupOrder: string[] | null } {
+  return type === COLUMNS_TYPE ? { groupBy: { property: "note.status", direction: "ASC" }, groupOrder: [...COLUMN_ORDER.slice(0, 3), ...own, ...COLUMN_ORDER.slice(3)] } : { groupBy: null, groupOrder: null };
 }
 
 /** O nome de cada propriedade na tela. */
@@ -73,7 +83,7 @@ const WORK = `    filters:
 `;
 
 const table = (name: string, extra = "") => `  - type: work-items-table\n    name: ${name}\n${extra}${COLUMNS}`;
-const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n${(kind === "kanban" ? CARD_ORDER : ["note.title"]).map((p) => `      - ${p}\n`).join("")}`;
+const board = (kind: string, name: string, extra = "") => `  - type: work-items-${kind}\n    name: ${name}\n${extra}    order:\n${(kind === "kanban" || kind === "columns" ? CARD_ORDER : ["note.title"]).map((p) => `      - ${p}\n`).join("")}`;
 
 /** As mesmas abas das notas de projeto. */
 const VIEWS = `${table("Em aberto", OPEN)}${board("kanban", "Quadro", WORK)}${board("gantt", "Cronograma")}${board("calendar", "Calendário")}${table("Todos")}`;
@@ -82,13 +92,34 @@ export function newBase(): string {
   return `${PROPERTIES}views:\n${board("dashboard", "Início")}${VIEWS}`;
 }
 
+const GROUPS = `    groupBy:
+      property: note.status
+      direction: ASC
+    groupOrder:
+${COLUMN_ORDER.map((s) => `      - ${s}\n`).join("")}`;
+
 /** O hub: as visualizações fixas, com tudo e sem filtro. */
 export function hubBase(): string {
   const fixed = `    ${FIXED}: true\n`;
-  return `${PROPERTIES}views:\n${board("dashboard", "Início", fixed)}${table("Tabela", fixed)}${board("gantt", "Cronograma", fixed)}${board("calendar", "Calendário", fixed)}${board("kanban", "Quadro", fixed)}`;
+  return `${PROPERTIES}views:\n${board("dashboard", "Início", fixed)}${table("Tabela", fixed)}${board("gantt", "Cronograma", fixed)}${board("calendar", "Calendário", fixed)}${board("kanban", "Quadro", fixed)}${board("columns", "Quadro novo", fixed + GROUPS)}`;
 }
 
-const FIXED_ORDER = [HOME_TYPE, "work-items-table", GANTT_TYPE, CALENDAR_TYPE, KANBAN_TYPE];
+const FIXED_ORDER = [HOME_TYPE, "work-items-table", GANTT_TYPE, CALENDAR_TYPE, KANBAN_TYPE, COLUMNS_TYPE];
+
+/** Junta as fixas que ainda não existiam quando a configuração do hub foi salva. `all`: as do hub de fábrica. */
+export function withNewFixed<T extends Record<string, unknown>>(views: T[], all: T[]): T[] {
+  if (!views.some((v) => v[FIXED] === true)) return views;
+  const missing = all.filter((v) => !views.some((s) => s[FIXED] === true && s.type === v.type));
+  const taken = new Set(views.map((v) => v.name));
+  return [
+    ...views,
+    ...missing.map((v) => {
+      let name = String(v.name);
+      for (let n = 2; taken.has(name); n++) name = `${String(v.name)} ${n}`;
+      return { ...v, name };
+    }),
+  ];
+}
 
 /** As fixas na ordem do hub, também em configuração salva com outra; as do usuário depois, como estavam. */
 export function inHubOrder<T extends Record<string, unknown>>(views: T[]): T[] {

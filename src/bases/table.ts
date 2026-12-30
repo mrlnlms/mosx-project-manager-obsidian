@@ -5,14 +5,15 @@ import type WorkItemsPlugin from "../main";
 import { formatDate, parseDate } from "../model/dates";
 import { ganttSpan } from "../model/calendar";
 import { isOverdue, keepOrder, rememberOrder } from "../model/query";
-import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
+import { ITEM_TYPES, type Item, type ItemType, type Status } from "../model/types";
 import { confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderDepends } from "../ui/fields";
 import { undoLast } from "../ui/undo";
 import { draftTitle, draftType, newDraft, saveDraft } from "../views/draft";
-import {
-  STATUS_LABEL, TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton, orphanMark, treeToggle, typeIcon,
+import { TYPE_LABEL, creatableTypes, fillItemMenu, guard, menuButton, noteButton, orphanMark, treeToggle, typeIcon,
   type Draft, type ViewContext, type ViewState,
+  statusKey,
+  statusLabel,
 } from "../views/shared";
 import { INDENT_EM, indent1, outdent, startRowDrag, toggleAll, toggleGroups, type DragRow } from "../views/table";
 import { arrangeTree, foldRows, type TreeRow } from "./arrange";
@@ -21,7 +22,7 @@ import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer
 import { tableColumnSize } from "./boards";
 import { Timeline } from "./timeline";
 import type { PlacedRow } from "../views/gantt";
-import { ItemSource, LABELS, type BaseStates } from "./source";
+import { ItemSource, LABELS, labelsOf, type BaseStates } from "./source";
 
 export const TABLE_VIEW = "work-items-table";
 /** Largura da tabela no Cronograma, na configuração da visualização. */
@@ -147,7 +148,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         const after: Fields = editableFields(item, LABELS);
         fn(after);
         const saved = guard(() => {
-          const { patch, type } = toChange(item, before, after, LABELS);
+          const { patch, type } = toChange(item, before, after, labelsOf(plugin));
           const cur = type && type !== item.type ? this.changeType(item, type) : item;
           return Object.keys(patch).length ? plugin.store.update(cur.id, patch) : cur;
         });
@@ -316,7 +317,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       if (this.fitName()) super.updateVirtualDisplay();
       for (const { el, entry } of this.rows) {
         const { item, context, draft } = entry.wi;
-        const cls = draft ? "wi-draft-row" : [`wi-status-${item.status}`, context && "wi-context", isOverdue(item, this.ctx.today) && "wi-overdue"].filter(Boolean).join(" ");
+        const cls = draft ? "wi-draft-row" : [`wi-status-${statusKey(item.status)}`, context && "wi-context", isOverdue(item, this.ctx.today) && "wi-overdue"].filter(Boolean).join(" ");
         if (el.dataset.wiCls !== cls) {
           if (el.dataset.wiCls) el.removeClass(...el.dataset.wiCls.split(" "));
           el.addClass(...cls.split(" "));
@@ -566,7 +567,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           if (next.wi.draft) return;
           const { item } = next.wi;
           if (name === "depends") renderDepends(box, item, plugin);
-          else if (name === "status") box.createSpan({ cls: `wi-status-chip wi-chip-${item.status}`, text: STATUS_LABEL[item.status] });
+          else if (name === "status") box.createSpan({ cls: `wi-status-chip wi-chip-${statusKey(item.status)}`, text: statusLabel(item.status) });
           else if (name === "slack") {
             if (typeof value === "number") box.createSpan({ cls: value < 0 ? "wi-slack-over" : value ? "" : "wi-muted", text: `${String(value).replace("-", "−")} ${Math.abs(value) === 1 ? "dia" : "dias"}` });
             const { undated } = next.frontmatter;
@@ -602,7 +603,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const { item } = entry.wi;
       const options: [Status | ItemType, string][] =
         name === "status"
-          ? STATUSES.map((s) => [s, STATUS_LABEL[s]])
+          ? plugin.statuses().map((s) => [s, statusLabel(s)])
           : ITEM_TYPES.filter((t) => plugin.store.index.typeChoices(item.id).includes(t)).map((t) => [t, TYPE_LABEL[t]]);
       const menu = new Menu();
       for (const [value, label] of options)
@@ -779,7 +780,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           const file = this.source.fileOf(item);
           await this.app.fileManager.processFrontMatter(file, (fm: Fields) => {
             changes.push({ file, start: { ...fm }, end: fm });
-            fm.status = STATUS_LABEL[status];
+            fm.status = statusLabel(status);
           });
         }
       });
@@ -787,7 +788,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
 
     private bulkMenu(menu: Menu, items: Item[]): void {
       const top = () => plugin.store.index.topmost(items.map((i) => i.id));
-      for (const s of STATUSES) menu.addItem((m) => m.setSection("status").setTitle(STATUS_LABEL[s]).onClick(() => void this.setStatus(items, s)));
+      for (const s of plugin.statuses()) menu.addItem((m) => m.setSection("status").setTitle(statusLabel(s)).onClick(() => void this.setStatus(items, s)));
       menu.addItem((m) => m.setSection("action").setTitle("Mover para…").setIcon("folder-input").onClick(() => moveItem(plugin, ...top())));
       menu.addItem((m) => m.setSection("danger").setTitle("Excluir").setIcon("trash-2").setWarning(true).onClick(() => confirmDeleteMany(plugin, top())));
     }
@@ -799,9 +800,9 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       this.bulk.createSpan({ cls: "wi-bulk-count", text: n === 1 ? "1 selecionado" : `${n} selecionados` });
       const status = this.bulk.createEl("select", { cls: "dropdown", attr: { "aria-label": "Mudar status" } });
       status.createEl("option", { value: "", text: "Status…" });
-      for (const x of STATUSES) status.createEl("option", { value: x, text: STATUS_LABEL[x] });
+      for (const x of plugin.statuses()) status.createEl("option", { value: x, text: statusLabel(x) });
       status.addEventListener("change", () => {
-        const next = STATUSES.find((x) => x === status.value);
+        const next = plugin.statuses().find((x) => x === status.value);
         if (next) void this.setStatus(this.selectedItems(), next);
       });
       const button = (icon: string, text: string, run: (items: Item[]) => void) => {

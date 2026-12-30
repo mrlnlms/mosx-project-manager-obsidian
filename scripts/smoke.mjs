@@ -1562,7 +1562,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     };
     await check("base: o seletor só oferece as nossas visualizações, e a nova é de itens", async () => {
       const { names, type, order } = await layouts(c);
-      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+      assert(names.join() === "Tabela,Início,Quadro,Quadro novo,Calendário,Gantt", names.join());
       assert(type === "work-items-table" && order[0] === "note.title", `nasceu como ${type}`);
     });
     await check("base: a tabela original volta a mostrar arquivos", async () => {
@@ -1626,7 +1626,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     await check("hub: abre sem arquivo, com as visualizações da base e o estilo da aba do Bases", async () => {
       const files = app.vault.getFiles().length;
       const h = await openHub();
-      assert(h.getQueryViewNames().join() === "Início,Tabela,Cronograma,Calendário,Quadro", h.getQueryViewNames().join());
+      assert(h.getQueryViewNames().join() === "Início,Tabela,Cronograma,Calendário,Quadro,Quadro novo", h.getQueryViewNames().join());
       await until("cartões", () => leaf.view.contentEl.querySelector(".wi-view-dashboard")?.childElementCount);
       for (const [name, sel] of [["Tabela", ".wi-bases-title"], ["Quadro", ".wi-kanban"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar *"]]) {
         h.selectView(name);
@@ -1675,12 +1675,12 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
     });
     await check("hub: o seletor só oferece as nossas visualizações", async () => {
       const { names } = await layouts(leaf.view.tab.controller);
-      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+      assert(names.join() === "Tabela,Início,Quadro,Quadro novo,Calendário,Gantt", names.join());
     });
     await check("hub: as fixas ficam acima da linha, sem layout, duplicar, padrão nem excluir; as criadas entram embaixo", async () => {
       const h = leaf.view.tab.controller;
       const { menu } = h.viewMenu.toolbarItem;
-      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
+      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro,Quadro novo";
       const page = () => menu.pageStack.at(-1);
       const open = () => {
         menu.setOpen(false);
@@ -1758,7 +1758,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         page().addActions(del);
         del.items.at(-1).click();
         await until("excluiu", () => h.getQueryViewNames().join() === `${FIXED},Minha B`);
-        assert(plugin.hub.config.includes("Minha B") && plugin.hub.config.match(/fixed: true/g)?.length === 5, "não guardou");
+        assert(plugin.hub.config.includes("Minha B") && plugin.hub.config.match(/fixed: true/g)?.length === 6, "não guardou");
       } finally {
         menu.setOpen(false);
         plugin.hub = kept;
@@ -2109,6 +2109,212 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await sleep(100);
       }
     });
+    await check("hub: Quadro novo, com colunas pelo Group, ocultas, recolhidas, faixas e arraste entre projetos", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const h = leaf.view.tab.controller;
+      const view = () => h.query.views.find((v) => v.name === "Quadro novo");
+      const names = () => [...el.querySelectorAll(".wi-board > .wi-board-col")].map((c) => c.dataset.column).join();
+      const col = (key, inside = ".wi-board") => el.querySelector(`${inside} > .wi-board-col[data-column="${key}"]`);
+      const hidden = (key) => el.querySelector(`.wi-board-hidden-col[data-column="${key}"]`);
+      const fire = (type, node, dataTransfer) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+      const card = (id) => el.querySelector(`.wi-card[data-id="${id}"]`);
+      /** Devolve se o lugar aceitou. */
+      const dragTo = (id, to) => {
+        const from = card(id);
+        const data = new DataTransfer();
+        fire("dragstart", from, data);
+        const refused = fire("dragover", to, data);
+        if (!refused) fire("drop", to, data);
+        fire("dragend", from, data);
+        return !refused;
+      };
+      const labels = (s) => ({ todo: "A fazer", doing: "Fazendo", blocked: "Bloqueado", paused: "Pausado", done: "Feito", cancelled: "Cancelado" })[s];
+      const ALL = "A fazer,Fazendo,Bloqueado,Pausado,Feito,Cancelado";
+      const OWN = "Smoke em revisão";
+      const made = [];
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        h.selectView("Quadro novo");
+        await until("colunas", () => names() === ALL && el.querySelector(".wi-card"));
+        const show = (name, sel) => {
+          h.selectView(name);
+          return until(`${name} desenhada`, () => h.viewName === name && el.querySelector(sel));
+        };
+        const shown = [...el.querySelectorAll(".wi-board .wi-card")].map((e) => e.dataset.id);
+        assert(new Set(shown).size === shown.length && shown.every((id) => labels(store.get(id).status) === card(id).closest(".wi-board-col").dataset.column), "cartão na coluna errada");
+
+        // cada coluna rola sozinha, e a vazia aceita soltar na altura toda
+        const board = el.querySelector(".wi-board").getBoundingClientRect();
+        const list = col("A fazer").querySelector(".wi-board-list");
+        const host = el.querySelector(".bases-view");
+        assert(list.scrollHeight > list.clientHeight && host.scrollHeight <= host.clientHeight + 1, `lista ${list.scrollHeight}/${list.clientHeight}, tela ${host.scrollHeight}/${host.clientHeight}`);
+        assert([...el.querySelectorAll(".wi-board > .wi-board-col")].every((c) => c.getBoundingClientRect().height > board.height * 0.9), "coluna curta");
+        list.scrollTop = list.scrollHeight;
+        await until("último cartão preenchido", () => list.lastElementChild.querySelector(".wi-card-title"));
+
+        const id = store.index.all().find((i) => i.type === "task" && i.status === "todo" && store.index.projectOf(i.id)?.id === PROJECT && card(i.id)).id;
+        const scrolled = list.scrollTop;
+        assert(dragTo(id, col("Bloqueado")), "recusou outro status");
+        await until("status novo", () => store.get(id).status === "blocked" && col("Bloqueado").contains(card(id)));
+        assert(Math.abs(col("A fazer").querySelector(".wi-board-list").scrollTop - scrolled) < 400 && !el.querySelector(".wi-drag-active"), "perdeu a rolagem, ou ficou em arraste");
+
+        // esconder, soltar na escondida e trazer de volta ao lugar
+        const menu = async (key, title) => {
+          col(key).querySelector('[aria-label="Opções da coluna"]').click();
+          (await until(title, () => [...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent === title))).click();
+        };
+        const native = app.vault.getConfig("nativeMenus");
+        app.vault.setConfig("nativeMenus", false);
+        try {
+          const doing = col("Fazendo").querySelectorAll(".wi-card").length;
+          await menu("Fazendo", "Ocultar coluna");
+          await until("coluna escondida", () => names() === ALL.replace("Fazendo,", "") && hidden("Fazendo"));
+          const before = Number(hidden("Fazendo").querySelector(".wi-board-count").textContent);
+          assert(before === doing, `oculta conta ${before}, a coluna contava ${doing}`);
+          assert(dragTo(id, hidden("Fazendo")), "a oculta recusou");
+          await until("foi para a oculta", () => store.get(id).status === "doing" && !card(id) && Number(hidden("Fazendo").querySelector(".wi-board-count").textContent) === before + 1);
+          hidden("Fazendo").querySelector("button").click();
+          await until("voltou ao lugar", () => names() === ALL && !el.querySelector(".wi-board-hidden"));
+
+          await menu("Feito", "Recolher coluna");
+          const strip = await until("coluna recolhida", () => col("Feito")?.matches(".wi-board-folded") && col("Feito"));
+          assert(strip.getBoundingClientRect().width < 60 && dragTo(id, strip), "a recolhida recusou, ou ficou larga");
+          await until("feito pela tira", () => store.get(id).status === "done");
+          assert(view().get("folded").join() === "status=Feito", "não guardou a recolhida");
+          col("Feito").querySelector(".wi-board-unfold").click();
+          await until("coluna aberta", () => !col("Feito").matches(".wi-board-folded"));
+        } finally {
+          app.vault.setConfig("nativeMenus", native);
+        }
+        store.update(id, { status: "todo" });
+
+        const add = async (box, title) => {
+          box.querySelector('[aria-label^="Adicionar em"], .wi-add-btn').click();
+          const input = await until("linha nova", () => box.querySelector(".wi-draft-title"));
+          input.value = title;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          const item = await until("item novo", () => store.index.all().find((i) => i.title === title));
+          made.push(item.id);
+          el.querySelector(".wi-draft-title")?.blur();
+          await until("linha fechada", () => !el.querySelector(".wi-draft"));
+          return item;
+        };
+        assert((await add(col("Pausado"), "Nova no quadro")).status === "paused", "nasceu com outro status");
+        el.querySelector(".bases-toolbar-new-item-menu .text-icon-button").click();
+        await until("New abre na primeira coluna", () => col("A fazer").querySelector(".wi-draft-title"));
+        el.querySelector(".wi-draft-title").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+        // "Novo status" no menu Group cria um de verdade: coluna, seletores, cor e arquivo
+        const page = () => h.groupMenu.toolbarItem.menu.pageStack.at(-1);
+        const choices = () => [...document.querySelectorAll(".wi-lane-choice button")];
+        const choice = () => `${choices().map((b) => b.textContent).join()}: ${choices().find((b) => b.ariaChecked === "true")?.textContent}`;
+        const actions = () => page().items.filter((i) => i.group === "actions").map((i) => i.name);
+        h.groupMenu.open();
+        await until("menu Group", () => choices().length);
+        const add2 = page().items.find((i) => i.name === "Novo status");
+        assert(add2 && !add2.error, `sem Novo status: ${actions()}`);
+        add2.callback();
+        const typed = await until("campo do nome", () => document.querySelector(".bases-group-row.is-editing [contenteditable], .bases-group-row.is-editing input:not([type=checkbox])"));
+        typed.focus();
+        if (typed.isContentEditable) typed.textContent = OWN;
+        else typed.value = OWN;
+        typed.dispatchEvent(new Event("input", { bubbles: true }));
+        typed.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        typed.blur();
+        await until("coluna do status novo", () => col(OWN)?.querySelector(".wi-board-dot.wi-badge-own") && plugin.settings.statuses.includes(OWN));
+        assert(plugin.addStatus("  FEITO ") === "Feito" && plugin.addStatus(OWN.toUpperCase()) === OWN && plugin.settings.statuses.filter((s) => s === OWN).length === 1, "criou um status repetido");
+        const options = page().groupByRow.propertyCombobox;
+        options.buttonEl.click();
+        const offered = await until("propriedades das colunas", () => {
+          const found = [...document.querySelectorAll(".combobox .suggestion-item .suggestion-title")].map((e) => e.textContent);
+          return found.length && found;
+        });
+        assert(offered.sort().join() === "Projeto,Status,Tipo", `propriedades oferecidas: ${offered}`);
+        options.close?.();
+        h.groupMenu.toolbarItem.menu.setOpen(false);
+        assert(dragTo(id, col(OWN)), "a coluna nova recusou");
+        await until("status próprio no arquivo", async () => (await disk(id)).status === OWN && col(OWN).contains(card(id)));
+        assert(plugin.removeStatus(OWN) === false && plugin.settings.statuses.includes(OWN), "excluiu um status em uso");
+        store.update(id, { status: "todo" });
+        await until("coluna vazia", () => col(OWN) && !col(OWN).querySelector(".wi-card"));
+        app.vault.setConfig("nativeMenus", false);
+        try {
+          await menu(OWN, "Excluir status");
+        } finally {
+          app.vault.setConfig("nativeMenus", native);
+        }
+        await until("status excluído", () => names() === ALL && !plugin.settings.statuses.includes(OWN));
+
+        // faixas por projeto: soltar em outra muda os dois
+        h.groupMenu.open();
+        await until("faixas no menu Group", () => choice() === "Nenhuma,Projeto,Tipo: Nenhuma");
+        choices()[1].click();
+        assert(choice() === "Nenhuma,Projeto,Tipo: Projeto", choice());
+        // o menu aberto fica com o foco, e o clique simulado não o fecha
+        h.groupMenu.toolbarItem.menu.setOpen(false);
+        const title = store.get(PROJECT).title;
+        const cell = (lane, key) => col(key, `.wi-board-row[data-lane="${lane}"]`);
+        await until("faixas", () => cell(title, "A fazer")?.contains(card(id)));
+        const heads = [...el.querySelectorAll(".wi-board-heads .wi-board-count")].reduce((n, e) => n + Number(e.textContent), 0);
+        assert(heads === el.querySelectorAll(".wi-board .wi-card").length, "faixas com cartão repetido ou faltando");
+        const other = store.index.all().find((i) => i.type === "project" && i.id !== PROJECT && el.querySelector(`.wi-board-row[data-lane="${i.title}"]`));
+        const parent = store.get(id).parent_id;
+        assert(dragTo(id, cell(other.title, "Fazendo")), "recusou outra faixa");
+        await until("projeto e status novos", () => store.get(id).parent_id === other.id && store.get(id).status === "doing" && cell(other.title, "Fazendo").contains(card(id)));
+        store.move(id, parent);
+        store.update(id, { status: "todo" });
+        const born = await add(cell(other.title, "Bloqueado"), "Nova na faixa");
+        assert(born.parent_id === other.id && born.status === "blocked", `nasceu em ${born.parent_id}, ${born.status}`);
+        const head = () => [...el.querySelectorAll(".wi-board-lane-head")].find((b) => b.querySelector(".wi-board-name").textContent === title);
+        head().click();
+        await until("faixa recolhida", () => head()?.getAttribute("aria-expanded") === "false" && !cell(title, "A fazer"));
+        view().set("folded", null);
+
+        // escolher Projeto nas colunas passa os status para as faixas; a lixeira traz os status de volta
+        h.groupMenu.open();
+        await until("menu Group de novo", () => choices().length);
+        page().setGroupBy("note.project", "MANUAL");
+        await until("eixos trocados", () => col(title, '.wi-board-row[data-lane="A fazer"]')?.contains(card(id)) && choice() === "Nenhuma,Tipo,Status: Status");
+        assert(document.querySelectorAll(".bases-group-list input:checked").length > 1, "colunas desmarcadas no menu");
+        assert(!actions().includes("Novo status") && actions().length === 1, `ações por projeto: ${actions()}`);
+        page().setGroupBy(null);
+        await until("lixeira volta aos status", () => cell(title, "A fazer")?.contains(card(id)) && choice() === "Nenhuma,Projeto,Tipo: Projeto" && view().groupOrder.join() === ALL);
+        choices()[0].click();
+
+        // trocar a propriedade no menu Group traz todas as colunas marcadas
+        await until("sem faixas", () => col("A fazer"));
+        view().setGroupBy({ property: "note.project", direction: "ASC" });
+        await until("colunas por projeto", () => col(title)?.contains(card(id)) && col(""));
+        assert(!el.querySelector(".wi-board-hidden") && col("").querySelector(".wi-board-name").textContent === "Sem projeto", "faltou coluna");
+        assert(!dragTo(PROJECT, col(other.title)), "aceitou projeto dentro de projeto");
+        assert(dragTo(id, col(other.title)), "recusou outro projeto");
+        await until("mudou de projeto", () => store.get(id).parent_id === other.id && col(other.title).contains(card(id)));
+        store.move(id, parent);
+        view().setGroupOrder([]);
+        (await until("nenhuma marcada", () => el.querySelector(".wi-board-none button"))).click();
+        await until("todas de volta", () => col(title) && !el.querySelector(".wi-board-none"));
+        view().setGroupBy(null);
+        await until("sem agrupamento, status", () => names() === ALL);
+        h.groupMenu.toolbarItem.menu.setOpen(false);
+        await show("Tabela", ".bases-tr");
+        h.groupMenu.open();
+        await until("menu Group da tabela", () => document.querySelector(".bases-groupby-container"));
+        assert(!choices().length && document.querySelector(".bases-groupby-container .bases-toolbar-section-header").textContent !== "Colunas", "as faixas ficaram no menu da Tabela");
+        h.groupMenu.toolbarItem.menu.setOpen(false);
+      } finally {
+        for (const it of store.index.all()) if (it.status === OWN) store.update(it.id, { status: "todo" });
+        if (plugin.settings.statuses.includes(OWN)) plugin.removeStatus(OWN);
+        for (const x of made) store.remove(x);
+        plugin.hub = kept;
+        leaf.view.reload();
+        h.selectView("Tabela");
+        plugin.emitChange();
+        await sleep(100);
+      }
+    });
     await check("hub: sem o Bases, só a tabela e os botões dão lugar ao aviso; ligar por ele traz tudo de volta", async () => {
       const bases = app.internalPlugins.getPluginById("bases");
       const tabs = () => app.workspace.getLeavesOfType("bases").length;
@@ -2121,7 +2327,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const el = leaf.view.contentEl;
         const hub = await until("hub sem o Bases", () => leaf.view.offline);
         assert(!command() && !el.querySelector(".bases-toolbar-filter-menu"), "sobrou algo do Bases");
-        for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-kanban [data-id]"]]) {
+        for (const [name, sel] of [["Início", ".wi-view-dashboard > div > *"], ["Cronograma", ".wi-gantt-row"], ["Calendário", ".wi-view-calendar > div > *"], ["Quadro", ".wi-kanban [data-id]"], ["Quadro novo", ".wi-board [data-id]"]]) {
           hub.select(name);
           await until(`sem o Bases: ${name}`, () => el.querySelector(sel));
           assert(picker(el).textContent === name && !!el.querySelector(".wi-hub-off-bar button") === (name !== "Início") && !el.querySelector(".wi-hub-off"), `${name}: barra errada`);
@@ -2154,7 +2360,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       assert(!leaf.view.contentEl.querySelector(".wi-hub-off-bar") && command(), "não voltou por inteiro");
       await until("abas do Bases de volta", () => tabs() === before);
       const { names } = await layouts(h);
-      assert(names.join() === "Tabela,Início,Quadro,Calendário,Gantt", names.join());
+      assert(names.join() === "Tabela,Início,Quadro,Quadro novo,Calendário,Gantt", names.join());
     });
     await check("hub: o calendário ocupa a altura e, com os projetos à vista, mostra folga, estouro e o planejado", async () => {
       const kept = plugin.hub;
@@ -2519,7 +2725,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       const names = () => boxes().map((e) => e.textContent).join();
       const box = (name) => boxes().find((e) => e.textContent === name);
       const active = () => el.querySelector(".wi-hub-tab.is-active")?.textContent;
-      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro";
+      const FIXED = "Início,Tabela,Cronograma,Calendário,Quadro,Quadro novo";
       try {
         plugin.hub = null;
         await toggle(".wi-hub-tabs");

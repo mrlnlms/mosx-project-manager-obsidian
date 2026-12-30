@@ -9,7 +9,7 @@ import type { Inside } from "../model/tree";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
-import { STATUS_LABEL, barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
+import { barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext, statusKey, statusLabel } from "./shared";
 import { LazyRows } from "./lazy";
 import { mark as markBar, markable } from "./mark";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
@@ -186,7 +186,7 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const rowCtx: ViewContext = { ...ctx, dragRow: (e, item) => drag(e, item, true) };
   const lazy = new LazyRows(el, ctx.state.heights);
   for (const r of rows) {
-    const tr = body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
+    const tr = body.createDiv({ cls: `wi-gantt-row wi-status-${statusKey(r.item.status)}`, attr: { "data-id": r.item.id } });
     shown.push({ item: r.item, depth: r.depth, tr });
     lazy.add(tr, r.item.id, () => {
       const handle = fillRow(tr, body, svg, r, rowCtx, geo, redraw).createSpan({ cls: "wi-drag-handle" });
@@ -281,7 +281,7 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
   }
   const from = span.from as string;
   const to = span.to as string;
-  const tip = [`${item.title} — ${STATUS_LABEL[item.status]} — ${fmtRange(item)}`, planned].filter(Boolean).join("\n");
+  const tip = [`${item.title} — ${statusLabel(item.status)} — ${fmtRange(item)}`, planned].filter(Boolean).join("\n");
 
   let mark: HTMLElement;
   let endX: number;

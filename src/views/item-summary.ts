@@ -3,7 +3,7 @@ import { setIcon } from "obsidian";
 import { progress, relativeDay } from "../model/dashboard";
 import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
-import { STATUS_LABEL, TYPE_LABEL, opensInPanel, orphanMark, typeIcon, type MenuContext } from "./shared";
+import { TYPE_LABEL, opensInPanel, orphanMark, typeIcon, type MenuContext, statusKey, statusLabel } from "./shared";
 
 /** Até este tamanho a árvore abre inteira; acima, só os dois primeiros níveis. */
 const OPEN_ALL = 30;
@@ -74,7 +74,7 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
   function branch(el: HTMLElement, of: Item, level: number): void {
     for (const child of index.children(of.id)) {
       const node = el.createDiv({ cls: "tree-item" });
-      const row = node.createDiv({ cls: `tree-item-self is-clickable wi-summary-row wi-status-${child.status}` });
+      const row = node.createDiv({ cls: `tree-item-self is-clickable wi-summary-row wi-status-${statusKey(child.status)}` });
       const kids = index.children(child.id).length > 0;
       if (kids) {
         row.addClass("mod-collapsible");
@@ -105,7 +105,7 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
         set(isOpen(child, level));
       }
       const name = row.createDiv({ cls: "tree-item-inner" });
-      typeIcon(name, child.type).setAttr("aria-label", `${TYPE_LABEL[child.type]} · ${STATUS_LABEL[child.status]}`);
+      typeIcon(name, child.type).setAttr("aria-label", `${TYPE_LABEL[child.type]} · ${statusLabel(child.status)}`);
       name.createSpan({ cls: "wi-summary-title", text: child.title });
       orphanMark(name, index, child);
 

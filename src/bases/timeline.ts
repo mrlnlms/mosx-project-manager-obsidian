@@ -7,7 +7,7 @@ import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
 import { defineArrowheads, drawAxis, drawDependencies, drawToday, enableRowDrag, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
 import { mark } from "../views/mark";
-import { itemMark, orphanMark, treeToggle, type ViewContext } from "../views/shared";
+import { itemMark, orphanMark, treeToggle, type ViewContext, statusKey } from "../views/shared";
 
 /** Sem largura escolhida, as datas ficam ao menos com este pedaço da tela. */
 const MIN_DATES = 1 / 3;
@@ -176,7 +176,7 @@ export class Timeline {
       if (!next.visible.has(r.item)) continue;
       keep.add(r.y);
       if (this.tracks.has(r.y)) continue;
-      const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
+      const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${statusKey(r.item.status)}`, attr: { "data-id": r.item.id } });
       row.setCssStyles({ top: `${r.y - rowHeight / 2}px`, height: `${rowHeight}px` });
       if (next.names && isOverdue(r.item, ctx.today)) row.createSpan({ cls: "wi-gantt-late" });
       const track = row.createDiv({ cls: "wi-gantt-track" });
@@ -197,7 +197,7 @@ export class Timeline {
   }
 
   private addName(track: HTMLElement, { item, span, y, folded }: TimelineRows["rows"][number], { ctx, toggle }: TimelineRows, range: TimeRange): void {
-    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}` });
+    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${statusKey(item.status)}` });
     if (folded !== null) {
       treeToggle(el, folded, () => toggle(item));
       // a barra e a linha, por baixo, também ouvem o botão do mouse

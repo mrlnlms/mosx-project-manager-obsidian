@@ -144,6 +144,7 @@
 }
 .wi-chip-doing { --wi-color: var(--color-blue); }
 .wi-chip-blocked { --wi-color: var(--color-red); }
+.wi-chip-own { --wi-color: var(--color-purple); }
 .wi-chip-paused { --wi-color: var(--color-orange); }
 .wi-chip-done { --wi-color: var(--color-green); }
 .wi-status-chip.wi-chip-cancelled {
@@ -661,6 +662,70 @@
 .workspace-leaf-content[data-type="bases"] .bases-view .wi-kanban-lanes {
   height: 100%;
   overflow: auto;
+}
+
+/* quadro novo numa aba própria: ocupa a altura da tela, e cada coluna rola sozinha */
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-columns,
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-view-columns > div {
+  height: 100%;
+  margin: 0;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view:has(.wi-view-columns) {
+  padding-bottom: 0;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board {
+  height: 100%;
+  align-items: stretch;
+  padding: var(--size-4-3);
+}
+/* o espaço de cima fica nos nomes das colunas: neles, nada aparece por trás ao rolar */
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board-in-lanes {
+  align-items: flex-start;
+  overflow: auto;
+  padding-top: 0;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board-heads,
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board-in-lanes .wi-board-hidden {
+  padding-top: var(--size-4-3);
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board:not(.wi-board-in-lanes) .wi-board-list {
+  overflow: hidden auto;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board:not(.wi-board-in-lanes) .wi-board-unfold {
+  height: 100%;
+}
+.workspace-leaf-content[data-type="bases"] .bases-view .wi-board-hidden {
+  overflow: hidden auto;
+}
+
+/* faixas do quadro novo, no menu Group: com muitas colunas na lista, elas continuam à vista */
+.wi-group-lanes {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--menu-background, var(--background-secondary));
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+.wi-lane-choice {
+  display: flex;
+  gap: var(--size-2-1);
+  padding: 0 var(--size-4-2) var(--size-4-2);
+}
+.wi-lane-choice button {
+  flex: 1;
+  height: auto;
+  padding: var(--size-2-2) var(--size-4-2);
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.wi-lane-choice button:hover {
+  background: var(--background-modifier-hover);
+}
+.wi-lane-choice button[aria-checked="true"] {
+  background: var(--background-modifier-active-hover);
+  color: var(--text-normal);
 }
 
 /* botões que não mudam nada na visualização aberta */

@@ -351,6 +351,7 @@
 .wi-badge-todo { color: var(--text-muted); }
 .wi-badge-doing { color: var(--color-blue); }
 .wi-badge-blocked { color: var(--color-red); }
+.wi-badge-own { color: var(--color-purple); }
 .wi-badge-paused { color: var(--color-orange); }
 .wi-badge-done { color: var(--color-green); }
 .wi-badge-cancelled { color: var(--text-faint); }
@@ -490,6 +491,209 @@
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   overflow-wrap: anywhere;
+}
+
+/* ---------- quadro novo ---------- */
+
+.wi-board {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+  overflow-x: auto;
+  padding-bottom: var(--size-4-1);
+}
+.wi-board-col {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--wi-col-w);
+  min-height: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.wi-board-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: var(--size-4-1) var(--size-4-1) var(--size-4-1) var(--size-4-3);
+}
+.wi-board-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--font-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wi-board-count {
+  flex: none;
+  margin-inline-start: var(--size-2-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-board-head .wi-board-count {
+  flex: 1;
+}
+.wi-board-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: var(--size-2-2);
+  border-radius: 50%;
+  background: currentColor;
+}
+.wi-board-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  min-height: 3em;
+  padding: var(--size-2-1) var(--size-4-2) var(--size-4-2);
+}
+/* numa lista com altura fixa, os cartões não encolhem: ela rola */
+.wi-board-list > * {
+  flex: none;
+}
+.wi-board-head + .wi-card.wi-draft {
+  margin: 0 var(--size-4-2) var(--size-4-2);
+}
+
+.wi-board-col.wi-drop-target,
+.wi-board-hidden-col.wi-drop-target {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+.wi-board-col.wi-no-drop,
+.wi-board-hidden-col.wi-no-drop {
+  opacity: 0.5;
+}
+
+/* recolhida: uma tira, que continua aceitando cartões */
+.wi-board-col.wi-board-folded {
+  align-items: center;
+  width: calc(var(--size-4-8) + var(--size-4-1));
+}
+.wi-block button.wi-board-unfold {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--size-4-2);
+  width: 100%;
+  height: auto;
+  min-height: 10em;
+  padding: var(--size-4-3) 0;
+  background: none;
+  box-shadow: none;
+}
+.wi-board-unfold .wi-board-name {
+  max-height: 16em;
+  writing-mode: vertical-rl;
+}
+.wi-board-unfold > * {
+  margin: 0;
+}
+
+/* faixas: quem rola é o conjunto, e os nomes das colunas ficam */
+.wi-board-lanes {
+  flex: none;
+}
+.wi-board-row {
+  display: flex;
+  gap: var(--size-4-2);
+}
+.wi-board-heads {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-bottom: var(--size-4-1);
+  background: var(--background-primary);
+}
+/* em pé, o nome deixaria alto o cabeçalho que fica à vista: ele está na dica */
+.wi-block .wi-board-heads button.wi-board-unfold {
+  flex-direction: row;
+  justify-content: center;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+}
+.wi-board-heads .wi-board-unfold .wi-board-name {
+  display: none;
+}
+.wi-board-lane {
+  padding-block: var(--size-4-2) var(--size-4-1);
+}
+.wi-block button.wi-board-lane-head {
+  position: sticky;
+  inset-inline-start: 0;
+  gap: var(--size-2-2);
+  max-width: 40em;
+  height: auto;
+  padding: var(--size-2-1) var(--size-2-2);
+  background: none;
+  box-shadow: none;
+}
+.wi-board-chevron {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+.wi-board-chevron svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.wi-board-in-lanes .wi-board-list {
+  flex: none;
+  padding-top: var(--size-4-2);
+}
+.wi-board-in-lanes .wi-board-list:empty {
+  display: none;
+}
+.wi-board-list:empty + .wi-kanban-new {
+  margin-top: var(--size-4-2);
+}
+.wi-board-row > .wi-board-col > .wi-kanban-new {
+  padding: 0 var(--size-4-2) var(--size-4-2);
+}
+.wi-board-row > .wi-board-folded > .wi-board-count {
+  margin: var(--size-4-2) 0 0;
+}
+
+.wi-board-hidden {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  width: 13em;
+}
+.wi-board-in-lanes .wi-board-hidden {
+  position: sticky;
+  top: 0;
+}
+.wi-board-hidden-title {
+  padding: var(--size-4-2) var(--size-4-2) var(--size-2-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.wi-board-hidden-col {
+  display: flex;
+  align-items: center;
+  min-height: 2.2em;
+  padding: var(--size-2-1) var(--size-2-1) var(--size-2-1) var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+.wi-board-hidden-col .wi-board-name {
+  font-weight: var(--font-normal);
+}
+.wi-board-hidden-col .clickable-icon {
+  margin-inline-start: auto;
+}
+.wi-board-none {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-8);
 }
 
 /* ---------- árvore ---------- */
@@ -1639,6 +1843,7 @@
 .wi-bar-todo { --wi-bar: var(--text-faint); }
 .wi-bar-doing { --wi-bar: var(--color-blue); }
 .wi-bar-blocked { --wi-bar: var(--color-red); }
+.wi-bar-own { --wi-bar: var(--color-purple); }
 .wi-bar-paused { --wi-bar: var(--color-orange); }
 .wi-bar-done { --wi-bar: var(--color-green); }
 .wi-bar-cancelled { --wi-bar: var(--background-modifier-border); }
@@ -1869,6 +2074,7 @@
 .wi-dep-chip.wi-status-done { border-inline-start-color: var(--color-green); color: var(--text-muted); }
 .wi-dep-chip.wi-status-doing { border-inline-start-color: var(--color-blue); }
 .wi-dep-chip.wi-status-blocked { border-inline-start-color: var(--color-red); }
+.wi-dep-chip.wi-status-own { border-inline-start-color: var(--color-purple); }
 .wi-dep-chip.wi-status-paused { border-inline-start-color: var(--color-orange); }
 .wi-dep-chip.wi-dep-conflict {
   color: var(--text-error);
@@ -2554,6 +2760,7 @@
 }
 .wi-summary-row.wi-status-doing .wi-type-icon { color: var(--color-blue); }
 .wi-summary-row.wi-status-blocked .wi-type-icon { color: var(--color-red); }
+.wi-summary-row.wi-status-own .wi-type-icon { color: var(--color-purple); }
 .wi-summary-row.wi-status-paused .wi-type-icon { color: var(--color-orange); }
 .wi-summary-row.wi-status-done .wi-type-icon { color: var(--color-green); }
 .wi-summary-row:is(.wi-status-done, .wi-status-cancelled) .wi-summary-title {
