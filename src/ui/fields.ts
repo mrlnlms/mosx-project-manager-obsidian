@@ -1,6 +1,7 @@
 // Campos editáveis de um item (título, status, início, fim, descrição…): bloco `item` e painel lateral.
 import { setIcon, type Component } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
+import type { NoticePlace } from "../model/insights";
 import { moveSlot, suggestSlot } from "../model/slots";
 import { PROJECT_COLORS, type Item, type Slot } from "../model/types";
 import type WorkItemsPlugin from "../main";
@@ -232,6 +233,8 @@ interface FieldSlots {
   besideTitle?: (row: HTMLElement) => void;
   /** Onde ficam os campos; ausente = logo abaixo do título. */
   props?: (parent: HTMLElement) => HTMLElement;
+  /** O que dizer ao lado do valor de uma propriedade. */
+  beside?: (key: NoticePlace, value: HTMLElement) => void;
   aboveDescription?: (parent: HTMLElement) => void;
 }
 
@@ -270,21 +273,27 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
   typeIcon(typeCell, item.type);
   typeCell.createSpan({ text: ` ${TYPE_LABEL[item.type]}` });
 
-  const sel = row("status", "Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
+  const status = row("status", "Status");
+  const sel = status.createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
   for (const s of plugin.statuses()) sel.createEl("option", { value: s, text: statusLabel(s) });
   sel.value = item.status;
   sel.addEventListener("change", () => {
     if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = cur().status;
   });
+  slots.beside?.("status", status);
 
   if (item.type === "project") renderCategory(row("category", "Categoria"), item, plugin);
 
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
-    dateInput(row(field, label), item, field, store, plugin.app);
+    const value = row(field, label);
+    dateInput(value, item, field, store, plugin.app);
+    slots.beside?.(field, value);
   }
   if (item.type === "task") renderSlots(row("slots", "Horários"), item, plugin);
 
-  renderDepends(row("depends", "Depende de"), item, plugin, true);
+  const depends = row("depends", "Depende de");
+  renderDepends(depends, item, plugin, true);
+  slots.beside?.("depends", depends);
 
   slots.aboveDescription?.(parent);
 

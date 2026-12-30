@@ -968,7 +968,9 @@
   font-size: var(--font-ui-small);
 }
 .is-collapsed > .wi-props-brief {
-  display: inline;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--size-4-3);
 }
 /* no painel não há margem para a seta, que nas notas fica fora da coluna */
 .wi-item-view:not(.wi-hub-page) .wi-note-props .metadata-properties-heading {
@@ -2299,7 +2301,7 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
 .wi-hub-page .wi-panel-head > :is(.wi-title-color, .wi-menu-btn, .wi-orphan) {
   margin-top: 0;
 }
-/* a página só com a nota: o botão alinhado ao texto, e os avisos soltos entre as propriedades e as notas */
+/* a página só com a nota: o botão alinhado ao texto */
 .wi-note-more {
   flex: none;
   padding-block: var(--size-4-2) var(--size-4-8);
@@ -2308,10 +2310,33 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   width: max-content;
   margin-inline-start: calc(-1 * var(--size-4-2));
 }
-.wi-hub-page > .wi-block > .wi-insight-list {
-  margin-block: var(--size-4-3) 0;
-  padding-inline: 0;
+/* os avisos do item, ao lado da propriedade de que falam; sem lugar, vão para a linha de baixo */
+.metadata-property-value:has(> .wi-prop-notices) {
+  flex-wrap: wrap;
+  align-items: flex-start;
 }
+.metadata-property-value:has(> .wi-prop-notices) > .wi-native-date {
+  min-height: var(--input-height);
+}
+.metadata-property-value:has(> .wi-prop-notices) > .wi-deps {
+  flex: 0 1 auto;
+}
+.wi-prop-notices {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: calc((var(--input-height) - 1lh) / 2) var(--size-4-2); /* a primeira linha na altura do valor */
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+}
+.wi-prop-notice {
+  gap: var(--size-4-1);
+  color: var(--text-muted);
+}
+.wi-prop-notice.mod-bad { color: var(--text-error); }
+.wi-prop-notice.mod-warn { color: var(--text-warning); }
+.wi-insight.wi-prop-notice.mod-good .wi-insight-icon { color: var(--text-muted); }
+.wi-insight.wi-prop-notice a { color: inherit; }
 /* Visão geral: os itens e a leitura do cronograma lado a lado */
 .wi-overview {
   display: flex;

@@ -3152,19 +3152,54 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await sleep(300);
         assert(tabs().isShown(), "excluir o último item tirou as visualizações da frente");
         await at(PROJECT);
+        const own = () => [...page.querySelectorAll(".wi-prop-notice")].map((n) => n.textContent).join();
+        const before = own();
         close().click();
-        assert(note() && more().textContent === `Mostrar ${store.index.subtree(PROJECT).length} itens`, `botão do projeto: ${more().textContent}`);
-        assert(page.querySelector(".wi-insight-list")?.isShown(), "os avisos sumiram com as visualizações");
+        assert(note() && more().textContent .startsWith(`Mostrar ${store.index.subtree(PROJECT).length} itens · `) && / \d+ avisos?$/.test(more().textContent), `botão do projeto: ${more().textContent}`);
+        assert(own() === before && !page.querySelector(".wi-block:not(.wi-panel-overview) .wi-insight-list"), "os avisos do projeto mudaram com as visualizações escondidas");
         await at(task.id);
         assert(note(), "o item voltou a ficar vazio, mas não abriu só como nota");
         await at(PROJECT);
         assert(note(), "esqueceu que o projeto estava só como nota");
         more().click();
-        await until("de volta", () => tabs().isShown() && active() === "Visão geral" && ![...page.querySelectorAll(".wi-insight-list")].some((l) => !l.closest(".wi-overview")));
+        await until("de volta", () => tabs().isShown() && active() === "Visão geral");
+        assert(own() === before, "os avisos do projeto mudaram ao mostrar as visualizações");
       } finally {
         app.saveLocalStorage(KEY, kept);
         await leaf.view.openItem?.(null);
         store.remove(task.id);
+      }
+    });
+    await check("hub: o aviso do item fica ao lado da propriedade de que fala, e no resumo com elas recolhidas", async () => {
+      await openHub();
+      const page = leaf.view.contentEl.querySelector(".wi-hub-page");
+      const [y, m, d] = [new Date().getFullYear(), new Date().getMonth(), new Date().getDate()];
+      const day = (n) => moment(new Date(y, m, d + n)).format("YYYY-MM-DD");
+      const pre = store.create({ type: "task", title: "Smoke antes", start: day(-9), end: day(-2) });
+      const late = store.create({ type: "task", title: "Smoke atrasada", start: day(-5), end: day(-3), status: "doing" });
+      store.addDependency(late.id, pre.id);
+      const at = (key) => page.querySelector(`[data-property-key="${key}"] .wi-prop-notices`);
+      const fold = () => page.querySelector(".metadata-properties-heading");
+      const closed = () => fold().getAttribute("aria-expanded") === "false";
+      let wasClosed = false;
+      try {
+        await leaf.view.openItem(late.id);
+        await until("avisos nas propriedades", () => page.querySelector(".wi-item-title")?.value === late.title && at("end") && at("depends"));
+        wasClosed = closed();
+        if (wasClosed) fold().click();
+        assert(at("end").textContent === "Venceu há 3 dias" && at("depends").textContent === "Smoke antes termina depois do início" && !at("start") && !at("status"), [...page.querySelectorAll(".wi-prop-notice")].map((n) => n.textContent).join());
+        const box = (x) => x.getBoundingClientRect();
+        assert(box(at("end")).left > box(page.querySelector('[data-property-key="end"] .date-input')).right, "o aviso não está ao lado da data");
+        fold().click();
+        assert(page.querySelector(".wi-props-brief .wi-prop-notice")?.isShown() && !at("end").isShown(), "recolhidas, o aviso sumiu");
+        fold().click();
+        store.update(late.id, { end: day(3) });
+        await until("o aviso acompanha a data", () => !at("end"));
+      } finally {
+        if (wasClosed && !closed()) fold().click();
+        await leaf.view.openItem?.(null);
+        store.remove(late.id);
+        store.remove(pre.id);
       }
     });
     await check("hub antigo continua abrindo", async () => {

@@ -14,7 +14,7 @@ import { createNote, noteFile } from "../notes/promote";
 import { openNote } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
 import { renderHome, type HomeState } from "./item-home";
-import { renderInsights } from "./item-insights";
+import { problemsInside, propertyNotices, renderInside, renderInsights } from "./item-insights";
 import { renderSummary, type Fold, type SummaryState } from "./item-summary";
 import { emptyState, fmtRange, menuButton, orphanMark, statusLabel, type MenuContext } from "./shared";
 
@@ -31,8 +31,6 @@ class ItemBlock extends LiveBlock {
     el: HTMLElement,
     plugin: WorkItemsPlugin,
     private readonly inPanel: boolean,
-    /** As visualizações, com a Visão geral, estão à vista embaixo? */
-    private readonly viewsShown: () => boolean,
   ) {
     super(el, plugin, "", null);
   }
@@ -72,6 +70,7 @@ class ItemBlock extends LiveBlock {
       return;
     }
     const { inPanel } = this;
+    const notices = inPanel ? null : propertyNotices(item, this.plugin, formatDate(new Date()));
     renderItemFields(el, item, this.plugin, this.drawing, {
       besideTitle: (row) => {
         if (!inPanel) row.querySelector(".wi-item-title")?.addClass("inline-title");
@@ -79,8 +78,9 @@ class ItemBlock extends LiveBlock {
         menuButton(row, item, this.menu);
       },
       props: (parent) => {
-        return this.propsBox(parent, [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · "));
+        return this.propsBox(parent, [statusLabel(item.status), fmtRange(item)].filter(Boolean).join(" · "), notices?.brief);
       },
+      beside: notices?.beside,
       aboveDescription: (parent) => {
         if (inPanel) {
           const today = formatDate(new Date());
@@ -88,8 +88,6 @@ class ItemBlock extends LiveBlock {
           renderSummary(parent, item, this.menu, today, this.summary);
           return;
         }
-        // sem a Visão geral à vista, os avisos ficam aqui
-        if (!this.viewsShown()) renderInsights(parent, item, this.plugin, formatDate(new Date()), "plain");
         this.noteHead(parent, item);
       },
     });
@@ -105,15 +103,17 @@ class ItemBlock extends LiveBlock {
     }
   }
 
-  /** A caixa das propriedades de uma nota, com o título que recolhe; `brief` fica à vista com ela recolhida. */
-  private propsBox(parent: HTMLElement, brief: string): HTMLElement {
+  /** A caixa das propriedades de uma nota, com o título que recolhe; `brief` e `more` ficam à vista com ela recolhida. */
+  private propsBox(parent: HTMLElement, brief: string, more?: (parent: HTMLElement) => void): HTMLElement {
     const state = this.props;
     const box = parent.createDiv({ cls: "metadata-container wi-note-props" });
     const head = box.createDiv({ cls: "metadata-properties-heading", attr: { role: "button", tabindex: "0", "data-wi-key": "fold:Propriedades" } });
     const arrow = head.createDiv({ cls: "collapse-indicator collapse-icon" });
     setIcon(arrow, "right-triangle");
     head.createDiv({ cls: "metadata-properties-title", text: "Propriedades" });
-    head.createSpan({ cls: "wi-props-brief", text: brief });
+    const short = head.createSpan({ cls: "wi-props-brief" });
+    short.createSpan({ text: brief });
+    more?.(short);
     const body = box.createDiv({ cls: "metadata-content" });
     const show = () => {
       for (const el of [box, head, arrow]) el.toggleClass("is-collapsed", state.closed);
@@ -191,7 +191,7 @@ class OverviewBlock extends LiveBlock {
     const row = el.createDiv({ cls: "wi-overview" });
     const part = () => row.createDiv({ cls: "wi-overview-part" });
     renderSummary(part(), item, this.menu, today, this.items, true);
-    renderInsights(part(), item, this.plugin, today, "part");
+    renderInside(part(), item, this.plugin, today);
     if (!row.querySelector(".wi-summary")) emptyState(el, "Nada dentro deste item ainda. Para criar, use o New das outras abas.");
   }
 }
@@ -249,7 +249,7 @@ export class ItemPage extends Component {
     el.addClass("wi-item-view");
     this.path = el.createDiv();
     const body = el.createDiv();
-    this.block = new ItemBlock(body, plugin, host.inPanel, () => this.viewsShown);
+    this.block = new ItemBlock(body, plugin, host.inPanel);
     if (!host.inPanel) {
       this.more = el.createDiv({ cls: "wi-note-more" });
       this.overview = new OverviewBlock(el.createDiv({ cls: "wi-panel-overview" }), plugin);
@@ -332,7 +332,6 @@ export class ItemPage extends Component {
     this.start();
     this.draw();
     this.followTab();
-    this.block.render();
     const next = on ? this.tabs.active?.querySelector<HTMLElement>("button") : this.more?.querySelector<HTMLElement>("[role=button]");
     next?.focus({ preventScroll: true });
   }
@@ -411,18 +410,20 @@ export class ItemPage extends Component {
     this.overview?.containerEl.toggleClass("wi-hidden", !shown || !this.atOverview);
     this.tabs.el.toggleClass("wi-hidden", !shown);
     this.more?.toggleClass("wi-hidden", !item || shown);
-    if (item && !shown) this.drawMore(item.id);
+    if (item && !shown) this.drawMore(item);
     if (!item || !shown) return;
     this.showInside(item.id);
     this.tabs.draw(this.hubViews(), this.active);
     if (this.tabs.active && !this.atOverview) this.screen?.followForm(this.tabs.active);
   }
 
-  private drawMore(id: string): void {
+  private drawMore(item: Item): void {
     const { more } = this;
     if (!more) return;
-    const inside = this.plugin.store.index.subtree(id).length;
-    const text = !inside ? "Mostrar visualizações" : inside === 1 ? "Mostrar 1 item" : `Mostrar ${inside} itens`;
+    const inside = this.plugin.store.index.subtree(item.id).length;
+    const problems = problemsInside(this.plugin, item, formatDate(new Date()));
+    const warned = problems ? ` · ${problems === 1 ? "1 aviso" : `${problems} avisos`}` : "";
+    const text = !inside ? "Mostrar visualizações" : `Mostrar ${inside === 1 ? "1 item" : `${inside} itens`}${warned}`;
     // o botão continua o mesmo: sair da descrição para clicar nele grava e redesenha
     let label = more.querySelector(".text-button-label");
     if (!label) {
