@@ -795,6 +795,13 @@
   height: auto;
   padding: var(--size-2-2);
 }
+/* à vista mesmo com as abas roladas */
+.wi-hub-tabs > .wi-hub-tabs-close {
+  position: sticky;
+  inset-inline-end: 0;
+  margin-inline-start: auto;
+  background-color: var(--background-primary);
+}
 .wi-hub-tabs-line {
   flex: none;
   width: var(--border-width);

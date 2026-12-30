@@ -18,6 +18,8 @@ export interface HubTabsActions {
     /** Põe uma aba criada pelo usuário antes de outra, ou no fim. */
     move(name: string, before: string | null): void;
   };
+  /** O × no fim da linha; ausente onde as visualizações não se escondem. */
+  close?(): void;
 }
 
 export class HubTabs {
@@ -60,6 +62,11 @@ export class HubTabs {
       const add = el.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Nova visualização" } });
       setIcon(add, "plus");
       add.addEventListener("click", () => actions.edit?.add(add));
+    }
+    if (actions.close) {
+      const x = el.createEl("button", { cls: "clickable-icon wi-hub-tabs-close", attr: { "aria-label": "Esconder visualizações" } });
+      setIcon(x, "x");
+      x.addEventListener("click", () => actions.close?.());
     }
     el.scrollLeft = scrollLeft;
     const current = this.active as HTMLElement | null;

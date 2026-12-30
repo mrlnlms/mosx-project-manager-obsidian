@@ -3110,6 +3110,63 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await leaf.view.openItem?.(null);
       }
     });
+    await check("hub: item sem nada dentro abre só como nota; o botão mostra as visualizações, o × as esconde, e a escolha fica no item", async () => {
+      await openHub();
+      const KEY = "work-items-page-views";
+      const kept = app.loadLocalStorage(KEY);
+      app.saveLocalStorage(KEY, null);
+      const page = leaf.view.contentEl.querySelector(".wi-hub-page");
+      const task = store.create({ type: "task", title: "Smoke vazia" });
+      const at = async (id) => {
+        await leaf.view.openItem(id);
+        await until(`página de ${id}`, () => leaf.view.page.item === id && page.querySelector(".wi-item-title")?.value === store.get(id).title);
+      };
+      const tabs = () => page.querySelector(".wi-hub-tabs:not(.wi-note-head)");
+      const active = () => tabs().querySelector(".is-active")?.dataset.name;
+      const more = () => page.querySelector(".wi-note-more [role=button]");
+      const note = () => !tabs().isShown() && !page.querySelector(".wi-panel-screen").isShown() && !page.querySelector(".wi-panel-overview").isShown() && more()?.isShown();
+      const close = () => tabs().querySelector(".wi-hub-tabs-close");
+      try {
+        await at(PROJECT);
+        await until("projeto com as abas", () => tabs().isShown() && !more()?.isShown());
+        [...tabs().querySelectorAll("button")].find((b) => b.textContent === "Visão geral").click();
+        const last = plugin.hub.panel;
+        await at(task.id);
+        assert(note() && more().textContent === "Mostrar visualizações", "o item vazio não abriu só como nota");
+        const left = (sel) => page.querySelector(sel).getBoundingClientRect().left;
+        assert(Math.abs(left(".wi-note-more .text-button-icon") - left(".wi-desc-editor")) <= 4, `botão a ${left(".wi-note-more .text-button-icon") - left(".wi-desc-editor")}px do texto`);
+        more().click();
+        await until("tabela do item vazio", () => tabs().isShown() && !more().isShown() && active() === "Tabela" && page.querySelector(".wi-panel-screen").isShown() && leaf.view.page.screen.viewName === "Tabela");
+        assert(plugin.hub.panel === last, `mudou a última aba usada para ${plugin.hub.panel}`);
+        const x = close().getBoundingClientRect();
+        assert(tabs().getBoundingClientRect().right - x.right < 20, "o × não está no canto direito");
+        await at(PROJECT);
+        await until("o projeto continua na Visão geral", () => active() === "Visão geral");
+        await at(task.id);
+        assert(!note(), "esqueceu que estavam à mostra");
+        close().click();
+        assert(note(), "o × não escondeu");
+        const child = store.create({ type: "task", title: "Smoke de dentro da vazia", parent_id: task.id });
+        await until("com algo dentro, aparecem sozinhas", () => tabs().isShown());
+        store.remove(child.id);
+        await sleep(300);
+        assert(tabs().isShown(), "excluir o último item tirou as visualizações da frente");
+        await at(PROJECT);
+        close().click();
+        assert(note() && more().textContent === `Mostrar ${store.index.subtree(PROJECT).length} itens`, `botão do projeto: ${more().textContent}`);
+        assert(page.querySelector(".wi-insight-list")?.isShown(), "os avisos sumiram com as visualizações");
+        await at(task.id);
+        assert(note(), "o item voltou a ficar vazio, mas não abriu só como nota");
+        await at(PROJECT);
+        assert(note(), "esqueceu que o projeto estava só como nota");
+        more().click();
+        await until("de volta", () => tabs().isShown() && active() === "Visão geral" && ![...page.querySelectorAll(".wi-insight-list")].some((l) => !l.closest(".wi-overview")));
+      } finally {
+        app.saveLocalStorage(KEY, kept);
+        await leaf.view.openItem?.(null);
+        store.remove(task.id);
+      }
+    });
     await check("hub antigo continua abrindo", async () => {
       await leaf.setViewState({ type: "work-items-hub", active: true });
       await until("hub antigo", () => leaf.view.getDisplayText() === "Hub antigo" && leaf.view.contentEl.querySelector(".wi-hub-filters"));

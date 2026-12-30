@@ -31,6 +31,8 @@ class ItemBlock extends LiveBlock {
     el: HTMLElement,
     plugin: WorkItemsPlugin,
     private readonly inPanel: boolean,
+    /** As visualizações, com a Visão geral, estão à vista embaixo? */
+    private readonly viewsShown: () => boolean,
   ) {
     super(el, plugin, "", null);
   }
@@ -86,6 +88,8 @@ class ItemBlock extends LiveBlock {
           renderSummary(parent, item, this.menu, today, this.summary);
           return;
         }
+        // sem a Visão geral à vista, os avisos ficam aqui
+        if (!this.viewsShown()) renderInsights(parent, item, this.plugin, formatDate(new Date()), "plain");
         this.noteHead(parent, item);
       },
     });
@@ -187,12 +191,14 @@ class OverviewBlock extends LiveBlock {
     const row = el.createDiv({ cls: "wi-overview" });
     const part = () => row.createDiv({ cls: "wi-overview-part" });
     renderSummary(part(), item, this.menu, today, this.items, true);
-    renderInsights(part(), item, this.plugin, today, null);
+    renderInsights(part(), item, this.plugin, today, "part");
     if (!row.querySelector(".wi-summary")) emptyState(el, "Nada dentro deste item ainda. Para criar, use o New das outras abas.");
   }
 }
 
 const OVERVIEW = "Visão geral";
+/** Neste aparelho: os itens em que o usuário mostrou (true) ou escondeu (false) as visualizações. */
+const VIEWS_KEY = "work-items-page-views";
 
 /** Onde a página está. */
 export interface PageHost {
@@ -224,6 +230,13 @@ export class ItemPage extends Component {
   /** A visualização que a tela mostra, ou mostrava antes da Visão geral. */
   private view = "";
 
+  /** Só no hub: no fim das notas, mostra as visualizações escondidas. */
+  private readonly more: HTMLElement | null = null;
+  /** Já à vista nesta visita: excluir o último item de dentro não as tira da frente de quem as usa. */
+  private seen = false;
+  /** Num item sem nada dentro, a Visão geral não teria o que mostrar: abre nesta, sem mudar a última usada. */
+  private instead: string | null = null;
+
   /** A aba desta página: outra aberta ao mesmo tempo pode estar em outra. */
   private tab: string | null = null;
 
@@ -236,8 +249,11 @@ export class ItemPage extends Component {
     el.addClass("wi-item-view");
     this.path = el.createDiv();
     const body = el.createDiv();
-    this.block = new ItemBlock(body, plugin, host.inPanel);
-    if (!host.inPanel) this.overview = new OverviewBlock(el.createDiv({ cls: "wi-panel-overview" }), plugin);
+    this.block = new ItemBlock(body, plugin, host.inPanel, () => this.viewsShown);
+    if (!host.inPanel) {
+      this.more = el.createDiv({ cls: "wi-note-more" });
+      this.overview = new OverviewBlock(el.createDiv({ cls: "wi-panel-overview" }), plugin);
+    }
     this.screenEl = el.createDiv({ cls: "wi-panel-screen" });
     const edit = () => this.screen?.edit;
     this.tabs = new HubTabs(this.overview?.containerEl ?? this.screenEl, {
@@ -245,6 +261,7 @@ export class ItemPage extends Component {
       get edit() {
         return edit();
       },
+      ...(host.inPanel ? {} : { close: () => this.showViews(false) }),
     });
   }
 
@@ -273,8 +290,13 @@ export class ItemPage extends Component {
     const changed = next !== itemId;
     if (changed && itemId) this.left.set(itemId, this.el.scrollTop);
     this.block.itemId = next;
-    if (changed) this.block.home.draft = null;
+    if (changed) {
+      this.block.home.draft = null;
+      this.seen = false;
+      this.start();
+    }
     this.draw();
+    if (changed) this.followTab();
     this.block.render();
     if (this.overview && changed) {
       this.overview.itemId = next;
@@ -283,6 +305,47 @@ export class ItemPage extends Component {
     // só quem volta de um item de dentro; os outros começam pelo título
     const back = itemId && next && this.plugin.store.index.isDescendant(itemId, next);
     if (changed) scrollTo(this.el, back ? (this.left.get(next) ?? 0) : 0);
+  }
+
+  private get choices(): Record<string, boolean> {
+    return (this.plugin.app.loadLocalStorage(VIEWS_KEY) as Record<string, boolean> | null) ?? {};
+  }
+
+  /** O que o usuário escolheu naquele item ou, sem escolha, se há algo dentro dele. No painel, sempre. */
+  private get viewsShown(): boolean {
+    const id = this.block.itemId;
+    if (this.host.inPanel || !id) return true;
+    return this.choices[id] ?? (this.seen || this.hasInside(id));
+  }
+
+  private hasInside(id: string): boolean {
+    return this.plugin.store.children(id).length > 0;
+  }
+
+  private showViews(on: boolean): void {
+    const id = this.block.itemId;
+    if (!id) return;
+    // igual ao que a página já faria sozinha não é escolha: num item vazio, esconder volta ao automático
+    const { [id]: _, ...others } = this.choices;
+    this.plugin.app.saveLocalStorage(VIEWS_KEY, on === this.hasInside(id) ? others : { ...others, [id]: on });
+    this.seen = on;
+    this.start();
+    this.draw();
+    this.followTab();
+    this.block.render();
+    const next = on ? this.tabs.active?.querySelector<HTMLElement>("button") : this.more?.querySelector<HTMLElement>("[role=button]");
+    next?.focus({ preventScroll: true });
+  }
+
+  private start(): void {
+    const id = this.block.itemId;
+    this.instead = null;
+    if (id && this.atOverview && !this.hasInside(id)) this.instead = this.hubViews()[1]?.name ?? null;
+  }
+
+  /** A tela, que é a mesma para todos os itens, passa para a aba aberta. */
+  private followTab(): void {
+    if (this.block.itemId && this.viewsShown && !this.atOverview) this.screen?.pick(this.active);
   }
 
   /** As abas. O Início fica de fora: o resumo é a Visão geral ou, no painel, já está acima. */
@@ -303,6 +366,7 @@ export class ItemPage extends Component {
   }
 
   openTab(name: string): void {
+    this.instead = null;
     this.tab = name;
     this.plugin.saveHub({ panel: name });
     if (!this.atOverview) this.screen?.pick(name);
@@ -312,7 +376,7 @@ export class ItemPage extends Component {
   /** A aba aberta; de início, a última usada em qualquer página, ou a primeira. */
   private get active(): string {
     const views = this.hubViews();
-    return (views.find((t) => t.name === (this.tab ?? this.plugin.hub?.panel)) ?? views[0])?.name ?? "";
+    return (views.find((t) => t.name === (this.instead ?? this.tab ?? this.plugin.hub?.panel)) ?? views[0])?.name ?? "";
   }
 
   private get atOverview(): boolean {
@@ -341,13 +405,39 @@ export class ItemPage extends Component {
     }
 
     this.host.drawn?.(!!item);
-    this.screenEl.toggleClass("wi-hidden", !item || this.atOverview);
-    this.overview?.containerEl.toggleClass("wi-hidden", !item || !this.atOverview);
-    this.tabs.el.toggleClass("wi-hidden", !item);
-    if (!item) return;
+    const shown = !!item && this.viewsShown;
+    this.seen = shown;
+    this.screenEl.toggleClass("wi-hidden", !shown || this.atOverview);
+    this.overview?.containerEl.toggleClass("wi-hidden", !shown || !this.atOverview);
+    this.tabs.el.toggleClass("wi-hidden", !shown);
+    this.more?.toggleClass("wi-hidden", !item || shown);
+    if (item && !shown) this.drawMore(item.id);
+    if (!item || !shown) return;
     this.showInside(item.id);
     this.tabs.draw(this.hubViews(), this.active);
     if (this.tabs.active && !this.atOverview) this.screen?.followForm(this.tabs.active);
+  }
+
+  private drawMore(id: string): void {
+    const { more } = this;
+    if (!more) return;
+    const inside = this.plugin.store.index.subtree(id).length;
+    const text = !inside ? "Mostrar visualizações" : inside === 1 ? "Mostrar 1 item" : `Mostrar ${inside} itens`;
+    // o botão continua o mesmo: sair da descrição para clicar nele grava e redesenha
+    let label = more.querySelector(".text-button-label");
+    if (!label) {
+      const b = more.createDiv({ cls: "text-icon-button tappable", attr: { role: "button", tabindex: "0" } });
+      setIcon(b.createSpan({ cls: "text-button-icon" }), "layout-list");
+      label = b.createSpan({ cls: "text-button-label" });
+      const run = () => this.showViews(true);
+      b.addEventListener("click", run);
+      b.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        run();
+      });
+    }
+    label.setText(text);
   }
 
   private showInside(id: string): void {
@@ -366,9 +456,12 @@ export class ItemPage extends Component {
       config: () => this.config,
       save: (view, config) => {
         // com a Visão geral aberta, a tela por baixo só a tira da frente ao abrir outra visualização: uma recém-criada
-        const stay = this.atOverview && view === this.view;
+        const stay = (this.atOverview && view === this.view) || view === this.instead;
         this.view = view;
-        if (!stay) this.tab = view;
+        if (!stay) {
+          this.instead = null;
+          this.tab = view;
+        }
         plugin.saveHub({ ...(stay ? {} : { panel: view }), ...(config === undefined ? {} : { panelConfig: config }) });
       },
       changed: () => this.draw(),

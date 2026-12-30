@@ -10,15 +10,15 @@ export const INSIGHT_ICONS: Record<Insight["tone"], string> = { bad: "circle-ale
 /** O tipo de callout, que dá a cor. */
 const CALLOUTS: Record<Insight["tone"], string> = { bad: "error", warn: "warning", good: "success", info: "info" };
 
-/** `state` null: sem callout nem recolher, como parte da Visão geral. */
-export function renderInsights(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, today: string, state: Fold | null): void {
+/** `state`: um callout que recolhe; "part", com título, na Visão geral; "plain", só as frases. */
+export function renderInsights(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, today: string, state: Fold | "part" | "plain"): void {
   const list = insights(plugin.store.index, item, today);
   if (!list.length) return;
   // vêm da mais urgente para a menos: a primeira diz a cor
   const { tone: worst } = list[0];
   const total = list.length === 1 ? "1 aviso" : `${list.length} avisos`;
-  if (!state) {
-    partTitle(parent, "Leitura do cronograma");
+  if (state === "part" || state === "plain") {
+    if (state === "part") partTitle(parent, "Leitura do cronograma");
     fillInsights(parent.createEl("ul", { cls: "wi-insight-list" }), list, plugin);
     return;
   }
