@@ -1,9 +1,8 @@
 // Quadro novo: colunas por qualquer propriedade, cada uma com a sua rolagem, e faixas opcionais.
 import { Menu, setIcon } from "obsidian";
 import { createIn, type BoardGroup } from "../bases/columns";
-import { canReach, isThere, type Target } from "../model/board";
+import { boardOrder, canReach, isThere, placeOnBoard, type Target } from "../model/board";
 import { isOverdue, type Row } from "../model/query";
-import { siblingOrder } from "../model/tree";
 import { PROJECT_COLORS, isBuiltIn, isOpenStatus, type Item, type ItemType } from "../model/types";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { shortRange } from "../model/dates";
@@ -17,6 +16,14 @@ import { attachContextMenu, creatableTypes, emptyState, fmtRange, guard, menuBut
 interface Cell {
   column: BoardGroup;
   lane?: BoardGroup;
+}
+
+/** Uma posição numa lista: `at` entre `others`, que são os cartões dela sem o arrastado. */
+interface Spot {
+  others: Item[];
+  at: number;
+  /** É onde ele já está. */
+  same: boolean;
 }
 
 export function renderColumns(el: HTMLElement, ctx: ViewContext): void {
@@ -45,6 +52,10 @@ export function renderColumns(el: HTMLElement, ctx: ViewContext): void {
 class Board {
   /** O cartão que está sendo arrastado deste quadro. */
   private dragged: Item | null = null;
+  /** Onde o cartão vai cair; fora do quadro = nenhum lugar. */
+  private readonly slot = createDiv({ cls: "wi-card-slot" });
+  /** Os itens de cada lista, na ordem dos cartões. */
+  private readonly lists = new Map<HTMLElement, Item[]>();
   private readonly lazies: LazyRows[] = [];
   private readonly drops: { el: HTMLElement; cell: Cell }[] = [];
   /** Onde entra a linha de "+ Adicionar" de cada lugar. */
@@ -177,6 +188,9 @@ class Board {
     const menu = new Menu();
     menu.addItem((m) => m.setTitle("Recolher coluna").setIcon("chevrons-left-right-ellipsis").onClick(() => fold(column, true)));
     if (toggle) menu.addItem((m) => m.setTitle("Ocultar coluna").setIcon("eye-off").onClick(() => toggle(column, false)));
+    const placed = this.ctx.keepOrder ? [] : column.rows.map((r) => r.item).filter((i) => i.board_order !== null);
+    if (placed.length)
+      menu.addItem((m) => m.setTitle("Voltar à ordem por data").setIcon("calendar-arrow-down").onClick(() => guard(() => this.ctx.plugin.store.setBoardOrder(new Map(placed.map((i) => [i.id, null]))))));
     if (edit) menu.addItem((m) => m.setTitle("Colunas e faixas…").setIcon("list-checks").onClick(edit));
     if (removeStatus && column.status && !isBuiltIn(column.status))
       menu.addItem((m) => m.setSection("danger").setTitle("Excluir status").setIcon("trash-2").setWarning(true).onClick(() => removeStatus(column)));
@@ -186,11 +200,12 @@ class Board {
   private drawCards(list: HTMLElement, rows: Row[], lazy: LazyRows): void {
     const { ctx } = this;
     const items = rows.map((r) => r.item);
-    if (!ctx.keepOrder) items.sort(siblingOrder);
+    if (!ctx.keepOrder) items.sort(boardOrder);
+    this.lists.set(list, items);
     for (const item of items) {
       const card = list.createDiv({ cls: `wi-card wi-status-${statusKey(item.status)}`, attr: { draggable: "true", "data-id": item.id } });
       if (isOverdue(item, ctx.today)) card.addClass("wi-overdue");
-      const menu = (m: Menu) => this.cardMenu(m, item);
+      const menu = (m: Menu) => this.cardMenu(m, item, list);
       const color = this.colorOf(item);
       if (color) card.addClass("wi-card-strip", color);
       card.tabIndex = 0;
@@ -254,8 +269,11 @@ class Board {
   }
 
   /** Mudar de coluna sem arrastar. Entre projetos já existe "Mover para…". */
-  private cardMenu(menu: Menu, item: Item): void {
+  private cardMenu(menu: Menu, item: Item, list: HTMLElement): void {
     const { index } = this.ctx.plugin.store;
+    const others = this.others(list, item);
+    if (!this.ctx.keepOrder && this.lists.get(list)?.[0] !== item)
+      menu.addItem((m) => m.setTitle("Levar ao alto da coluna").setIcon("arrow-up-to-line").onClick(() => this.apply(item, [], { others, at: 0, same: false })));
     for (const column of [...this.board.columns, ...this.board.hidden.map((h) => h.column)]) {
       const { target } = column;
       if (!target || "parent" in target || isThere(index, item, target) || !canReach(index, item, target).ok) continue;
@@ -275,12 +293,21 @@ class Board {
       this.dragged = item;
       this.el.addClass("wi-drag-active");
       card.addClass("wi-dragging");
+      this.slot.style.height = `${card.offsetHeight}px`;
       for (const { el, cell } of this.drops) el.toggleClass("wi-no-drop", !this.targetsFor(item, cell));
+      // depois que o navegador copiou a imagem do cartão
+      if (!this.ctx.keepOrder)
+        card.win.requestAnimationFrame(() => {
+          if (this.dragged !== item) return;
+          card.addClass("wi-card-lifted");
+          if (!this.slot.isConnected) card.after(this.slot);
+        });
     });
     card.addEventListener("dragend", () => {
       this.dragged = null;
       this.el.removeClass("wi-drag-active");
-      card.removeClass("wi-dragging");
+      card.removeClass("wi-dragging", "wi-card-lifted");
+      this.slot.remove();
       for (const { el } of this.drops) el.removeClass("wi-no-drop", "wi-drop-target");
       // o arraste nativo não termina em pointerup, e é nele que o bloco aplica a atualização que ficou esperando
       this.el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
@@ -307,6 +334,9 @@ class Board {
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       el.toggleClass("wi-drop-target", targets.length > 0);
+      const spot = this.dragged && this.spotAt(el, this.dragged, e.clientY);
+      if (spot) spot.list.insertBefore(this.slot, spot.before);
+      else this.slot.remove();
     });
     el.addEventListener("dragleave", (e) => {
       if (!el.contains(e.relatedTarget as Node | null)) el.removeClass("wi-drop-target");
@@ -316,20 +346,44 @@ class Board {
       const targets = item && this.targetsFor(item, cell);
       if (!targets) return;
       e.preventDefault();
-      this.apply(item, targets);
+      this.apply(item, targets, this.spotAt(el, item, e.clientY));
     });
   }
 
+  private others(list: HTMLElement, { id }: Item): Item[] {
+    return (this.lists.get(list) ?? []).filter((i) => i.id !== id);
+  }
+
+  /** Entre quais cartões `y` está; null = o lugar não tem posição (ordem escolhida na barra, coluna oculta ou recolhida). */
+  private spotAt(el: HTMLElement, item: Item, y: number): (Spot & { list: HTMLElement; before: Element | null }) | null {
+    const list = el.querySelector<HTMLElement>(":scope > .wi-board-list");
+    if (this.ctx.keepOrder || !list) return null;
+    const cards = [...list.querySelectorAll<HTMLElement>(":scope > .wi-card[data-id]")].filter((c) => c.dataset.id !== item.id);
+    const found = cards.findIndex((c) => {
+      const r = c.getBoundingClientRect();
+      return y < r.top + r.height / 2;
+    });
+    const at = found < 0 ? cards.length : found;
+    const same = this.lists.get(list)?.findIndex((i) => i.id === item.id) === at;
+    return { list, before: cards[at] ?? null, others: this.others(list, item), at, same };
+  }
+
   /** Num passo só do desfazer: tudo muda no mesmo instante. */
-  private apply({ id }: Item, targets: Target[]): void {
+  private apply(item: Item, targets: Target[], spot: Spot | null = null): void {
     const { store } = this.ctx.plugin;
+    let { id } = item;
+    // solto onde já estava
+    if (!targets.length && (!spot || spot.same)) return;
     guard(() => {
       for (const t of targets) {
         if ("status" in t) store.update(id, { status: t.status });
         else if ("parent" in t) store.move(id, t.parent);
       }
       // por último: virar ou deixar de ser projeto troca o id
-      for (const t of targets) if ("type" in t) store.changeType(id, t.type);
+      for (const t of targets) if ("type" in t) ({ id } = store.changeType(id, t.type));
+      if (this.ctx.keepOrder) return;
+      const now = store.get(id);
+      if (now) store.setBoardOrder(spot ? placeOnBoard(spot.others, now, spot.at) : new Map([[id, null]]), [id]);
     });
   }
 

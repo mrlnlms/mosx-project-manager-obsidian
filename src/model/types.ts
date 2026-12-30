@@ -48,6 +48,7 @@ export const KNOWN_KEYS = [
   "category",
   "color",
   "slots",
+  "board_order",
 ] as const;
 
 /** Um horário reservado para fazer a tarefa, "YYYY-MM-DDTHH:mm". */
@@ -87,6 +88,11 @@ export interface Item {
   color: string | null;
   /** Horários reservados para a tarefa, em ordem. Não mudam o prazo. Só é gravado quando não está vazio. */
   slots: Slot[];
+  /**
+   * Posição manual na coluna do quadro (menor vem antes), à parte de `order`, que só vale entre irmãos.
+   * Só existe depois que o usuário arrasta; ausente = por data, depois dos que têm (boardOrder).
+   */
+  board_order: number | null;
   /** Propriedades da nota de projeto que o plugin não entendeu. Só em memória. */
   problems?: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */

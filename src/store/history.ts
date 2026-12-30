@@ -23,11 +23,15 @@ const NAMES = {
   color: "cor",
   slots: "horários",
   order: "ordem",
+  board_order: "ordem",
 } as const;
 const FIELDS = Object.keys(NAMES) as (keyof typeof NAMES)[];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const changes = (a: Item, b: Item) => FIELDS.filter((f) => !same(a[f], b[f]));
+
+/** Arrastar um renumera outros: a mudança de verdade é a de outro campo, se houver. */
+const isPlace = (f: keyof typeof NAMES) => f === "order" || f === "board_order";
 
 /** Tira do passo os itens que ficaram como estavam; null = não sobrou nada. */
 export function trimStep({ before, after, moved }: Step): Step | null {
@@ -49,10 +53,10 @@ export function takeBack(cur: Item, from: Item, to: Item): Item | null {
 /** "datas de “Fulano”", para o aviso. */
 export function describeStep({ before, after, moved }: Step): string {
   const all = [...before].map(([id, a]) => ({ id, a, b: after.get(id) ?? null }));
-  const main = all.filter(({ a, b }) => !a || !b || changes(a, b).some((f) => f !== "order"));
+  const main = all.filter(({ a, b }) => !a || !b || changes(a, b).some((f) => !isPlace(f)));
   const dragged = all.filter(({ id }) => moved?.includes(id));
   const list = main.length ? main : dragged.length ? dragged : all;
-  const names = new Set(list.map(({ a, b }) => (!a ? "criação" : !b ? "exclusão" : NAMES[changes(a, b).find((f) => f !== "order") ?? "order"])));
+  const names = new Set(list.map(({ a, b }) => (!a ? "criação" : !b ? "exclusão" : NAMES[changes(a, b).find((f) => !isPlace(f)) ?? "order"])));
   const what = names.size === 1 ? [...names][0] : "mudança";
   // excluir leva o que está dentro: o de cima dá o nome
   const title = (list[0].a ?? list[0].b)?.title ?? "";

@@ -318,6 +318,7 @@ export class Store {
       category: input.type === "project" ? (input.category ?? null) : null,
       color: null,
       slots: sortSlots(input.slots ?? []),
+      board_order: null,
     };
     if (item.type === "project" && item.slots.length) throw new Error("Projeto não tem horários.");
     this.assertValid(item);
@@ -419,6 +420,19 @@ export class Store {
       if (next.note) void this.moveProjectToNote(next.id).catch((e) => this.projectError(e, next));
     } else if (cur.note) this.releaseProject(cur, next.id);
     return next;
+  }
+
+  /** Posições no quadro (ver placeOnBoard); null = volta à ordem por data. `moved`: o que foi arrastado. */
+  setBoardOrder(places: ReadonlyMap<string, number | null>, moved: readonly string[] = []): void {
+    this.record(() => {
+      const updated = formatStamp(this.now());
+      for (const [id, board_order] of places) {
+        const cur = this.requireItem(id);
+        if (cur.board_order !== board_order) this.replace({ ...cur, board_order, updated });
+      }
+      if (this.step) this.step.moved = moved;
+      this.commit();
+    });
   }
 
   /**

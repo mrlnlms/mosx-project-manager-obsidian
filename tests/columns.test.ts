@@ -4,7 +4,7 @@ import { createIn, groupByValue, laneChoices, lanesOf, pickColumns, targetOf, tu
 import type { Labels } from "../src/bases/fields";
 import { savedBase, savedGroups } from "../src/bases/offline";
 import { COLUMNS_TYPE, COLUMN_ORDER, FIXED, hubBase, withNewFixed } from "../src/bases/templates";
-import { canReach, isThere } from "../src/model/board";
+import { boardOrder, canReach, isThere, placeOnBoard } from "../src/model/board";
 import { STATUSES, allStatuses, isOpenStatus } from "../src/model/types";
 import { parseConfig } from "../src/blocks/config";
 import { projectFromFrontmatter } from "../src/model/project";
@@ -150,4 +150,59 @@ it("datas curtas do cartão: mês uma vez só, ano só quando está longe", () =
   expect([at("2027-01-04", "2027-01-13"), at("2026-11-27", "2027-01-13"), at("2026-12-10", "2026-12-18")]).toEqual(["4 → 13 jan", "27 nov → 13 jan", "10 dez → hoje"]);
   expect([at(null, "2026-12-25"), at("2027-01-04", null), at("2025-12-01", "2025-12-05"), at(null, null)]).toEqual(["até 25 dez", "início 4 jan", "1 → 5 dez 2025", ""]);
   expect([at("2026-12-19T09:00", "2026-12-19T10:00"), at("2026-12-17", "2026-12-17"), at("2027-01-04T09:00", "2027-01-05T10:00")]).toEqual(["amanhã 09:00–10:00", "ontem", "4 jan 09:00 → 5 jan 10:00"]);
+});
+
+describe("ordem manual no quadro", () => {
+  const make = async (n: number) => {
+    const { store } = await makeStore("");
+    const p = store.create({ type: "project", title: "P" });
+    // em projetos diferentes, com datas crescentes
+    const ids = Array.from({ length: n }, (_, i) => store.create({ type: "task", title: `T${i}`, parent_id: i % 2 ? p.id : null, start: `2026-12-${10 + i}` }).id);
+    const column = () => ids.flatMap((id) => store.get(id) ?? []).sort(boardOrder);
+    const names = () => column().map((i) => i.title).join(" ");
+    const drop = (title: string, at: number) => {
+      const item = column().find((i) => i.title === title);
+      if (!item) throw new Error("sem item");
+      const places = placeOnBoard(column().filter((i) => i !== item), item, at);
+      store.setBoardOrder(places, [item.id]);
+      return places.size;
+    };
+    return { store, column, names, drop };
+  };
+
+  it("fica onde foi solto, mudando só o necessário", async () => {
+    const { names, drop, store } = await make(5);
+    expect(drop("T3", 0)).toBe(1);
+    expect(names()).toBe("T3 T0 T1 T2 T4");
+    // T0 precisa de posição para continuar acima
+    expect(drop("T4", 2)).toBe(2);
+    expect(names()).toBe("T3 T0 T4 T1 T2");
+    await Promise.resolve(); // outra ação, outro passo do desfazer
+    expect(drop("T2", 1)).toBe(1);
+    expect(names()).toBe("T3 T2 T0 T4 T1");
+    store.undo();
+    expect(names()).toBe("T3 T0 T4 T1 T2");
+  });
+  it("solto onde a data já o poria, não ganha posição", async () => {
+    const { drop, column, names } = await make(4);
+    drop("T2", 0);
+    expect(drop("T2", 2)).toBe(1);
+    expect(names()).toBe("T0 T1 T2 T3");
+    expect(column().every((i) => i.board_order === null)).toBe(true);
+  });
+  it("qualquer sequência de arrastes dá a ordem pedida, inclusive sem número livre no meio", async () => {
+    const { names, drop } = await make(6);
+    const list = names().split(" ");
+    let seed = 7;
+    for (let i = 0; i < 400; i++) {
+      seed = (seed * 48271) % 2147483647;
+      // quase sempre no mesmo vão, para esgotar as frações
+      const from = i % 5 ? 5 : seed % 6;
+      const at = i % 5 ? 1 : (seed >> 4) % 6;
+      const [title] = list.splice(from, 1);
+      list.splice(at, 0, title);
+      drop(title, at);
+      expect(names()).toBe(list.join(" "));
+    }
+  });
 });

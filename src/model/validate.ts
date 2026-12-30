@@ -48,6 +48,7 @@ export function parseItem(raw: unknown): Item | string {
     category: isStr(o.category) && o.category ? o.category : null,
     color: isStr(o.color) && o.color ? o.color : null,
     slots,
+    board_order: typeof o.board_order === "number" && Number.isFinite(o.board_order) ? o.board_order : null,
   };
   if (Object.keys(extra).length) item.extra = extra;
   return item;
@@ -62,6 +63,7 @@ export function serializeItem(item: Item): string {
   for (const k of KNOWN_KEYS) {
     if (k === "depends_on" && !item.depends_on.length) continue;
     if (k === "order" && item.order === null) continue;
+    if (k === "board_order" && item.board_order === null) continue;
     if (k === "description" && !item.description) continue;
     if (k === "category" && !item.category) continue;
     if (k === "color" && !item.color) continue;

@@ -2175,6 +2175,28 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const late = [...el.querySelectorAll(".wi-board .wi-card.wi-overdue")].find((c) => c.querySelector(".wi-card-foot"));
         assert(late.querySelector(".wi-card-dates.wi-late")?.title.startsWith("Atrasado"), "atraso sem sinal na data");
 
+        // ordem manual: o espaço aparece onde o cartão vai cair, e só ali
+        const order = (key) => [...col(key).querySelectorAll(".wi-board-list > .wi-card[data-id]")].map((c) => c.dataset.id);
+        const at = (type, node, y, data) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientY: y }));
+        const was = order("Bloqueado");
+        const [first] = was;
+        const places = () => was.map((x) => x !== lift.dataset.id && store.get(x).board_order).join();
+        const lift = card(was.slice(1).find((x) => x !== id && store.get(x).type === "task"));
+        const kept2 = places();
+        const data = new DataTransfer();
+        fire("dragstart", lift, data);
+        await until("espaço no lugar do cartão", () => lift.matches(".wi-card-lifted") && lift.nextElementSibling?.matches(".wi-card-slot"));
+        const top = card(first).getBoundingClientRect().top + 2;
+        at("dragover", col("Bloqueado"), top, data);
+        assert(card(first).previousElementSibling?.matches(".wi-card-slot") && el.querySelectorAll(".wi-card-slot").length === 1, "o espaço não foi para o alto");
+        at("drop", col("Bloqueado"), top, data);
+        fire("dragend", lift, data);
+        await until("ordem nova", () => order("Bloqueado")[0] === lift.dataset.id && !el.querySelector(".wi-card-slot, .wi-card-lifted"));
+        await until("posição no arquivo", async () => typeof (await disk(lift.dataset.id)).board_order === "number");
+        assert(places() === kept2, "mexeu em outro cartão");
+        store.undo();
+        await until("desfeito", () => order("Bloqueado").join() === was.join());
+
         // cor: a do projeto; por status, só quando ele não é a coluna
         const hue = store.get(PROJECT).color;
         store.update(PROJECT, { color: "pink" });

@@ -72,6 +72,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Ordem, filtros e larguras do cabeçalho da tabela ficam em `data.json` por bloco, nunca no YAML da nota. `ctx.rows` são as linhas já filtradas; pais fora do filtro entram como contexto (`arrangeRows`).
 - Barra marcada (`views/mark.ts`) é a que tem o foco: o contorno só existe enquanto Delete vale para ela. O redesenho devolve o foco por `data-wi-key`.
 - Campo de data só pelo `ui/date-input.ts`: o navegador dispara `change` a cada tecla, com o ano pela metade.
+- Posição no Quadro novo: `board_order`, separada de `order` (que só compara irmãos). Regras em `model/board.ts` (`boardOrder`, `placeOnBoard`), que grava o mínimo: solto onde a data já o poria, o item fica sem posição.
 - Posição na tela do Gantt (`ganttOrder`): só cresce, nunca se renumera (`rememberOrder`). Desfeito um arraste, o item fica sem posição manual, e é ela que diz onde ele estava.
 - Leitura do cronograma no painel: regras em `model/insights.ts`; situação nova que o Gantt mostrar ganha uma frase lá.
 - Bloco escondido não se redesenha; atualiza ao aparecer.
