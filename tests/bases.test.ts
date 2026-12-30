@@ -169,6 +169,7 @@ describe("recorte do hub", () => {
   it("o calendário começa com reuniões e tarefas; escolher tudo nele fica escrito", () => {
     const calendar = "work-items-calendar";
     expect([...hiddenTypes(undefined, calendar)]).toEqual(["project", "activity"]);
+    expect([...hiddenTypes(undefined, "work-items-columns")]).toEqual(["project", "activity"]);
     expect(hiddenTypes(undefined, "work-items-kanban").size).toBe(0);
     expect(hiddenTypes(savedTypes(null, calendar), calendar).size).toBe(0);
     expect(savedTypes(null, "work-items-kanban")).toBeNull();

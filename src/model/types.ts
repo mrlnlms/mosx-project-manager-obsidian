@@ -49,6 +49,7 @@ export const KNOWN_KEYS = [
   "color",
   "slots",
   "board_order",
+  "done_at",
 ] as const;
 
 /** Um horário reservado para fazer a tarefa, "YYYY-MM-DDTHH:mm". */
@@ -93,6 +94,8 @@ export interface Item {
    * Só existe depois que o usuário arrasta; ausente = por data, depois dos que têm (boardOrder).
    */
   board_order: number | null;
+  /** Quando virou "Feito"; sai se deixar de ser. Só é gravado quando existe: os feitos antes disto não têm. */
+  done_at: string | null;
   /** Propriedades da nota de projeto que o plugin não entendeu. Só em memória. */
   problems?: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */

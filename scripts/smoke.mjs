@@ -1878,8 +1878,8 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await project(store.get(PROJECT).title);
         for (const v of h.getQueryViewNames()) {
           h.selectView(v);
-          // o calendário começa só com o que é do dia a dia
-          await shows(v === "Calendário" ? inside.filter((i) => ["task", "meeting"].includes(i.type)).length : inside.length, v);
+          // estes começam só com o que é do dia a dia
+          await shows(["Calendário", "Quadro novo"].includes(v) ? inside.filter((i) => ["task", "meeting"].includes(i.type)).length : inside.length, v);
           assert(button("project").textContent === store.get(PROJECT).title && button("project").offsetParent, `${v}: botão`);
           assert(button("types").offsetParent && el.querySelectorAll(".bases-toolbar-result-count").length === 1, `${v}: contagem`);
           button("types").click();
@@ -2175,6 +2175,28 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const late = [...el.querySelectorAll(".wi-board .wi-card.wi-overdue")].find((c) => c.querySelector(".wi-card-foot"));
         assert(late.querySelector(".wi-card-dates.wi-late")?.title.startsWith("Atrasado"), "atraso sem sinal na data");
 
+        // começa com tarefas e reuniões; o concluído agora vai para o alto de Feito
+        assert(shown.every((x) => ["task", "meeting"].includes(store.get(x).type)), "projeto ou atividade à vista");
+        const back = store.get(id).status;
+        store.update(id, { status: "done" });
+        await until("recém-concluído no alto", () => col("Feito").querySelector(".wi-board-list > .wi-card")?.dataset.id === id);
+        store.update(id, { status: back });
+        await until("reaberto", () => col(labels(back)).contains(card(id)));
+
+        // arrastar o título muda a ordem das colunas
+        const grip = col("Feito").querySelector(".wi-board-head");
+        const side = col("A fazer").getBoundingClientRect();
+        const cargo = new DataTransfer();
+        fire("dragstart", grip, cargo);
+        const over = (type) => col("A fazer").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: cargo, clientX: side.left + 5 }));
+        over("dragover");
+        assert(col("A fazer").matches(".wi-col-before") && !el.querySelector(".wi-card-slot"), "sem a linha de onde a coluna entra");
+        over("drop");
+        fire("dragend", grip, cargo);
+        await until("coluna no começo", () => names() === "Feito,A fazer,Fazendo,Bloqueado,Pausado,Cancelado" && !el.querySelector(".wi-drag-active, .wi-col-before"));
+        view().setGroupOrder(ALL.split(","));
+        await until("ordem de volta", () => names() === ALL);
+
         // ordem manual: o espaço aparece onde o cartão vai cair, e só ali
         const order = (key) => [...col(key).querySelectorAll(".wi-board-list > .wi-card[data-id]")].map((c) => c.dataset.id);
         const at = (type, node, y, data) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientY: y }));
@@ -2336,6 +2358,9 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         view().setGroupBy({ property: "note.project", direction: "ASC" });
         await until("colunas por projeto", () => col(title)?.contains(card(id)) && col(""));
         assert(!el.querySelector(".wi-board-hidden") && col("").querySelector(".wi-board-name").textContent === "Sem projeto", "faltou coluna");
+        view().set("types", ["project", "activity", "meeting", "task"]);
+        plugin.emitChange(); // é o que o popover da contagem faz
+        await until("projetos à vista", () => card(PROJECT));
         assert(!dragTo(PROJECT, col(other.title)), "aceitou projeto dentro de projeto");
         assert(dragTo(id, col(other.title)), "recusou outro projeto");
         await until("mudou de projeto", () => store.get(id).parent_id === other.id && col(other.title).contains(card(id)));

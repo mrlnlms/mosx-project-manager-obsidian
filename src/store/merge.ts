@@ -33,6 +33,7 @@ function mergeItem(base: Item | null, mine: Item, disk: Item): Item {
     color: pick("color"),
     slots: pick("slots"),
     board_order: pick("board_order"),
+    done_at: pick("done_at"),
   };
   const extra = pick("extra");
   if (extra) out.extra = extra;

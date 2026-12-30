@@ -82,12 +82,13 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
     // projeto não mostra horários: guarda os da tarefa que ele foi
     slots: slotsFromText(strings(fm.slots)),
     board_order: typeof fm.board_order === "number" && Number.isFinite(fm.board_order) ? fm.board_order : null,
+    done_at: text(fm.done_at),
   };
   if (problems.length) item.problems = problems;
   return item;
 }
 
-const FIELDS = ["status", "start", "end", "category", "color", "description", "depends_on", "order", "slots", "board_order"] as const;
+const FIELDS = ["status", "start", "end", "category", "color", "description", "depends_on", "order", "slots", "board_order", "done_at"] as const;
 
 /**
  * Escreve no frontmatter só os campos que mudaram em relação a `base` (null = todos).

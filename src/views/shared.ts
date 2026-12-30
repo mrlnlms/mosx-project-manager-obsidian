@@ -38,6 +38,8 @@ export interface BoardLayout {
   /** Mostra ou esconde uma coluna; ausente quando não dá para guardar essa escolha. */
   toggle?: (column: BoardGroup, shown: boolean) => void;
   showAll?: () => void;
+  /** Põe uma coluna na posição `at` entre as outras à vista. */
+  moveColumn?: (column: BoardGroup, at: number) => void;
   /** Exclui um status criado pelo usuário. */
   removeStatus?: (column: BoardGroup) => void;
   /** Abre o menu Group; ausente sem o Bases. */

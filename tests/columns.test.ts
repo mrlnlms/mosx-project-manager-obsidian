@@ -4,7 +4,7 @@ import { createIn, groupByValue, laneChoices, lanesOf, pickColumns, targetOf, tu
 import type { Labels } from "../src/bases/fields";
 import { savedBase, savedGroups } from "../src/bases/offline";
 import { COLUMNS_TYPE, COLUMN_ORDER, FIXED, hubBase, withNewFixed } from "../src/bases/templates";
-import { boardOrder, canReach, isThere, placeOnBoard } from "../src/model/board";
+import { boardOrder, canReach, doneOrder, isThere, placeOnBoard } from "../src/model/board";
 import { STATUSES, allStatuses, isOpenStatus } from "../src/model/types";
 import { parseConfig } from "../src/blocks/config";
 import { projectFromFrontmatter } from "../src/model/project";
@@ -205,4 +205,29 @@ describe("ordem manual no quadro", () => {
       expect(names()).toBe(list.join(" "));
     }
   });
+});
+
+it("Feito: o concluído por último fica no alto; reabrir apaga o registro, e desfazer o traz de volta", async () => {
+  let now = new Date(2026, 11, 18, 10, 0);
+  const { store } = await makeStore("", undefined, () => now);
+  const [a, b, c] = ["A", "B", "C"].map((title, i) => store.create({ type: "task", title, start: `2026-12-0${i + 1}`, end: `2026-12-0${i + 1}` }).id);
+  for (const id of [c, a, b]) {
+    now = new Date(now.getTime() + 60000);
+    store.update(id, { status: "done" });
+    await Promise.resolve();
+  }
+  const names = () => store.index.all().sort(doneOrder).map((i) => i.title).join("");
+  expect(names()).toBe("BAC");
+  // editar um feito não o leva para o alto
+  now = new Date(now.getTime() + 60000);
+  store.update(c, { title: "C2" });
+  expect(names()).toBe("BAC2");
+  await Promise.resolve();
+  const at = store.get(b)?.done_at;
+  expect(at).toBeTruthy();
+  store.update(b, { status: "todo" });
+  expect(store.get(b)?.done_at).toBeNull();
+  await Promise.resolve();
+  store.undo();
+  expect(store.get(b)).toMatchObject({ status: "done", done_at: at });
 });

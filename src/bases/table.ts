@@ -666,7 +666,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         if (draft.place !== "first") while (at < entries.length && entries[at].wi.depth >= depth) at++;
       }
       const item: Item = {
-        id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, note: null, event_id: null, board_order: null,
+        id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, note: null, event_id: null, board_order: null, done_at: null,
         created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null, color: null, slots: [],
       };
       entries.splice(at, 0, this.source.entry(item, { depth, draft: true }));

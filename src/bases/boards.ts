@@ -181,6 +181,12 @@ function columnsLayout({ plugin, columns, option, save }: BoardContext, rows: Ro
     fold: ({ id }: BoardGroup, fold) => save(FOLDED_KEY, fold ? [...folded, id] : [...folded].filter((f) => f !== id)),
     toggle: setOrder && (({ key }, show) => write(show ? withColumn(keys, key, allValues(property, labels)) : keys.filter((k) => k !== key))),
     showAll: setOrder && (() => write([...keys, ...hidden.map((g) => g.key)])),
+    moveColumn:
+      setOrder &&
+      (({ key }, at) => {
+        const others = keys.filter((k) => k !== key);
+        write([...others.slice(0, at), key, ...others.slice(at)]);
+      }),
     removeStatus: ({ key, status }) => {
       if (status && plugin.removeStatus(status) && order) write(keys.filter((k) => k !== key));
     },

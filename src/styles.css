@@ -657,6 +657,20 @@
   margin: var(--size-4-2) 0 0;
 }
 
+/* arrastar o título muda a ordem das colunas: a linha mostra de que lado ela entra */
+.wi-board-head[draggable="true"] {
+  cursor: grab;
+}
+.wi-board-col.wi-dragging {
+  opacity: 0.5;
+}
+.wi-board-col.wi-col-before {
+  box-shadow: inset 3px 0 0 var(--interactive-accent);
+}
+.wi-board-col.wi-col-after {
+  box-shadow: inset -3px 0 0 var(--interactive-accent);
+}
+
 /* onde o cartão vai cair; o de origem some enquanto isso */
 .wi-card-slot {
   border: 1px dashed var(--interactive-accent);
@@ -676,6 +690,9 @@
 }
 .wi-board .wi-card:not(.wi-draft):hover {
   border-color: var(--background-modifier-border-hover);
+}
+.wi-board .wi-card.wi-card-strip:not(.wi-draft):hover {
+  border-inline-start-color: var(--wi-bar);
 }
 .wi-board .wi-card:focus-visible {
   outline: 2px solid var(--background-modifier-border-focus);

@@ -319,6 +319,7 @@ export class Store {
       color: null,
       slots: sortSlots(input.slots ?? []),
       board_order: null,
+      done_at: input.status === "done" ? stamp : null,
     };
     if (item.type === "project" && item.slots.length) throw new Error("Projeto não tem horários.");
     this.assertValid(item);
@@ -340,6 +341,7 @@ export class Store {
         throw new Error('O título do projeto é o nome da nota e não pode ter \\ / : * ? " < > | # ^ [ ].');
       if (patch.category !== undefined) next.category = patch.category?.trim() || null;
       if (patch.description !== undefined) next.description = patch.description?.trim() || null;
+      if (next.status !== cur.status) next.done_at = next.status === "done" ? next.updated : null;
       next.slots = patch.slots ? sortSlots(patch.slots) : cur.slots;
       if (cur.type === "project" && patch.slots?.length) throw new Error("Projeto não tem horários.");
       this.assertValid(next);

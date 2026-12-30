@@ -4,7 +4,7 @@ import { NO_PROJECT } from "../blocks/hub-config";
 import type { ItemIndex } from "../model/tree";
 import { ITEM_TYPES, type Item, type ItemType } from "../model/types";
 import type { ViewState } from "../views/shared";
-import { CALENDAR_TYPE } from "./templates";
+import { CALENDAR_TYPE, COLUMNS_TYPE } from "./templates";
 
 export interface HubScope {
   /** Id de um projeto, NO_PROJECT ou null (todos). */
@@ -19,17 +19,21 @@ export const noCounts = (): TypeCounts => ({ project: 0, activity: 0, meeting: 0
 /** Onde a configuração da visualização guarda os tipos mostrados; ausente = o padrão dela. */
 export const TYPES_KEY = "types";
 
-/** O que o calendário mostra enquanto ninguém escolhe: projetos e atividades duram semanas e tomariam a linha de todo dia. */
-const CALENDAR_TYPES: readonly ItemType[] = ["meeting", "task"];
+/**
+ * O que estas mostram enquanto ninguém escolhe: no calendário, projetos e atividades duram semanas e tomariam a
+ * linha de todo dia; no quadro, ficariam misturados com as tarefas de dentro deles.
+ */
+const WORK_TYPES: readonly ItemType[] = ["meeting", "task"];
+const WORK_VIEWS: readonly string[] = [CALENDAR_TYPE, COLUMNS_TYPE];
 
 export function hiddenTypes(raw: unknown, view = ""): Set<ItemType> {
-  const shown: readonly unknown[] = Array.isArray(raw) ? raw : view === CALENDAR_TYPE ? CALENDAR_TYPES : ITEM_TYPES;
+  const shown: readonly unknown[] = Array.isArray(raw) ? raw : WORK_VIEWS.includes(view) ? WORK_TYPES : ITEM_TYPES;
   return new Set(ITEM_TYPES.filter((t) => !shown.includes(t)));
 }
 
 /** O que guardar para `types` (null = todos): onde o padrão não é tudo, "todos" tem de ser escrito. */
 export function savedTypes(types: ItemType[] | null, view: string): ItemType[] | null {
-  return types ?? (view === CALENDAR_TYPE ? [...ITEM_TYPES] : null);
+  return types ?? (WORK_VIEWS.includes(view) ? [...ITEM_TYPES] : null);
 }
 
 export function inScope(index: ItemIndex, item: Item, { project, hidden }: HubScope): boolean {

@@ -24,6 +24,7 @@ const NAMES = {
   slots: "horários",
   order: "ordem",
   board_order: "ordem",
+  done_at: "status",
 } as const;
 const FIELDS = Object.keys(NAMES) as (keyof typeof NAMES)[];
 
