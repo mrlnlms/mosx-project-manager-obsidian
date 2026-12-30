@@ -8,6 +8,7 @@ import { pickNote, unlinkNote } from "../notes/link";
 import { createNote, noteFile } from "../notes/promote";
 import { ITEM_VIEW, addChildButtons, editItem, openNote } from "../ui/actions";
 import { renderItemFields } from "../ui/fields";
+import { renderInsights } from "./item-insights";
 import { renderSummary, type SummaryState } from "./item-summary";
 import { emptyState, menuButton, orphanMark, type MenuContext } from "./shared";
 
@@ -46,7 +47,11 @@ class ItemPanelBlock extends LiveBlock {
         orphanMark(row, store.index, item);
         menuButton(row, item, this.menu);
       },
-      aboveDescription: (parent) => renderSummary(parent, item, this.menu, formatDate(new Date()), this.summary),
+      aboveDescription: (parent) => {
+        const today = formatDate(new Date());
+        renderInsights(parent, item, this.plugin, today);
+        renderSummary(parent, item, this.menu, today, this.summary);
+      },
     });
 
     const actions = el.createDiv({ cls: "wi-item-actions" });

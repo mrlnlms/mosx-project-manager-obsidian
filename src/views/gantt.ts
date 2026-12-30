@@ -4,7 +4,7 @@ import type { Zoom } from "../blocks/config";
 import { axisDates, dependencyConflict, dragDates, drawnDates, ganttSpan, withMargin, type DragMode } from "../model/calendar";
 import { addDays, diffDays, parseDate } from "../model/dates";
 import { planOf, planParts, slackDays } from "../model/plan";
-import { keepOrder } from "../model/query";
+import { keepOrder, rememberOrder } from "../model/query";
 import type { Inside } from "../model/tree";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
@@ -89,7 +89,7 @@ export function renderGantt(el: HTMLElement, ctx: ViewContext): void {
   const { state } = ctx;
   const { show_undated: showUndated } = ctx.config;
   const kept = keepOrder(ctx.rows, state.ganttOrder);
-  state.ganttOrder = new Map(kept.map((r, i) => [r.item.id, i]));
+  rememberOrder(kept, state.ganttOrder);
   const minDepth = kept.reduce((m, r) => Math.min(m, r.depth), Infinity);
   const all: GanttRow[] = kept.map((r) => ({ item: r.item, depth: r.depth - minDepth, span: ganttSpan(r.item), collapsed: null }));
   const dated = all.filter((r) => r.span.shape !== "none" || state.filtered.fresh.has(r.item.id));
@@ -182,15 +182,17 @@ function drawChart(el: HTMLElement, { rows, all, parents }: ChartRows, ctx: View
   const arrow = defineArrowheads(svg);
 
   const shown: DragRow[] = [];
+  const drag = (e: PointerEvent, item: Item, far: boolean) => startRowDrag(e, item, shown, body, ctx, 0, ctx.state.ganttOrder, !!nameColumn, far);
+  const rowCtx: ViewContext = { ...ctx, dragRow: (e, item) => drag(e, item, true) };
   const lazy = new LazyRows(el, ctx.state.heights);
   for (const r of rows) {
     const tr = body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
     shown.push({ item: r.item, depth: r.depth, tr });
     lazy.add(tr, r.item.id, () => {
-      const handle = fillRow(tr, body, svg, r, ctx, geo, redraw).createSpan({ cls: "wi-drag-handle" });
+      const handle = fillRow(tr, body, svg, r, rowCtx, geo, redraw).createSpan({ cls: "wi-drag-handle" });
       setIcon(handle, "grip-vertical");
       handle.addEventListener("click", (e) => e.stopPropagation());
-      handle.addEventListener("pointerdown", (e) => startRowDrag(e, r.item, shown, body, ctx, 0, ctx.state.ganttOrder, !!nameColumn));
+      handle.addEventListener("pointerdown", (e) => drag(e, r.item, false));
     });
   }
   const h = rowHeight(ctx);
@@ -354,15 +356,28 @@ function enableDraw(track: HTMLElement, item: Item, ctx: ViewContext, geo: Geome
     const focused = doc.activeElement;
     if (focused instanceof HTMLElement && block?.contains(focused)) focused.blur();
     show(down);
+    let drawing = false;
     const onMove = (e: PointerEvent) => {
-      if (e.pointerId === down.pointerId) show(e);
-    };
-    const finish = (e: PointerEvent) => {
       if (e.pointerId !== down.pointerId) return;
+      if (!drawing && ctx.dragRow && wentVertical(down, e)) {
+        stop();
+        anchor = null;
+        clear();
+        ctx.dragRow(down, item);
+        return;
+      }
+      drawing ||= Math.abs(e.clientX - down.clientX) >= DRAG_THRESHOLD;
+      show(e);
+    };
+    const stop = () => {
       doc.removeEventListener("pointermove", onMove);
       doc.removeEventListener("pointerup", finish);
       doc.removeEventListener("pointercancel", finish);
       block?.removeClass("wi-drag-active");
+    };
+    const finish = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      stop();
       const next = e.type === "pointerup" ? show(e) : null;
       anchor = null;
       // gravado: a marcação fica na tela, com o foco, até o redesenho trocar pela barra
@@ -378,7 +393,32 @@ function enableDraw(track: HTMLElement, item: Item, ctx: ViewContext, geo: Geome
   });
 }
 
-/** Arrastar a barra (move), as bordas (início/fim) ou o marco. Clique sem arrastar abre o painel lateral. */
+/** Puxou para cima ou para baixo antes de ir para o lado. No toque não vale: é o gesto de rolar. */
+function wentVertical(down: PointerEvent, e: PointerEvent): boolean {
+  const dy = Math.abs(e.clientY - down.clientY);
+  return down.pointerType !== "touch" && dy >= DRAG_THRESHOLD && dy > Math.abs(e.clientX - down.clientX);
+}
+
+/** O nome fora da barra: só muda a linha de lugar. */
+export function enableRowDrag(down: PointerEvent, item: Item, ctx: ViewContext): void {
+  const doc = (down.target as HTMLElement).ownerDocument;
+  if (down.button !== 0 || !ctx.dragRow) return;
+  const stop = () => {
+    doc.removeEventListener("pointermove", onMove);
+    doc.removeEventListener("pointerup", stop);
+    doc.removeEventListener("pointercancel", stop);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerId !== down.pointerId || !wentVertical(down, e)) return;
+    stop();
+    ctx.dragRow?.(down, item);
+  };
+  doc.addEventListener("pointermove", onMove);
+  doc.addEventListener("pointerup", stop);
+  doc.addEventListener("pointercancel", stop);
+}
+
+/** Arrastar a barra (move, ou muda a linha de lugar se for para cima ou para baixo), as bordas (início/fim) ou o marco. Clique sem arrastar abre o painel lateral. */
 function enableDateDrag(
   mark: HTMLElement,
   link: HTMLElement,
@@ -432,6 +472,11 @@ function enableDateDrag(
 
     const onMove = (e: PointerEvent) => {
       const dx = e.clientX - down.clientX;
+      if (!moved && ctx.dragRow && wentVertical(down, e)) {
+        finish();
+        ctx.dragRow(down, item);
+        return;
+      }
       if (!moved && Math.abs(dx) < DRAG_THRESHOLD) return;
       if (!moved) {
         moved = true;

@@ -523,6 +523,7 @@ interface DropTarget {
  * Entre linhas: a altura escolhe a posição e o deslocamento horizontal escolhe o recuo,
  * limitado pelas linhas vizinhas. Arrastar uma linha marcada leva todas as marcadas.
  * `seen`: posições na tela, quando ela não segue a ordem natural (Gantt).
+ * `tellPlace`: escreve junto do cursor onde vai cair, para quem arrasta longe dos nomes.
  * `leaveBelow`: levar o último filho reto para baixo tira um nível, em vez de soltar no mesmo lugar.
  */
 export function startRowDrag(
@@ -534,13 +535,13 @@ export function startRowDrag(
   baseDepth: number,
   seen: ReadonlyMap<string, number> = new Map(),
   leaveBelow = false,
+  tellPlace = false,
 ): void {
   if (down.button !== 0) return;
   down.preventDefault();
   const store = ctx.plugin.store;
   const index = store.index;
-  const handle = down.currentTarget as HTMLElement;
-  const doc = handle.ownerDocument;
+  const doc = wrap.ownerDocument;
   const block = wrap.closest(".wi-block");
   const from = shown.findIndex((r) => r.item.id === item.id);
   if (from < 0) return;
@@ -564,6 +565,7 @@ export function startRowDrag(
   const line = wrap.createDiv({ cls: "wi-drop-line" });
   line.hide();
   let ghost: HTMLElement | null = null;
+  let place: HTMLElement | null = null;
   let into: HTMLElement | null = null;
   let target: DropTarget | null = null;
   let started = false;
@@ -672,12 +674,17 @@ export function startRowDrag(
       ghost.createSpan({ text: item.title });
       const more = (roots.length > 1 ? roots.length : moving.length) - 1;
       if (more) ghost.createSpan({ cls: "wi-drag-ghost-count", text: `+${more}` });
+      if (tellPlace) place = ghost.createSpan({ cls: "wi-drag-ghost-count" });
     }
     if (ghost) {
       ghost.style.left = `${e.clientX + 14}px`;
       ghost.style.top = `${e.clientY + 10}px`;
     }
     locate(e);
+    if (target) {
+      const parent = target.parent && store.get(target.parent)?.title;
+      place?.setText(!target.ok ? "não pode ficar aqui" : parent ? `em ${parent}` : item.type === "project" ? "" : "fora de projeto");
+    }
     if (!raf) raf = requestAnimationFrame(tick);
   };
 

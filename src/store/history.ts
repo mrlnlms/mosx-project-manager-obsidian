@@ -5,6 +5,8 @@ import type { Item } from "../model/types";
 export interface Step {
   before: Map<string, Item | null>;
   after: Map<string, Item | null>;
+  /** Os que foram arrastados: mudar um de lugar renumera os irmãos. */
+  moved?: readonly string[];
 }
 
 /** `note` fica de fora: vincular, criar e apagar notas mexe no vault, e não se desfaz por aqui. */
@@ -27,14 +29,14 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const changes = (a: Item, b: Item) => FIELDS.filter((f) => !same(a[f], b[f]));
 
 /** Tira do passo os itens que ficaram como estavam; null = não sobrou nada. */
-export function trimStep({ before, after }: Step): Step | null {
+export function trimStep({ before, after, moved }: Step): Step | null {
   for (const [id, a] of before) {
     const b = after.get(id) ?? null;
     if (a && b ? changes(a, b).length : a !== b) continue;
     before.delete(id);
     after.delete(id);
   }
-  return before.size ? { before, after } : null;
+  return before.size ? { before, after, moved } : null;
 }
 
 /** `cur` com os campos que foram de `from` a `to` levados a `to`. O que mudou depois disso fica como está. */
@@ -44,11 +46,11 @@ export function takeBack(cur: Item, from: Item, to: Item): Item | null {
 }
 
 /** "datas de “Fulano”", para o aviso. */
-export function describeStep({ before, after }: Step): string {
-  // mudar um de lugar renumera os irmãos: eles não contam
-  const all = [...before].map(([id, a]) => ({ a, b: after.get(id) ?? null }));
+export function describeStep({ before, after, moved }: Step): string {
+  const all = [...before].map(([id, a]) => ({ id, a, b: after.get(id) ?? null }));
   const main = all.filter(({ a, b }) => !a || !b || changes(a, b).some((f) => f !== "order"));
-  const list = main.length ? main : all;
+  const dragged = all.filter(({ id }) => moved?.includes(id));
+  const list = main.length ? main : dragged.length ? dragged : all;
   const names = new Set(list.map(({ a, b }) => (!a ? "criação" : !b ? "exclusão" : NAMES[changes(a, b).find((f) => f !== "order") ?? "order"])));
   const what = names.size === 1 ? [...names][0] : "mudança";
   // excluir leva o que está dentro: o de cima dá o nome

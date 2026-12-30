@@ -2,18 +2,21 @@
 import type { Zoom } from "../blocks/config";
 import { placeName } from "../model/calendar";
 import { planOf } from "../model/plan";
+import { isOverdue } from "../model/query";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
-import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
+import { defineArrowheads, drawAxis, drawDependencies, drawToday, enableRowDrag, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
 import { mark } from "../views/mark";
-import { itemMark, orphanMark, type ViewContext } from "../views/shared";
+import { itemMark, orphanMark, treeToggle, type ViewContext } from "../views/shared";
 
 /** Sem largura escolhida, as datas ficam ao menos com este pedaço da tela. */
 const MIN_DATES = 1 / 3;
 /** O que sobra de cada lado ao arrastar a divisória até o fim, em px. */
 const MIN_PANE = 140;
-/** Tabela recolhida: cabem a alça e a seta. */
-export const RAIL_PX = { plain: 54, grouped: 76 };
+/** Tabela recolhida: escondida atrás das datas. Tem de ter largura, porque é ela que diz quais linhas estão à vista. */
+export const HIDDEN_PX = 54;
+/** Menor distância da borda em que a linha de soltar começa. */
+const DROP_PAD = 8;
 /** Losango e bolinha não comportam o nome: ele vem depois da bolinha de dependência. */
 const LINK_ROOM = 12;
 
@@ -23,14 +26,15 @@ export interface TimelineRows {
   /** Distingue as visualizações: entre duas do mesmo tipo, o Bases reaproveita a mesma. */
   view: string;
   /** Linhas abertas, com o centro de cada uma. */
-  rows: PlacedRow[];
+  rows: (PlacedRow & { folded: boolean | null })[];
+  toggle: (item: Item) => void;
   /** As que estão perto da tela. */
   visible: ReadonlySet<Item>;
   /** Faixas com as linhas de cada grupo; entre elas ficam os títulos. */
   bands: { top: number; height: number }[];
   /** Com a tabela recolhida, os nomes são escritos aqui: os dos itens e os dos grupos. */
   names: boolean;
-  groups: { top: number; height: number; name: string }[];
+  groups: { top: number; height: number; name: string; folded: boolean; toggle: () => void }[];
   /** Com o que está recolhido: o eixo não muda ao abrir e recolher. */
   items: Item[];
   rowHeight: number;
@@ -43,6 +47,8 @@ export interface TimelineRows {
 export class Timeline {
   /** Onde a tabela é montada: é o painel que rola. */
   readonly table: HTMLElement;
+  /** Canto do cabeçalho das datas: recebe os botões do da tabela quando ela está recolhida. */
+  readonly corner: HTMLElement;
   private readonly split: HTMLElement;
   private readonly scroller: HTMLElement;
   private readonly body: HTMLElement;
@@ -76,6 +82,7 @@ export class Timeline {
     // `wi-block` é onde os arraste das barras marcam que estão em curso
     const pane = this.split.createDiv({ cls: "wi-block wi-split-dates" });
     this.scroller = pane.createDiv({ cls: "wi-gantt" });
+    this.corner = pane.createDiv({ cls: "wi-split-corner" });
     this.scroller.style.setProperty("--wi-gantt-label", "0px");
     this.body = createDiv({ cls: "wi-gantt-body" });
     const follow = (from: HTMLElement, to: HTMLElement) =>
@@ -119,13 +126,14 @@ export class Timeline {
     this.split.remove();
   }
 
-  /** Dá à tabela a largura escolhida ou, sem escolha, a das colunas; `rail`: a da faixa, com ela recolhida. Devolve se mudou. */
-  fit(columns: number, chosen: unknown, rail: number | null): boolean {
-    this.split.toggleClass("wi-rail", rail !== null);
+  /** Dá à tabela a largura escolhida ou, sem escolha, a das colunas; `hidden`: recolhida. Devolve se mudou. */
+  fit(columns: number, chosen: unknown, hidden: boolean): boolean {
+    this.split.toggleClass("wi-rail", hidden);
+    this.table.style.marginInlineEnd = hidden ? `-${HIDDEN_PX}px` : "";
     if (!this.resizing) this.chosen = typeof chosen === "number" ? chosen : null;
     const total = this.split.clientWidth;
     if (!total) return false;
-    if (rail !== null) return this.setWidth(rail);
+    if (hidden) return this.setWidth(HIDDEN_PX);
     const max = this.chosen === null ? total * (1 - MIN_DATES) : total - MIN_PANE;
     return this.setWidth(Math.round(Math.max(Math.min(MIN_PANE, total / 2), Math.min(this.chosen ?? columns, max))));
   }
@@ -137,11 +145,24 @@ export class Timeline {
     return true;
   }
 
+  /** Camada para arrastar uma linha por aqui, sobre a parte à vista; `start`: onde o nome ou a barra dela começa. */
+  dragLayer(item: Item): { el: HTMLElement; start: number } {
+    const { scroller, body } = this;
+    const el = body.createDiv({ cls: "wi-bases-drag" });
+    el.setCssStyles({ insetInlineStart: `${scroller.scrollLeft}px`, width: `${scroller.clientWidth}px` });
+    const row = body.querySelector(`.wi-gantt-row[data-id="${CSS.escape(item.id)}"]`);
+    const at = row?.querySelector(".wi-gantt-name") ?? row?.querySelector(".wi-gantt-bar, .wi-gantt-milestone, .wi-gantt-point");
+    const x = at ? at.getBoundingClientRect().left - scroller.getBoundingClientRect().left : 0;
+    return { el, start: Math.max(DROP_PAD, Math.min(x, scroller.clientWidth / 2)) };
+  }
+
   draw(next: TimelineRows): void {
-    if (this.busy) return;
     const { ctx, rowHeight } = next;
     const room = this.scroller.clientWidth;
     const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands, next.names, next.groups, ctx.config.color_by]);
+    const { busy } = this;
+    // ao levar uma linha até a borda a tela rola, e as novas têm de aparecer
+    if (busy && (layout !== this.drawn || !this.body.querySelector(".wi-bases-drag"))) return;
     // a barra marcada continua marcada depois do redesenho
     const { activeElement } = this.body.doc;
     const marked = this.body.contains(activeElement) ? activeElement?.getAttribute("data-wi-key") : null;
@@ -157,13 +178,14 @@ export class Timeline {
       if (this.tracks.has(r.y)) continue;
       const row = this.body.createDiv({ cls: `wi-gantt-row wi-status-${r.item.status}`, attr: { "data-id": r.item.id } });
       row.setCssStyles({ top: `${r.y - rowHeight / 2}px`, height: `${rowHeight}px` });
+      if (next.names && isOverdue(r.item, ctx.today)) row.createSpan({ cls: "wi-gantt-late" });
       const track = row.createDiv({ cls: "wi-gantt-track" });
       fillTrack(track, this.body, svg, r.item, r.span, ctx, range);
-      if (next.names) this.addName(track, r, ctx, range);
+      if (next.names) this.addName(track, r, next, range);
       this.tracks.set(r.y, row);
     }
     for (const [y, row] of this.tracks)
-      if (!keep.has(y)) {
+      if (!keep.has(y) && !busy) {
         row.remove();
         this.tracks.delete(y);
         this.names.delete(y);
@@ -174,8 +196,13 @@ export class Timeline {
     this.level();
   }
 
-  private addName(track: HTMLElement, { item, span, y }: PlacedRow, ctx: ViewContext, range: TimeRange): void {
+  private addName(track: HTMLElement, { item, span, y, folded }: TimelineRows["rows"][number], { ctx, toggle }: TimelineRows, range: TimeRange): void {
     const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}` });
+    if (folded !== null) {
+      treeToggle(el, folded, () => toggle(item));
+      // a barra e a linha, por baixo, também ouvem o botão do mouse
+      el.firstElementChild?.addEventListener("pointerdown", (e) => e.stopPropagation());
+    }
     itemMark(el, item);
     el.appendText(item.title);
     orphanMark(el, ctx.plugin.store.index, item);
@@ -192,7 +219,15 @@ export class Timeline {
     // na linha sem data, o arraste que marca o período passa por baixo do nome
     if (bar) {
       el.addClass("mod-open");
-      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        enableRowDrag(e, item, ctx);
+      });
+      // o nome que passa da ponta da barra também serve para puxar a linha
+      track.addEventListener("pointerdown", (e) => {
+        const box = el.getBoundingClientRect();
+        if (e.target === track && e.clientX >= box.left && e.clientX <= box.right) enableRowDrag(e, item, ctx);
+      });
       el.addEventListener("click", () => {
         mark(track.querySelector<HTMLElement>("[data-wi-key]"));
         void editItem(ctx.plugin, item);
@@ -241,7 +276,10 @@ export class Timeline {
       for (const g of next.groups) {
         const line = body.createDiv({ cls: "wi-time-group" });
         line.setCssStyles({ top: `${g.top}px`, height: `${g.height}px` });
-        line.createSpan({ text: g.name });
+        const title = line.createSpan();
+        treeToggle(title, g.folded, g.toggle);
+        title.appendText(g.name);
+        title.addEventListener("click", g.toggle);
       }
     const svg = (this.svg = body.createSvg("svg", { cls: "wi-gantt-links" }));
     svg.setAttribute("width", String(range.width));

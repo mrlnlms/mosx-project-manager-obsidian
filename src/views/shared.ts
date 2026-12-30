@@ -42,6 +42,8 @@ export interface ViewContext {
   onScreen?: MenuContext["onScreen"];
   /** As linhas já vêm na ordem escolhida (Bases): o quadro não as põe na ordem manual. */
   keepOrder?: boolean;
+  /** Gantt: a barra foi puxada para cima ou para baixo. Quem desenha as linhas muda a posição. */
+  dragRow?: (down: PointerEvent, item: Item) => void;
   /** Agrupamento do Bases, no quadro e no Gantt; `rows` continua com tudo. */
   groups?: RowGroup[];
   /** Recolhe ou abre todos os grupos. */

@@ -4,7 +4,7 @@ import { parseConfig, type Column } from "../blocks/config";
 import type WorkItemsPlugin from "../main";
 import { formatDate, parseDate } from "../model/dates";
 import { ganttSpan } from "../model/calendar";
-import { isOverdue, keepOrder } from "../model/query";
+import { isOverdue, keepOrder, rememberOrder } from "../model/query";
 import { ITEM_TYPES, STATUSES, type Item, type ItemType, type Status } from "../model/types";
 import { confirmDeleteMany, editItem, moveItem } from "../ui/actions";
 import { renderDepends } from "../ui/fields";
@@ -19,14 +19,14 @@ import { arrangeTree, foldRows, type TreeRow } from "./arrange";
 import { CALCULATED, editableFields, toChange, type Fields } from "./fields";
 import { foldGroups, groupCollapsed, groupProperty, newButton, type CellRenderer, type ItemEntry, type NativeTableClass, type Transaction } from "./internals";
 import { tableColumnSize } from "./boards";
-import { RAIL_PX, Timeline } from "./timeline";
+import { Timeline } from "./timeline";
 import type { PlacedRow } from "../views/gantt";
 import { ItemSource, LABELS, type BaseStates } from "./source";
 
 export const TABLE_VIEW = "work-items-table";
 /** Largura da tabela no Cronograma, na configuração da visualização. */
 const SPLIT_KEY = "split";
-/** `false` recolhe a tabela do Cronograma a uma faixa. */
+/** `false` recolhe a tabela do Cronograma. */
 const TABLE_KEY = "show_table";
 export const TABLE_OPTION: BasesAllOptions = { type: "toggle", key: TABLE_KEY, displayName: "Mostrar a tabela", default: true };
 /** Colunas com o editor nativo do Bases. */
@@ -103,14 +103,9 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       return this.source.state;
     }
 
-    /** Cronograma com a tabela recolhida; a faixa é feita com a coluna do nome. */
+    /** Cronograma com a tabela recolhida. */
     private get rail(): boolean {
       return !!this.dates && this.config?.get(TABLE_KEY) === false && this.data.properties.includes("note.title");
-    }
-
-    /** Alça e seta; agrupado, o cabeçalho tem um botão a mais. */
-    private get railWidth(): number {
-      return this.grouped ? RAIL_PX.grouped : RAIL_PX.plain;
     }
 
     override onload(): void {
@@ -244,7 +239,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         visible.push(...(g.entries as ItemEntry[]));
       }
       this.shown = visible;
-      if (this.dates) this.state.ganttOrder = new Map(this.all.map((r, i) => [r.item.id, i]));
+      if (this.dates) rememberOrder(this.all, this.state.ganttOrder);
       this.undatedNote.setText(this.undated ? `${this.undated} sem data (ocultos)` : "");
       this.ctx = this.makeContext(visible, root, sorted);
       const present = new Set(this.all.map((r) => r.item.id));
@@ -337,7 +332,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const title = this.header.cells.find((c) => c.prop === "note.title")?.el;
       // pela largura na tela: ela pode esticar até a borda
       this.scrollEl.toggleClass("wi-narrow-name", !!title && title.offsetWidth < NARROW_NAME_PX);
-      const name = title?.querySelector(".bases-table-header");
+      const name = this.dates && this.rail ? this.dates.corner : title?.querySelector(".bases-table-header");
       if (name && this.headBox.parentElement !== name) name.prepend(this.headBox);
       this.markSelection();
       // a tabela nativa refaz a lista de filhos do painel a cada rolagem
@@ -350,7 +345,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const name = this.columnInfo["note.title"];
       const { dates, rail } = this;
       if (dates) this.fitColumns();
-      if (!name) return dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), null) ?? false;
+      if (!name) return dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), false) ?? false;
       const before = name.getWidth(this.minColWidth, this.maxColWidth);
       this.spare = 0;
       if (!name.customWidth) {
@@ -358,13 +353,13 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         // a tabela nativa só mede o texto
         else if (name.contentWidth && name.contentWidth !== this.nameWidth) this.nameWidth = name.contentWidth += NAME_EXTRAS_PX;
       }
-      const moved = dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), rail ? this.railWidth : null) ?? false;
+      const moved = dates?.fit(this.columnsWidth(), this.config.get(SPLIT_KEY), rail) ?? false;
       // o pixel a menos é o mesmo que a tabela nativa deixa ao esticar a última coluna
       if (dates && !rail) this.spare = Math.max(0, dates.table.clientWidth - 1 - this.columnsWidth());
       return name.getWidth(this.minColWidth, this.maxColWidth) !== before || moved;
     }
 
-    /** Cronograma: a coluna do nome fica com a sobra; com a tabela recolhida, só ela tem largura. */
+    /** Cronograma: a coluna do nome fica com a sobra. */
     private fitColumns(): void {
       for (const p of this.data.properties) {
         const info = this.columnInfo[p];
@@ -372,7 +367,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         this.fitted.add(info);
         const own = info.getWidth.bind(info);
         const isName = p === "note.title";
-        info.getWidth = (min, max) => (this.rail ? (isName ? this.railWidth : 0) : own(min, max) + (isName ? this.spare : 0));
+        info.getWidth = (min, max) => own(min, max) + (isName ? this.spare : 0);
       }
     }
 
@@ -382,25 +377,33 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       if (!this.dates || !this.containerEl.isShown()) return;
       const h = this.rowHeight();
       const { top: origin, height } = this.containerEl.getBoundingClientRect();
-      const rows: PlacedRow[] = [];
+      const rows: (PlacedRow & { folded: boolean | null })[] = [];
+      const collapsed = this.collapsed();
       const bands: { top: number; height: number }[] = [];
-      const groups: { top: number; height: number; name: string }[] = [];
+      const groups: { top: number; height: number; name: string; folded: boolean; toggle: () => void }[] = [];
       this.data.groupedData.forEach((g, i) => {
         const heading = this.groups[i].tableEl.querySelector(".bases-group-heading");
         if (heading) {
           const box = heading.getBoundingClientRect();
-          groups.push({ top: Math.round(box.top - origin), height: box.height, name: heading.querySelector(".bases-group-value")?.textContent ?? "" });
+          groups.push({
+            top: Math.round(box.top - origin),
+            height: box.height,
+            name: heading.querySelector(".bases-group-value")?.textContent ?? "",
+            folded: groupCollapsed(this, g),
+            toggle: () => this.groups[i]?.tableEl.querySelector<HTMLElement>(".bases-group-heading")?.click(),
+          });
         }
         if (groupCollapsed(this, g)) return;
         const top = Math.round(this.groups[i].tbodyEl.getBoundingClientRect().top - origin);
         const entries = g.entries as ItemEntry[];
         bands.push({ top, height: entries.length * h });
         entries.forEach(({ wi }, n) => {
-          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + (n + 0.5) * h });
+          if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + (n + 0.5) * h, folded: wi.hasKids ? collapsed.has(wi.item.id) : null });
         });
       });
       const { zoom, color_by } = parseConfig({ view: "gantt", zoom: this.config.get("zoom") ?? undefined, color_by: this.config.get("color_by") ?? undefined });
       this.ctx.config.color_by = color_by;
+      this.ctx.dragRow = (e, item) => this.dragOrExplain(e, item, true);
       this.dates.draw({
         version: this.version,
         view: this.queryController.viewName,
@@ -409,6 +412,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         bands,
         names: this.rail,
         groups,
+        toggle: (item) => this.toggleItem(item),
         items: this.all.map((r) => r.item),
         rowHeight: h,
         // cresce menos que a linha: 16, 24, 32 e 40 px nas quatro alturas
@@ -474,7 +478,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
         cell.el.querySelector("[contenteditable]")?.setAttribute("data-wi-key", `title:${item.id}`);
         const folded = hasKids && this.collapsed().has(item.id);
         const { orphan, cycle } = plugin.store.index.pathOf(item.id);
-        const key = [depth, hasKids, folded, this.showsType(), this.rail, this.canDrag(), orphan, cycle, this.ctx.rootId].join();
+        const key = [depth, hasKids, folded, this.showsType(), this.canDrag(), orphan, cycle, this.ctx.rootId].join();
         // os botões guardam o item: valem enquanto ele for o mesmo objeto
         if (key === last && item === lastItem) return;
         last = key;
@@ -499,24 +503,21 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       const handle = box.createSpan({ cls: "wi-drag-handle" });
       setIcon(handle, "grip-vertical");
       handle.toggleClass("wi-off", !this.canDrag());
-      handle.addEventListener("pointerdown", (e) => {
-        if (this.canDrag()) this.startDrag(e, item);
-        else new Notice(`Para arrastar, tire ${this.grouped ? "o agrupamento" : "a ordenação"} desta visualização.`);
-      });
+      handle.addEventListener("pointerdown", (e) => this.dragOrExplain(e, item, false));
       if (!this.dates) {
         const check = box.createEl("input", { type: "checkbox", cls: "wi-check", attr: { "aria-label": `Selecionar ${item.title}`, tabindex: "-1" } });
         check.addEventListener("click", (e) => this.toggleSelected(item.id, check.checked, e.shiftKey));
       }
       box.createSpan({ cls: "wi-indent" }).style.width = `${depth * INDENT_EM}em`;
-      treeToggle(box, hasKids ? folded : null, () => {
-        const set = this.collapsed();
-        if (!set.delete(item.id)) set.add(item.id);
-        this.redraw();
-      });
-      // com a tabela recolhida, o ícone e o aviso vão com o nome, nas datas
-      if (this.rail) return;
+      treeToggle(box, hasKids ? folded : null, () => this.toggleItem(item));
       if (!this.showsType()) typeIcon(box, item.type);
       orphanMark(box, plugin.store.index, item);
+    }
+
+    private toggleItem(item: Item): void {
+      const set = this.collapsed();
+      if (!set.delete(item.id)) set.add(item.id);
+      this.redraw();
     }
 
     private iconButton(box: HTMLElement, icon: string, label: string, run: () => void): HTMLElement {
@@ -879,35 +880,39 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       return !this.grouped && !this.ctx.layout.get().sort;
     }
 
-    private startDrag(e: PointerEvent, item: Item): void {
+    /** `inDates`: puxada pela barra, no painel de datas. */
+    private dragOrExplain(e: PointerEvent, item: Item, inDates: boolean): void {
+      if (this.canDrag()) this.startDrag(e, item, inDates);
+      else new Notice(`Para arrastar, tire ${this.grouped ? "o agrupamento" : "a ordenação"} desta visualização.`);
+    }
+
+    private startDrag(e: PointerEvent, item: Item, inDates: boolean): void {
       const body = this.groups[0]?.tbodyEl;
       if (e.button !== 0 || !body || this.dragging) return;
-      const handle = e.currentTarget as HTMLElement;
-      const doc = handle.ownerDocument;
+      const doc = body.ownerDocument;
       const h = this.rowHeight();
       const box = body.getBoundingClientRect();
       const panel = this.scrollEl.getBoundingClientRect();
-      const overlay = this.scrollEl.createDiv({ cls: "wi-bases-drag" });
-      overlay.setCssStyles({
-        top: `${box.top - panel.top + this.scrollEl.scrollTop - this.scrollEl.clientTop}px`,
-        width: `${box.width}px`,
-        height: `${box.height}px`,
-        fontSize: getComputedStyle(handle).fontSize,
-      });
+      const lead = this.rows.find((r) => r.entry.wi.item.id === item.id)?.el.querySelector(".wi-bases-lead .wi-tree-toggle");
+      const layer = inDates ? this.dates?.dragLayer(item) : null;
+      const overlay = layer?.el ?? this.scrollEl.createDiv({ cls: "wi-bases-drag" });
+      const top = layer ? box.top - this.containerEl.getBoundingClientRect().top : box.top - panel.top + this.scrollEl.scrollTop - this.scrollEl.clientTop;
+      overlay.setCssStyles({ top: `${top}px`, height: `${box.height}px`, fontSize: getComputedStyle(lead ?? this.containerEl).fontSize });
+      if (!layer) overlay.style.width = `${box.width}px`;
       if (getComputedStyle(this.scrollEl).position === "static") this.scrollEl.style.position = "relative";
-      const toggle = handle.parentElement?.querySelector(".wi-tree-toggle")?.getBoundingClientRect();
+      const start = layer ? layer.start : lead ? lead.getBoundingClientRect().left - box.left : null;
       const rows: DragRow[] = this.shown.map(({ wi }, i) => {
         const tr = overlay.createDiv({ cls: "wi-bases-band" });
         tr.setCssStyles({ top: `${i * h}px`, height: `${h}px` });
-        if (wi.item.id === item.id && toggle) {
+        if (wi.item.id === item.id && start !== null) {
           const mark = tr.createSpan({ cls: "wi-tree-toggle" });
-          mark.setCssStyles({ position: "absolute", insetInlineStart: `${toggle.left - box.left}px` });
+          mark.setCssStyles({ position: "absolute", insetInlineStart: `${start}px` });
         }
         return { item: wi.item, depth: wi.depth, tr };
       });
       this.overlay = overlay;
       this.dragging = true;
-      startRowDrag(e, item, rows, overlay, this.ctx, 0, this.dates ? this.state.ganttOrder : undefined, true);
+      startRowDrag(e, item, rows, overlay, this.ctx, 0, this.dates ? this.state.ganttOrder : undefined, true, inDates);
       const end = (up: PointerEvent) => {
         if (up.pointerId !== e.pointerId) return;
         doc.removeEventListener("pointerup", end);

@@ -105,6 +105,14 @@ export function keepOrder<T extends Row>(rows: T[], seen: ReadonlyMap<string, nu
   return out.flat();
 }
 
+/**
+ * Guarda a posição de quem ainda não tem uma. As antigas não mudam: ao desfazer um arraste, o item volta a
+ * não ter posição manual, e é esta que diz onde ele estava.
+ */
+export function rememberOrder(rows: Row[], seen: Map<string, number>): void {
+  for (const { item } of rows) if (!seen.has(item.id)) seen.set(item.id, seen.size);
+}
+
 /** Atrasado: end antes de hoje e status em aberto. */
 export function isOverdue(item: Item, today: string): boolean {
   return (

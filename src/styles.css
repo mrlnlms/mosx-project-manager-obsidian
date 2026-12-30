@@ -1979,6 +1979,39 @@
 }
 
 /* no painel: os itens de dentro, na árvore nativa */
+/* painel lateral: o que o Cronograma diz do item */
+.wi-insights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  margin: var(--size-4-3) 0 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  background: var(--background-modifier-hover);
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-tight);
+  list-style: none;
+}
+.wi-insight {
+  display: flex;
+  gap: var(--size-4-2);
+  overflow-wrap: anywhere;
+}
+.wi-insight-icon {
+  --icon-size: var(--icon-xs);
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+  color: var(--text-muted);
+}
+.wi-insight.mod-bad .wi-insight-icon { color: var(--text-error); }
+.wi-insight.mod-warn .wi-insight-icon { color: var(--text-warning); }
+.wi-insight.mod-good .wi-insight-icon { color: var(--text-success); }
+.wi-insight a {
+  color: var(--text-normal);
+  font-weight: var(--font-medium);
+}
 .wi-summary {
   margin: var(--size-4-3) calc(-1 * var(--size-4-2)) 0;
 }

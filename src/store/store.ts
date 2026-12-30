@@ -443,6 +443,7 @@ export class Store {
         if (ids.includes(s.id)) this.replace({ ...s, parent_id: parentId, order, updated: stamp });
         else if (s.order !== order) this.replace({ ...s, order, updated: stamp });
       });
+      if (this.step) this.step.moved = ids;
       this.commit();
       return converted;
     });

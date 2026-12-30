@@ -1010,24 +1010,34 @@ async function inApp(DIR, VIEWS, PROJECT) {
       }
       assert([...indents.values()].every((xs) => Math.max(...xs) - Math.min(...xs) < 1), "recuo diferente no mesmo nível");
 
+      // a ordem das linhas é a do vault, que o usuário muda: rolar até as que servem
+      const goTo = async (i, h) => {
+        table().scrollTop = Math.max(0, i * h);
+        c.view.updateVirtualDisplay();
+        const { id } = entries()[i].wi.item;
+        const bar = await until("linha à vista nas datas", () => root.querySelector(`.wi-gantt-body [data-id="${id}"] .wi-gantt-bar`));
+        gantt().scrollLeft += bar.getBoundingClientRect().left - gantt().getBoundingClientRect().left - 100;
+        gantt().dispatchEvent(new Event("scroll"));
+      };
+
       // nas linhas altas, tudo fica no meio, inclusive a barra
       for (const height of ["medium", "extra", ""]) {
         view.set("rowHeight", height || null);
         c.query.save();
         const mult = { medium: 2, extra: 8 }[height] ?? 1;
         await until(`altura ${height || "comum"}`, () => c.view.getRowHeightMult() === mult && c.view.rows[0].el.offsetHeight === 30 * mult && misaligned(root) < 1);
-        // na mais alta cabem poucas linhas, e pode não haver nenhuma com a seta de abrir
+        await goTo(entries().findIndex((e) => e.wi.hasKids && e.wi.item.start && e.wi.item.end), 30 * mult);
         const barred = c.view.rows.filter((r) => root.querySelector(`.wi-gantt-body [data-id="${r.el.dataset.id}"] .wi-gantt-bar`));
         const parent = barred.find((r) => r.el.querySelector(".wi-tree-toggle svg"));
-        assert(parent || height === "extra", "nenhuma linha com subitens à vista");
-        const { el, entry } = parent ?? barred[0];
+        assert(parent, "nenhuma linha com subitens à vista");
+        const { el, entry } = parent;
         const top = el.getBoundingClientRect().top;
         const middle = (box) => box.top + box.height / 2 - top;
         const text = document.createRange();
         text.selectNodeContents(el.querySelector(".wi-bases-title .metadata-input-longtext"));
         const parts = { nome: text.getBoundingClientRect(), barra: root.querySelector(`.wi-gantt-body [data-id="${entry.wi.item.id}"] .wi-gantt-bar`).getBoundingClientRect() };
         assert(parts.barra.height === { medium: 24, extra: 40 }[height] || (!height && parts.barra.height === 16), `barra de ${parts.barra.height} px na altura ${height || "comum"}`);
-        for (const sel of [".wi-drag-handle svg", ".wi-status-chip", ...(parent ? [".wi-tree-toggle svg"] : [])]) parts[sel] = el.querySelector(sel).getBoundingClientRect();
+        for (const sel of [".wi-drag-handle svg", ".wi-status-chip", ".wi-tree-toggle svg"]) parts[sel] = el.querySelector(sel).getBoundingClientRect();
         for (const [name, box] of Object.entries(parts)) assert(Math.abs(middle(box) - 15 * mult) <= 1.5, `${name} a ${middle(box)} px do topo na altura ${height || "comum"}`);
         // clicar para editar não tira o texto do lugar
         const name = el.querySelector(".wi-bases-title .metadata-input-longtext");
@@ -1039,14 +1049,18 @@ async function inApp(DIR, VIEWS, PROJECT) {
         assert(Math.abs(moved) <= 1, `o nome andou ${moved} px ao editar na altura ${height || "comum"}`);
       }
 
-      // sem a tabela: sobra a faixa, e os nomes vão para as datas, sempre no começo da barra
-      const toggle = () => root.querySelector(".bases-thead .wi-rail-toggle");
+      // sem a tabela: os nomes vão para as datas, sempre no começo da barra, com a seta de recolher
+      const toggle = () => root.querySelector(".wi-rail-toggle");
+      const hidden = () => getComputedStyle(table()).visibility === "hidden" && gantt().offsetWidth === total();
       const before = view.get("split");
       assert(!root.querySelector(".wi-check"), "caixa de seleção no Cronograma");
       toggle().click();
-      await until("tabela recolhida", () => table().offsetWidth === 54 && root.querySelector(".wi-gantt-name[data-at]"));
-      assert(![...root.querySelectorAll(".wi-split-table .wi-bases-title .wi-type-icon")].some((x) => x.offsetWidth) && c.view.rows.every((r) => root.querySelector(`.wi-gantt-body [data-id="${r.el.dataset.id}"] .wi-gantt-name .wi-mark`)), "o ícone do tipo não foi só para as datas");
-      assert(table().querySelector(".bases-thead .wi-bases-lead").lastElementChild.getBoundingClientRect().right <= table().getBoundingClientRect().right, "botão do cabeçalho cortado");
+      await until("tabela recolhida", () => hidden() && root.querySelector(".wi-gantt-name[data-at]"));
+      assert(c.view.rows.every((r) => root.querySelector(`.wi-gantt-body [data-id="${r.el.dataset.id}"] .wi-gantt-name .wi-mark`)), "nome sem o ícone do tipo");
+      assert([".wi-rail-toggle", ".wi-toggle-all"].every((x) => {
+        const b = root.querySelector(`.wi-split-corner ${x}`);
+        return b && b.contains(document.elementFromPoint(...center(b)));
+      }), "botões do canto do eixo fora de vista");
       const checkNames = () => {
         const pane = gantt().getBoundingClientRect();
         for (const { el } of c.view.rows) {
@@ -1069,18 +1083,70 @@ async function inApp(DIR, VIEWS, PROJECT) {
       }
       gantt().scrollLeft = scrollLeft;
       const rowsBefore = entries().length;
-      c.view.rows.find((r) => r.el.querySelector(".wi-tree-toggle svg")).el.querySelector(".wi-tree-toggle").click();
-      await until("recolher pela faixa", () => entries().length < rowsBefore);
-      c.view.rows.find((r) => r.el.querySelector(".wi-tree-toggle svg")).el.querySelector(".wi-tree-toggle").click();
-      await until("abrir pela faixa", () => entries().length === rowsBefore);
+      const arrow = () => root.querySelector(".wi-gantt-name .wi-tree-toggle");
+      assert(root.querySelectorAll(".wi-gantt-name .wi-tree-toggle").length === c.view.rows.filter((r) => r.entry.wi.hasKids).length, "seta em quem não tem nada dentro, ou faltando");
+      arrow().click();
+      await until("recolher pela seta do nome", () => entries().length < rowsBefore);
+      arrow().click();
+      await until("abrir pela seta do nome", () => entries().length === rowsBefore);
+
+      // puxar a barra para baixo ou para cima leva o item, com a tabela fechada e com ela aberta; as datas ficam
+      const leaf2 = (w) => !w.hasKids && w.item.type === "task" && w.item.start && w.item.end;
+      const pull = async (state) => {
+        const all = entries().map((e) => e.wi);
+        await goTo(all.findIndex((w, i) => leaf2(w) && all[i + 1] && leaf2(all[i + 1]) && w.item.parent_id && w.item.parent_id === all[i + 1].item.parent_id), 30);
+        const barOf = (id) => root.querySelector(`.wi-gantt-body [data-id="${id}"] .wi-gantt-bar`);
+        const list = c.view.rows.map((r) => r.entry.wi).filter((w) => !w.hasKids && w.item.type === "task" && barOf(w.item.id));
+        const kid = list.find((w) => list.some((o) => o !== w && o.item.parent_id === w.item.parent_id));
+        const to = list.find((o) => o !== kid && o.item.parent_id === kid.item.parent_id);
+        const { id, start, end, parent_id } = store.get(kid.item.id);
+        const seen = () => entries().map((e) => e.wi.item.id).join();
+        const before = seen();
+        const el = barOf(id);
+        el.setPointerCapture = () => {};
+        const [x, y] = center(el);
+        const [, there] = center(barOf(to.item.id));
+        ptr(el, "pointerdown", x, y);
+        ptr(document, "pointermove", x, y + Math.sign(there - y) * 5);
+        ptr(document, "pointermove", x, there);
+        assert(document.querySelector(".wi-drag-ghost")?.textContent.endsWith(`em ${to.item.title}`) && root.querySelector(".wi-split-dates .wi-drop-into"), `${state}: não diz onde vai cair`);
+        ptr(document, "pointerup", x, there);
+        await until(`${state}: entrou no outro`, () => store.get(id).parent_id === to.item.id);
+        assert(store.get(id).start === start && store.get(id).end === end, `${state}: as datas mudaram`);
+        await until(`${state}: camada removida`, () => !root.querySelector(".wi-bases-drag"));
+        store.undo();
+        await until(`${state}: de volta`, () => store.get(id).parent_id === parent_id && seen() === before);
+        // para baixo de um item de outro lugar: o desfazer repõe também a posição na tela
+        const away = c.view.rows.map((r) => r.entry.wi).findLast((w) => w.item.parent_id !== parent_id && w.item.id !== parent_id && !store.index.isDescendant(id, w.item.id));
+        const row = root.querySelector(`.wi-gantt-body [data-id="${away.item.id}"]`).getBoundingClientRect();
+        const [x2, y2] = center(barOf(id));
+        barOf(id).setPointerCapture = () => {};
+        ptr(barOf(id), "pointerdown", x2, y2);
+        ptr(document, "pointermove", x2, y2 + Math.sign(row.top - y2) * 5);
+        ptr(document, "pointermove", x2, row.bottom - 2);
+        ptr(document, "pointerup", x2, row.bottom - 2);
+        await until(`${state}: foi para outro lugar`, () => store.get(id).parent_id !== parent_id && seen() !== before);
+        await sleep(50);
+        const { moved } = store.lastStep;
+        assert(moved?.join() === id, `${state}: o aviso contaria os vizinhos`);
+        store.undo();
+        await until(`${state}: a tela voltou ao que era`, () => store.get(id).parent_id === parent_id && seen() === before);
+        await sleep(50);
+      };
+      await pull("fechada");
+      toggle().click();
+      await until("aberta para puxar", () => !hidden());
+      await pull("aberta");
+      toggle().click();
+      await until("fechada outra vez", hidden);
       leaf.view.containerEl.querySelector(".wi-bases-foot .wi-bases-new").click();
-      await until("New traz a tabela", () => table().offsetWidth > 54 && root.querySelector(".wi-draft-title")?.offsetWidth);
+      await until("New traz a tabela", () => !hidden() && root.querySelector(".wi-draft-title")?.offsetWidth);
       root.querySelector(".wi-draft-title").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await until("rascunho fechado", () => !root.querySelector(".wi-draft-row"));
       toggle().click();
-      await until("recolhida de novo", () => table().offsetWidth === 54);
+      await until("recolhida de novo", hidden);
       toggle().click();
-      await until("tabela de volta", () => table().offsetWidth > 54 && !root.querySelector(".wi-gantt-name") && view.get("split") === before);
+      await until("tabela de volta", () => !hidden() && root.querySelector(".bases-thead .wi-rail-toggle") && !root.querySelector(".wi-gantt-name") && view.get("split") === before);
 
       // com pouco espaço para o nome, os botões só ocupam lugar com o cursor na linha
       const buttons = () => [".wi-bases-actions .wi-add-inside", ".wi-bases-icons .wi-icon-btn"].map((sel) => root.querySelector(sel).offsetWidth);
@@ -2166,6 +2232,12 @@ async function inApp(DIR, VIEWS, PROJECT) {
         (await until("cores no painel", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"]'))).click();
         assert(store.get(p.id).color === "purple", "a cor não foi gravada");
         await until("marcada", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"][aria-pressed="true"]'));
+        const reading = () => side.view.contentEl.querySelector(".wi-insights")?.textContent ?? "";
+        assert(reading().includes("está bloqueado"), `leitura do cronograma: ${reading()}`);
+        store.update(t.id, { end: day(24) });
+        await until("a leitura acompanha as datas", () => reading().includes("O planejado passa 4 dias do prazo, por causa de Dentro."));
+        store.update(t.id, { end: day(14) });
+        await until("e volta", () => !reading().includes("passa"));
         for (const [name, sel] of [["Calendário", ".wi-cal-bar"], ["Cronograma", ".wi-gantt-bar"]]) {
           h.selectView(name);
           if (name === "Cronograma") change(name, "color_by", "project");

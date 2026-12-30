@@ -418,6 +418,7 @@
 }
 .wi-split-dates {
   isolation: isolate; /* o cabeçalho das datas fica sob a sombra */
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
@@ -466,25 +467,52 @@
   margin-inline: var(--size-2-1) var(--size-2-3);
 }
 
-/* tabela recolhida: uma faixa com alça e seta; os nomes, com o tipo, passam para as datas */
+/* tabela recolhida: continua montada atrás das datas, e os nomes passam para elas */
 .wi-rail .wi-split-table {
+  visibility: hidden;
   overflow-x: hidden;
 }
 .wi-rail .wi-split-bar {
-  pointer-events: none;
-}
-.wi-rail .bases-tbody .bases-td:not([data-property="note.title"]),
-.wi-rail .bases-thead .bases-td :is(.bases-table-header-icon, .bases-table-header-name, .bases-table-header-resizer),
-.wi-rail .bases-group-heading > :not(.collapse-icon) {
-  visibility: hidden;
-}
-.wi-rail .bases-group-heading .collapse-icon {
-  order: -1;
-  opacity: 1;
-}
-.wi-rail .wi-bases-title > :not(.wi-bases-lead),
-.wi-rail .wi-bases-lead .wi-indent {
   display: none;
+}
+/* os botões do cabeçalho da tabela, no canto do eixo */
+.wi-split-corner {
+  display: none;
+}
+.wi-rail .wi-split-corner {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 6; /* sobre o eixo */
+  display: flex;
+  align-items: center;
+  height: var(--bases-table-row-height);
+  padding-inline: var(--size-2-2);
+  background: var(--bases-table-header-background);
+  border-inline-end: 1px solid var(--bases-table-border-color);
+}
+.wi-split-corner .wi-drag-handle {
+  margin: 0;
+}
+.wi-split-dates .wi-bases-drag {
+  z-index: 4;
+}
+/* atrasado: na borda da tela, como na linha da tabela */
+.wi-gantt-late {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  flex: none;
+  width: 3px;
+  margin-inline-end: -3px;
+  background: var(--text-error);
+}
+.wi-gantt-name .wi-tree-toggle,
+.wi-time-group .wi-tree-toggle {
+  margin-inline-end: 2px;
+  color: inherit;
+  vertical-align: -2px;
+  pointer-events: auto;
 }
 .wi-gantt-name {
   position: absolute;
@@ -551,6 +579,7 @@
   width: 100%;
 }
 .wi-time-group > span {
+  cursor: var(--cursor);
   position: sticky;
   inset-inline-start: var(--size-4-2);
   display: inline-block;

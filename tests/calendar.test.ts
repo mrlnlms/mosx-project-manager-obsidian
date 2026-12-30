@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { axisDates, calendarDays, drawnDates, ganttSpan, monthGrid, placeOnCalendar } from "../src/model/calendar";
-import { keepOrder, query } from "../src/model/query";
+import { keepOrder, query, rememberOrder } from "../src/model/query";
+import { describeStep } from "../src/store/history";
 import { makeStore } from "./helpers";
 
 const research = async () => {
@@ -78,8 +79,15 @@ describe("gantt", () => {
     const shown = keepOrder(rows(), seen);
     const pos = new Map(shown.map((r, i) => [r.item.id, i]));
     const kids = shown.filter((r) => r.item.parent_id === p.id).map((r) => r.item);
+    await new Promise((r) => setTimeout(r, 0)); // outra ação, outro passo
     store.reorder(kids[3].id, p.id, 0, pos);
     expect(store.children(p.id).map((i) => i.title)).toEqual([kids[3], kids[0], kids[1], kids[2]].map((i) => i.title));
+    // desfeito, a tela volta a ser a de antes do arraste, mesmo redesenhada no meio
+    const kept = new Map(pos);
+    rememberOrder(keepOrder(rows(), kept), kept);
+    expect(titles(keepOrder(rows(), kept))).not.toEqual(titles(shown));
+    expect(describeStep(store.undo()!)).toBe(`ordem de “${kids[3].title}”`);
+    expect(titles(keepOrder(rows(), kept))).toEqual(titles(shown));
   });
   it("marcar na linha: um dia, período nos dois sentidos, e completar a data que falta", async () => {
     const { store } = await makeStore();
