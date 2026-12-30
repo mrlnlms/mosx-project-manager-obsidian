@@ -103,7 +103,7 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
   };
   setSide(Math.min(side.size, 300));
   // recolhidas, as partes do painel esconderiam os campos que o teste procura
-  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights", row: "work-items-panel-closed-row" };
+  const FOLD = { props: "work-items-panel-closed-props", summary: "work-items-panel-closed-items", insights: "work-items-panel-closed-insights" };
   const folded = Object.fromEntries(Object.entries(FOLD).map(([part, key]) => [part, app.loadLocalStorage(key)]));
   const setFolds = (to) => {
     for (const [part, key] of Object.entries(FOLD)) {
@@ -597,10 +597,11 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await side.setViewState({ type: "work-items-item", state: { item: t.id } });
         await app.workspace.revealLeaf(side);
         const box = () => side.view.containerEl.querySelector(".wi-slots");
-        const input = await until("campo", () => box()?.querySelector("input"));
-        input.value = `${day}T13:00`;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-        await until("mudou junto", () => slots(t.id) === `${day}T13:00 ${day}T14:30`);
+        const hour = await until("campo", () => box()?.querySelector('[data-segment-type="hour"]'));
+        hour.focus();
+        for (let i = 0; i < 2; i++) document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+        document.activeElement.blur();
+        await until("mudou junto", () => slots(t.id) === `${day}T11:00 ${day}T12:30`);
         (await until("adicionar", () => box()?.querySelector(".wi-slot-add"))).click();
         await until("dois horários", () => store.get(t.id).slots.length === 2 && box().querySelectorAll(".wi-slot").length === 2);
         box().querySelector('.wi-slot [aria-label="Remover horário"]').click();
@@ -2672,24 +2673,33 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
       try {
         await side.setViewState({ type: "work-items-item", state: { item: t.id } });
         await app.workspace.revealLeaf(side);
-        const input = await until("campo", () => side.view.containerEl.querySelectorAll(".wi-date-input")[1]);
-        input.focus();
-        const type = (v) => {
-          input.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
-          input.value = v;
-          input.dispatchEvent(new Event("change", { bubbles: true }));
-        };
-        for (const v of ["0002-12-20", "0020-12-20", "0202-12-20"]) type(v);
-        assert(store.get(t.id).end === "2026-12-20" && input.value === "0202-12-20", "gravou ou desfez no meio da digitação");
-        type("2027-12-20");
-        input.blur();
+        const year = () => side.view.containerEl.querySelector('[data-property-key="end"] [data-segment-type="year"]');
+        const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        const first = await until("campo", year);
+        first.focus();
+        press("ArrowUp");
+        assert(store.get(t.id).end === "2026-12-20" && year().textContent === "2027", `gravou no meio da digitação, ou não mudou: ${year().textContent}`);
+        store.update(t.id, { title: "Data digitada, com outra mudança" });
+        await sleep(200);
+        assert(year().textContent === "2027", "o redesenho perdeu o que se digitava");
+        document.activeElement.blur();
         await until("gravou ao sair", () => store.get(t.id).end === "2027-12-20");
-        const again = await until("campo refeito", () => side.view.containerEl.querySelectorAll(".wi-date-input")[1]);
-        again.focus();
-        again.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
-        again.value = "0027-12-20";
-        again.blur();
-        assert(store.get(t.id).end === "2027-12-20" && again.value === "2027-12-20", "aceitou o ano 27");
+        await until("campo refeito", () => year() !== first && year()?.textContent === "2027");
+        year().focus();
+        press("Backspace");
+        document.activeElement.blur();
+        await sleep(100);
+        assert(store.get(t.id).end === "2027-12-20", `data pela metade gravou ${store.get(t.id).end}`);
+        // o teclado das propriedades: linha, valor e de volta
+        const line = (key) => side.view.containerEl.querySelector(`[data-property-key="${key}"]`);
+        line("status").focus();
+        press("ArrowDown");
+        assert(document.activeElement === line("start"), "a seta não foi para a propriedade de baixo");
+        press("ArrowUp");
+        press("Enter");
+        assert(document.activeElement.matches(".wi-status-select"), "Enter não entrou no valor");
+        press("Escape");
+        assert(document.activeElement === line("status"), "Esc não voltou para a linha");
       } finally {
         document.querySelectorAll(".notice").forEach((n) => n.remove());
         side.detach();
@@ -2823,9 +2833,16 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         change("Calendário", "color_by", "project");
         await until("sem cor é cinza", () => look(t.id, ".wi-cal-bar")?.mark && look(t.id, ".wi-cal-bar").bar !== theme("red"));
         await side.setViewState({ type: "work-items-item", state: { item: p.id } });
-        (await until("cores no painel", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"]'))).click();
+        const dot = () => side.view.contentEl.querySelector(".wi-title-color > .wi-color");
+        (await until("bolinha da cor", dot)).click();
+        side.view.contentEl.querySelector('.wi-color-list [data-color="purple"]').click();
         assert(store.get(p.id).color === "purple", "a cor não foi gravada");
-        await until("marcada", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"][aria-pressed="true"]'));
+        assert(!side.view.contentEl.querySelector(".wi-color-list"), "escolher não fechou as cores");
+        await until("bolinha na cor nova", () => dot().matches(".wi-bar-purple") && getComputedStyle(dot()).backgroundColor !== "rgba(0, 0, 0, 0)");
+        dot().click();
+        assert(side.view.contentEl.querySelector('.wi-color-list [data-color="purple"][aria-pressed="true"]'), "a cor atual não está marcada");
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        assert(!side.view.contentEl.querySelector(".wi-color-list"), "clicar fora não fechou as cores");
         const reading = () => side.view.contentEl.querySelector(".wi-insights")?.textContent ?? "";
         assert(reading().includes("está bloqueado"), `leitura do cronograma: ${reading()}`);
         const callout = () => side.view.contentEl.querySelector(".callout.wi-insights");
@@ -3005,29 +3022,69 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         await at(first);
         await leaf.view.openItem(PROJECT);
         await at(PROJECT);
-        await until("abas", () => page.querySelectorAll(".wi-hub-tab-name").length === 4 && page.querySelector(".wi-panel-screen").offsetHeight > 200);
-        // as partes ficam numa linha só, sobre a descrição, e um clique recolhe ou abre todas
-        const parts = () => [...page.querySelectorAll(".wi-page-part")].filter((p) => p.isShown());
-        const titles = () => parts().map((p) => p.querySelector(".wi-summary-head .tree-item-inner").textContent).join();
-        const shut = () => parts().map((p) => p.querySelector(".wi-summary-head").getAttribute("aria-expanded")).join();
-        assert(titles() === "Propriedades,Itens,Cronograma", titles());
-        assert(!page.querySelector(".callout"), "o callout continua no hub");
-        const tops = new Set(parts().map((p) => Math.round(p.getBoundingClientRect().top)));
-        assert(page.offsetWidth < 760 || tops.size === 1, `não ficaram na mesma linha: ${[...tops]}`);
-        assert(Math.max(...parts().map((p) => p.getBoundingClientRect().bottom)) <= page.querySelector(".wi-desc").getBoundingClientRect().top, "a descrição não está embaixo delas");
+        const tab = (text) => [...page.querySelectorAll(".wi-hub-tab-name")].find((b) => b.textContent === text);
+        await until("abas", () => [...page.querySelectorAll(".wi-hub-tab-name")].map((b) => b.textContent).join() === "Visão geral,Tabela,Cronograma,Calendário,Quadro");
+        // a Visão geral traz os itens e a leitura; as propriedades ficam sozinhas no alto
+        tab("Visão geral").click();
+        const overview = page.querySelector(".wi-panel-overview");
+        const parts = () => [...overview.querySelectorAll(".wi-overview-part")].filter((p) => p.isShown());
+        await until("visão geral", () => overview.isShown() && !page.querySelector(".wi-panel-screen").isShown() && parts().length === 2);
+        assert(parts().map((p) => p.querySelector(".wi-part-title > span:not(.wi-type-icon, .tree-item-flair)").textContent).join() === `${store.get(PROJECT).title},Leitura do cronograma`, "faltam partes na Visão geral");
+        // as larguras de aba larga e estreita, sem depender da janela de quem roda
+        const lined = (els) => new Set(els.map((x) => Math.round(x.getBoundingClientRect().top))).size;
+        try {
+          for (const [width, side] of [[1000, true], [500, false]]) {
+            page.style.cssText = `flex: none; width: ${width}px; height: 100%`;
+            assert((lined(parts()) === 1) === side, `com ${width}px: ${lined(parts())} linhas`);
+          }
+          // título, propriedades e notas na coluna das notas, conforme a opção do Obsidian
+          page.style.cssText = "flex: none; width: 1400px; height: 100%";
+          const readable = app.vault.getConfig("readableLineLength");
+          try {
+            const width = (on) => {
+              app.vault.setConfig("readableLineLength", on);
+              return page.querySelector(".metadata-container").offsetWidth;
+            };
+            const [narrow, wide] = [width(true), width(false)];
+            assert(narrow <= 700 && wide > 1200, `coluna: ${narrow}px com a opção, ${wide}px sem ela`);
+          } finally {
+            app.vault.setConfig("readableLineLength", readable);
+          }
+        } finally {
+          page.style.cssText = "";
+        }
+        assert(!page.querySelector(".callout") && [...page.querySelectorAll(".wi-summary-head")].length === 0, "sobrou no alto algo além das propriedades");
+        const inside = store.create({ type: "task", title: "Smoke na visão geral", parent_id: PROJECT });
+        await until("a visão geral acompanha", () => overview.querySelector(`[data-id="${inside.id}"]`));
+        store.remove(inside.id);
+        tab("Tabela").click();
+        await until("tabela na página", () => !overview.isShown() && page.querySelector(".wi-panel-screen .bases-tbody [data-id]")?.offsetHeight > 0);
+        tab("Visão geral").click();
+        await until("de volta à visão geral", () => overview.isShown() && page.querySelector(".wi-hub-tabs:not(.wi-note-head) .is-active").textContent === "Visão geral");
+        // criar uma visualização daqui leva à aba dela
+        const kept = structuredClone(plugin.hub);
+        const { menu } = leaf.view.page.screen.tab.controller.viewMenu.toolbarItem;
+        page.querySelector('[aria-label="Nova visualização"]').click();
+        const field = menu.pageStack.at(-1).formEl.querySelector("input");
+        field.value = "Smoke aba";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        menu.pageStack.at(-1).saveEdits();
+        await until("aba criada, no lugar da visão geral", () => page.querySelector(".wi-hub-tabs:not(.wi-note-head) .is-active")?.dataset.name === "Smoke aba" && !overview.isShown());
+        menu.setOpen(false);
+        plugin.hub = kept;
+        for (const screen of plugin.hubScreens) screen.reload();
+        tab("Visão geral").click();
+        await until("visão geral de novo", () => overview.isShown() && !tab("Smoke aba"));
         // as notas: aba, botões à direita e o texto embaixo
         const noteHead = page.querySelector(".wi-note-head");
         const actions = [...noteHead.querySelectorAll(".text-icon-button")];
         assert(noteHead.querySelector(".wi-note-tab").textContent === "Notas" && actions.length && !page.querySelector(".wi-item-actions"), "as notas não têm a aba e os botões");
         const middle = (x) => x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2;
         assert(actions.every((b) => Math.abs(middle(b) - middle(noteHead.querySelector(".wi-note-tab"))) < 3), "os botões não estão na linha da aba");
-        const right = page.getBoundingClientRect().right - actions.at(-1).getBoundingClientRect().right;
+        const right = noteHead.getBoundingClientRect().right - actions.at(-1).getBoundingClientRect().right;
         assert(right < 30 && noteHead.getBoundingClientRect().bottom <= page.querySelector(".wi-desc").getBoundingClientRect().top + 1, `botões a ${right}px da borda, ou o texto não está embaixo`);
-        for (const [i, want] of [[1, "false,false,false"], [2, "true,true,true"]]) {
-          parts()[i].querySelector(".wi-summary-head").click();
-          assert(shut() === want, `um clique deixou ${shut()}`);
-        }
-        page.querySelector(`.wi-summary-list [data-id="${act}"], .wi-summary [data-id="${act}"]`)?.click();
+        overview.querySelector(`[data-id="${act}"]`).click();
+        await until("abriu pela visão geral", () => leaf.view.page.item === act, 1000).catch(() => {});
         if (leaf.view.page.item !== act) await leaf.view.openItem(act);
         await at(act);
         assert(side() === before, "mexeu no painel lateral");
@@ -3212,15 +3269,15 @@ async function inApp(DIR, VIEWS, PROJECT, only) {
         const bottom = (sel) => el.querySelector(sel).getBoundingClientRect().bottom;
         assert(bottom(".wi-item-actions") <= el.querySelector(".wi-hub-tabs").getBoundingClientRect().top, "as abas não estão embaixo dos botões");
         // recolher as propriedades e os itens dá lugar à visualização
-        const heads = () => [...el.querySelectorAll(".wi-summary-head")];
+        const heads = () => [...el.querySelectorAll(".metadata-properties-heading, .wi-summary-head")];
         for (const title of ["Propriedades", "Itens"]) {
-          const head = () => heads().find((h) => h.querySelector(".tree-item-inner").textContent === title);
+          const head = () => heads().find((h) => h.querySelector(".metadata-properties-title, .tree-item-inner").textContent === title);
           if (head().getAttribute("aria-expanded") === "false") head().click();
           const [open, at] = [el.scrollHeight, head()];
           at.click();
           assert(el.scrollHeight < open && at.getAttribute("aria-expanded") === "false", `${title}: não recolheu`);
         }
-        assert(el.querySelector(".wi-fold-brief").isShown() && !el.querySelector(".wi-status-select").isShown(), "recolhidas, as propriedades não mostram o resumo");
+        assert(el.querySelector(".wi-props-brief").isShown() && !el.querySelector(".wi-status-select").isShown(), "recolhidas, as propriedades não mostram o resumo");
         store.update(PROJECT, { category: "Smoke" });
         await until("redesenho recolhido", () => el.querySelector(".wi-category, .wi-props input[list]")?.value === "Smoke" && heads().every((h) => h.getAttribute("aria-expanded") === "false"));
         const c = () => panel.view.page.screen.tab.controller;

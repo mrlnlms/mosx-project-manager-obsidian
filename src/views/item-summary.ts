@@ -15,8 +15,6 @@ export interface Fold {
   closed: boolean;
   /** Recolhida ou aberta à mão. */
   changed?(): void;
-  /** As partes que abrem e recolhem juntas; quem desenha a página o esvazia a cada redesenho. */
-  together?: (() => void)[];
 }
 
 /** O que foi aberto ou fechado à mão; vale enquanto o painel existir. */
@@ -38,27 +36,37 @@ export function foldable(parent: HTMLElement, title: string, state: Fold): { hea
   };
   const toggle = () => {
     state.closed = !state.closed;
-    if (state.together) for (const each of state.together) each();
-    else show();
+    show();
     state.changed?.();
   };
   head.addEventListener("click", toggle);
   head.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target === head) toggle();
   });
-  state.together?.push(show);
   show();
   return { head, body, toggle };
 }
 
-export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext, today: string, state: SummaryState): void {
+/** Título de uma parte da Visão geral, que não se recolhe. */
+export function partTitle(parent: HTMLElement, text: string, type?: Item["type"]): HTMLElement {
+  const head = parent.createDiv({ cls: "wi-part-title", attr: { role: "heading", "aria-level": "2" } });
+  if (type) typeIcon(head, type);
+  head.createSpan({ text });
+  return head;
+}
+
+/** `asRoot`: no alto fica o próprio item, sempre aberto, no lugar do título que recolhe. */
+export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext, today: string, state: SummaryState, asRoot = false): void {
   const { index } = ctx.plugin.store;
   const inside = index.subtree(item.id);
   if (!inside.length) return;
   const parents = inside.filter((i) => index.children(i.id).length);
   const isOpen = (i: Item, level: number) => state.open.get(i.id) ?? (inside.length <= OPEN_ALL || level < 2);
 
-  const { head, body: list, toggle } = foldable(parent, "Itens", state);
+  const fold = asRoot ? null : foldable(parent, "Itens", state);
+  const root = fold ? parent : parent.createDiv({ cls: "wi-summary" });
+  const head = fold?.head ?? partTitle(root, item.title, item.type);
+  const list = fold?.body ?? root.createDiv({ cls: "tree-item-children" });
   const all = progress(index, item, today);
   if (all.total) head.createSpan({ cls: "tree-item-flair", text: `${all.done} de ${all.total} feitos` });
 
@@ -70,7 +78,7 @@ export function renderSummary(parent: HTMLElement, item: Item, ctx: MenuContext,
     const anyOpen = () => parents.some((p) => isOpen(p, index.pathOf(p.id).ancestors.length - index.pathOf(item.id).ancestors.length));
     toggleAllButton(head, anyOpen, (open) => {
       for (const p of parents) state.open.set(p.id, open);
-      if (state.closed) toggle();
+      if (state.closed) fold?.toggle();
       fill();
     });
   }

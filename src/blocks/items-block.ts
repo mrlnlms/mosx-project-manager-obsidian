@@ -124,7 +124,7 @@ export abstract class LiveBlock extends MarkdownRenderChild {
     if (this.containerEl.querySelector(".wi-drag-active") || this.containerEl.matches(".wi-drag-active")) return true;
     const a = this.containerEl.ownerDocument.activeElement;
     if (!(a instanceof HTMLElement) || !this.containerEl.contains(a)) return false;
-    if (!a.matches("input:not([type=checkbox]), select, textarea, .cm-content")) return false;
+    if (!a.matches("input:not([type=checkbox]), select, textarea, .cm-content, .date-input, .date-input *")) return false;
     // a própria ação do campo pediu redesenho (ex.: Tab na tabela muda o recuo); o foco volta por data-wi-key
     if (a.dataset.wiRerender) return false;
     if (a.matches(".wi-new-input") && !(a as HTMLInputElement).value) return false;

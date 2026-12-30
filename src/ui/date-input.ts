@@ -1,7 +1,9 @@
-// Campos de data: o de um item, no painel lateral e na tabela dos blocos, e o genérico, usado também nos horários.
+// Campos de data: o de um item, nas propriedades e na tabela dos blocos, e o genérico, usado também nos horários.
+import type { App } from "obsidian";
 import type { Item } from "../model/types";
 import type { Store } from "../store/store";
 import { guard } from "../views/shared";
+import { nativeDate } from "./native-date";
 
 interface DateField {
   type: "date" | "datetime-local";
@@ -9,6 +11,32 @@ interface DateField {
   value: () => string | null;
   /** Só é chamado com valor diferente do gravado (null = apagado). false: o campo volta ao gravado. */
   save: (v: string | null) => boolean;
+}
+
+/** Um campo já na tela. */
+export interface DateHandle {
+  el: HTMLElement;
+  show(value: string): void;
+}
+
+/** O campo das propriedades do Obsidian ou, sem ele, o nosso. */
+export function propertyDate(app: App, parent: HTMLElement, field: DateField): DateHandle {
+  const { type, value: cur, save } = field;
+  const native = nativeDate(
+    app,
+    parent,
+    type === "date" ? "date" : "datetime",
+    cur(),
+    (v) => {
+      // o modelo não guarda segundos
+      const next = v.slice(0, type === "date" ? 10 : 16) || null;
+      if (next !== cur() && !save(next)) native?.setValue(cur() ?? "");
+    },
+    () => parent.closest<HTMLElement>(".metadata-property")?.focus(),
+  );
+  if (native) return { el: native.dateInput.containerEl, show: (v) => native.setValue(v) };
+  const input = dateField(parent, field);
+  return { el: input, show: (v) => (input.value = v) };
 }
 
 /**
@@ -40,10 +68,13 @@ export function dateField(parent: HTMLElement, { type, value: cur, save: write }
   return input;
 }
 
-export function dateInput(parent: HTMLElement, item: Item, field: "start" | "end", store: Store): void {
-  dateField(parent, {
+/** `app`: nas propriedades. */
+export function dateInput(parent: HTMLElement, item: Item, field: "start" | "end", store: Store, app?: App): void {
+  const options: DateField = {
     type: item.type === "meeting" ? "datetime-local" : "date",
     value: () => (store.get(item.id) ?? item)[field],
     save: (v) => !!guard(() => store.update(item.id, { [field]: v })),
-  });
+  };
+  if (app) propertyDate(app, parent, options);
+  else dateField(parent, options);
 }

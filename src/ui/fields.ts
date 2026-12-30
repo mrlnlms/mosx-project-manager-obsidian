@@ -5,13 +5,20 @@ import { moveSlot, suggestSlot } from "../model/slots";
 import { PROJECT_COLORS, type Item, type Slot } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { TYPE_LABEL, guard, typeIcon, statusKey, statusLabel } from "../views/shared";
-import { pickDependency } from "./actions";
-import { dateField, dateInput } from "./date-input";
+import { editItem, pickDependency } from "./actions";
+import { dateInput, propertyDate } from "./date-input";
 import { markdownEditor } from "./markdown-editor";
 
-/** Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar. */
-export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin): void {
-  const box = parent.createDiv({ cls: "wi-deps" });
+/**
+ * Chips dos pré-requisitos (× remove) e botão + para adicionar. Redesenha a si mesmo após mudar.
+ * `pills`: com o desenho das listas nas propriedades do Obsidian, em que clicar no nome abre.
+ */
+export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItemsPlugin, pills = false): void {
+  const box = parent.createDiv({ cls: `wi-deps${pills ? " multi-select-container" : ""}` });
+  if (pills)
+    box.addEventListener("click", (e) => {
+      if (e.target === box) box.querySelector<HTMLElement>(".wi-dep-add")?.click();
+    });
   const fill = () => {
     box.empty();
     const { store } = plugin;
@@ -22,7 +29,12 @@ export function renderDepends(parent: HTMLElement, item: Item, plugin: WorkItems
         chip.addClass("wi-dep-conflict");
         chip.setAttr("aria-label", `Começa antes de "${d.title}" terminar`);
       }
-      chip.createSpan({ cls: "wi-dep-title", text: d.title });
+      const name = chip.createSpan({ cls: "wi-dep-title", text: d.title });
+      if (pills) {
+        chip.addClass("multi-select-pill");
+        name.addClasses(["multi-select-pill-content", "internal-link"]);
+        name.addEventListener("click", () => void editItem(plugin, d));
+      }
       chip.title = store.index.pathOf(d.id).text;
       const x = chip.createEl("button", { cls: "wi-dep-remove clickable-icon", attr: { "aria-label": "Remover dependência" } });
       setIcon(x, "x");
@@ -79,13 +91,48 @@ export function colorPicker(parent: HTMLElement, none: boolean, value: () => str
   mark();
 }
 
-/** Cor do projeto, para as visualizações em que a cor é por projeto. */
-function renderColor(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin): void {
-  colorPicker(parent, true, () => store.get(item.id)?.color ?? null, (color) => guard(() => store.update(item.id, { color })));
+/** Cor do projeto, para as visualizações em que a cor é por projeto: uma bolinha ao lado do nome, que abre as opções. */
+function renderColor(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin, owner: Component): void {
+  const value = () => PROJECT_COLORS.find((c) => c === store.get(item.id)?.color) ?? null;
+  const now = value();
+  const box = parent.createDiv({ cls: "wi-colors wi-title-color" });
+  const dot = box.createEl("button", {
+    cls: `wi-color${now ? ` wi-bar-${now}` : ""}`,
+    attr: { "aria-label": `Cor do projeto: ${now ? COLOR_LABEL[now] : "sem cor"}`, "aria-haspopup": "true", "aria-expanded": "false", "data-wi-key": "color" },
+  });
+  let list: HTMLElement | null = null;
+  const outside = (e: PointerEvent) => {
+    if (!box.contains(e.target as Node)) close();
+  };
+  const close = () => {
+    list?.remove();
+    list = null;
+    dot.setAttr("aria-expanded", "false");
+    dot.doc.removeEventListener("pointerdown", outside, true);
+  };
+  dot.addEventListener("click", () => {
+    if (list) return close();
+    list = box.createDiv({ cls: "wi-color-list" });
+    colorPicker(list, true, value, (color) => {
+      close();
+      dot.focus();
+      guard(() => store.update(item.id, { color }));
+    });
+    dot.setAttr("aria-expanded", "true");
+    dot.doc.addEventListener("pointerdown", outside, true);
+    list.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+  });
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !list) return;
+    e.stopPropagation();
+    close();
+    dot.focus();
+  });
+  owner.register(close);
 }
 
 /** Horários reservados para a tarefa: um par de campos por horário. Não mexem nas datas dela. */
-function renderSlots(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin): void {
+function renderSlots(parent: HTMLElement, item: Item, { app, store }: WorkItemsPlugin): void {
   const box = parent.createDiv({ cls: "wi-slots", attr: { role: "group", "aria-label": "Horários" } });
   const all = () => (store.get(item.id) ?? item).slots;
   const write = (slots: Slot[]) => !!guard(() => store.update(item.id, { slots }));
@@ -109,11 +156,11 @@ function renderSlots(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin
       show();
       return true;
     };
-    const start = dateField(line, { type: "datetime-local", value: () => slot.start, save: (v) => !!v && change(moveSlot(slot, v)) });
-    start.setAttr("aria-label", "Início do horário");
+    const start = propertyDate(app, line, { type: "datetime-local", value: () => slot.start, save: (v) => !!v && change(moveSlot(slot, v)) });
+    start.el.setAttr("aria-label", "Início do horário");
     line.createSpan({ cls: "wi-slot-sep", text: "–" });
-    const end = dateField(line, { type: "datetime-local", value: () => slot.end, save: (v) => !!v && change({ ...slot, end: v }) });
-    end.setAttr("aria-label", "Fim do horário");
+    const end = propertyDate(app, line, { type: "datetime-local", value: () => slot.end, save: (v) => !!v && change({ ...slot, end: v }) });
+    end.el.setAttr("aria-label", "Fim do horário");
     const remove = line.createEl("button", { cls: "wi-icon-btn clickable-icon", attr: { "aria-label": "Remover horário" } });
     setIcon(remove, "x");
     onPress(remove, () => {
@@ -121,19 +168,63 @@ function renderSlots(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin
     });
     // a chave é o próprio horário: mudar o início pode mudar a posição na lista
     const show = () => {
-      start.value = slot.start;
-      end.value = slot.end;
-      for (const [el, part] of [[start, "start"], [end, "end"], [remove, "remove"]] as const) el.setAttr("data-wi-key", `slot:${slot.start}/${slot.end}:${part}`);
+      start.show(slot.start);
+      end.show(slot.end);
+      for (const [el, part] of [[start.el, "start"], [end.el, "end"], [remove, "remove"]] as const) el.setAttr("data-wi-key", `slot:${slot.start}/${slot.end}:${part}`);
     };
     show();
   }
 
-  const add = box.createEl("button", { cls: "wi-add-child-btn wi-slot-add", attr: { "data-wi-key": "slot:add" } });
-  setIcon(add.createSpan({ cls: "wi-btn-icon" }), "plus");
-  add.createSpan({ text: "Adicionar horário" });
+  const add = box.createDiv({ cls: "text-icon-button wi-slot-add", attr: { role: "button", tabindex: "0", "data-wi-key": "slot:add" } });
+  setIcon(add.createSpan({ cls: "text-button-icon" }), "plus");
+  add.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      add.click();
+    }
+  });
+  add.createSpan({ cls: "text-button-label", text: "Adicionar horário" });
   onPress(add, () => {
     write([...all(), suggestSlot(new Date(), (store.get(item.id) ?? item).start, all())]);
   });
+}
+
+const PROPERTY_ICONS = { type: "shapes", status: "circle-dot", category: "text", start: "calendar", end: "calendar", slots: "clock", depends: "link" };
+
+/**
+ * Uma linha com a estrutura das propriedades de uma nota: o desenho é o do Obsidian e do tema. O teclado também:
+ * com a linha em foco, as setas trocam de linha, Enter entra no valor e Esc sai dele. Devolve o lugar do valor.
+ */
+function propertyRow(list: HTMLElement, key: keyof typeof PROPERTY_ICONS, label: string): HTMLElement {
+  const line = list.createDiv({ cls: "metadata-property", attr: { tabindex: "0", "data-property-key": key, "data-wi-key": `prop:${key}` } });
+  const name = line.createDiv({ cls: "metadata-property-key" });
+  setIcon(name.createSpan({ cls: "metadata-property-icon" }), PROPERTY_ICONS[key]);
+  name.createEl("input", { cls: "metadata-property-key-input", type: "text", value: label, attr: { readonly: "", tabindex: "-1" } });
+  // o nome não se edita: clicar nele põe a linha em foco
+  name.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    line.focus();
+  });
+  const value = line.createDiv({ cls: "metadata-property-value" });
+  line.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.target !== line) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        line.focus();
+      }
+      return;
+    }
+    const go = (to: Element | null) => {
+      if (!to) return;
+      e.preventDefault();
+      (to as HTMLElement).focus();
+    };
+    if (["Enter", " ", "ArrowRight"].includes(e.key)) go(value.querySelector("input, select, button, [tabindex]"));
+    else if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) go(line.nextElementSibling);
+    else if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) go(line.previousElementSibling);
+  });
+  return value;
 }
 
 /** O que o painel lateral põe entre os campos. */
@@ -152,6 +243,7 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
 
   // textarea: nome longo quebra linha em vez de ser cortado
   const head = parent.createDiv({ cls: "wi-panel-head" });
+  if (item.type === "project") renderColor(head, item, plugin, owner);
   const title = head.createEl("textarea", { cls: "wi-cell-input wi-item-title", attr: { rows: "1", placeholder: "Título" } });
   title.value = item.title;
   title.addEventListener("keydown", (e) => {
@@ -171,34 +263,28 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
 
   slots.besideTitle?.(head);
 
-  const grid = (slots.props?.(parent) ?? parent).createDiv({ cls: "wi-props" });
-  const row = (label: string) => {
-    grid.createDiv({ cls: "wi-prop-label", text: label });
-    return grid.createDiv({ cls: "wi-prop-value" });
-  };
+  const grid = (slots.props?.(parent) ?? parent).createDiv({ cls: "metadata-properties wi-props" });
+  const row = (key: keyof typeof PROPERTY_ICONS, label: string) => propertyRow(grid, key, label);
 
-  const typeCell = row("Tipo");
+  const typeCell = row("type", "Tipo").createDiv({ cls: "wi-prop-text" });
   typeIcon(typeCell, item.type);
   typeCell.createSpan({ text: ` ${TYPE_LABEL[item.type]}` });
 
-  const sel = row("Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
+  const sel = row("status", "Status").createEl("select", { cls: "wi-cell-input dropdown wi-status-select" });
   for (const s of plugin.statuses()) sel.createEl("option", { value: s, text: statusLabel(s) });
   sel.value = item.status;
   sel.addEventListener("change", () => {
     if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = cur().status;
   });
 
-  if (item.type === "project") {
-    renderCategory(row("Categoria"), item, plugin);
-    renderColor(row("Cor"), item, plugin);
-  }
+  if (item.type === "project") renderCategory(row("category", "Categoria"), item, plugin);
 
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
-    dateInput(row(label), item, field, store);
+    dateInput(row(field, label), item, field, store, plugin.app);
   }
-  if (item.type === "task") renderSlots(row("Horários"), item, plugin);
+  if (item.type === "task") renderSlots(row("slots", "Horários"), item, plugin);
 
-  renderDepends(row("Depende de"), item, plugin);
+  renderDepends(row("depends", "Depende de"), item, plugin, true);
 
   slots.aboveDescription?.(parent);
 

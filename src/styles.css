@@ -880,7 +880,20 @@
 .wi-crumbs:empty {
   display: none;
 }
-.wi-block textarea.wi-item-title {
+.wi-block textarea.wi-item-title.inline-title {
+  flex: 1;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  field-sizing: content;
+  resize: none;
+}
+.wi-block textarea.wi-item-title:not(.inline-title) {
   flex: 1;
   width: auto;
   height: auto;
@@ -894,23 +907,75 @@
   line-height: var(--line-height-tight);
 }
 
+/* propriedades: a estrutura e as classes são as das notas, e os campos perdem o desenho próprio */
 .wi-props {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px var(--size-4-3);
+  --input-height: var(--metadata-input-height);
+}
+.wi-props .metadata-property-key-input {
+  cursor: default;
+}
+.wi-block .wi-props .metadata-property-value .wi-cell-input {
+  width: 100%;
+  height: var(--input-height);
+  padding: var(--input-padding);
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--metadata-input-text-color);
+  font-size: var(--metadata-input-font-size);
+}
+.wi-block .wi-props .metadata-property-value :is(.wi-status-select, .wi-date-input) {
+  width: auto;
+}
+.wi-prop-text {
+  display: flex;
   align-items: center;
+  gap: var(--size-4-1);
+  padding: var(--metadata-input-padding);
+  color: var(--metadata-input-text-color);
+  font-size: var(--metadata-input-font-size);
 }
-.wi-prop-label {
-  color: var(--text-muted);
-}
-.wi-prop-value {
+.wi-native-date {
   display: flex;
   align-items: center;
   min-width: 0;
 }
-.wi-props select.wi-status-select,
-.wi-props input.wi-date-input {
-  width: auto;
+.wi-props .wi-slots {
+  padding-block: var(--size-2-1);
+}
+.wi-props .wi-dep-chip {
+  max-width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: var(--metadata-input-font-size);
+}
+.wi-props .wi-dep-chip.wi-dep-conflict .wi-dep-title {
+  color: var(--text-error);
+}
+.wi-note-props {
+  margin-block-end: 0;
+}
+.wi-note-props .metadata-properties-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--size-4-2);
+}
+.wi-props-brief {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.is-collapsed > .wi-props-brief {
+  display: inline;
+}
+/* no painel não há margem para a seta, que nas notas fica fora da coluna */
+.wi-item-view:not(.wi-hub-page) .wi-note-props .metadata-properties-heading {
+  margin-inline-start: var(--size-4-4);
+}
+.wi-item-view:not(.wi-hub-page) .wi-note-props .collapse-indicator {
+  inset-inline-start: calc(-1 * var(--size-4-5));
 }
 .wi-desc {
   margin-top: var(--size-4-2);
@@ -2161,14 +2226,8 @@
   overflow: hidden;
 }
 .view-content > .wi-hub-page {
+  container: wi-page / inline-size;
   overflow-y: auto;
-}
-/* recolhidas, as propriedades viram uma linha */
-.wi-summary-head[aria-expanded="true"] .wi-fold-brief {
-  display: none;
-}
-.wi-summary-list > .wi-props {
-  padding-inline: var(--size-4-2);
 }
 
 /* no hub, o caminho fica no cabeçalho da aba; o da página só aparece com o cabeçalho escondido */
@@ -2204,41 +2263,104 @@
 body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path {
   display: none;
 }
-/* no hub: propriedades, itens e cronograma lado a lado, e cada parte rola por dentro */
-.wi-page-row {
-  display: flex;
-  gap: var(--size-4-6);
-  margin: var(--size-4-3) calc(-1 * var(--size-4-2)) 0;
+/* no hub, título, propriedades e notas são uma nota: a margem, a coluna e a letra dela */
+.workspace-leaf-content[data-type="bases"] .wi-hub-page > .wi-block:not(.wi-panel-overview) {
+  box-sizing: content-box;
+  width: -webkit-fill-available;
+  margin-inline: auto;
+  padding-inline: var(--file-margins); /* são dois valores: não serve em calc() */
 }
-.wi-page-part {
+.workspace-leaf-content[data-type="bases"] .wi-hub-page.wi-readable > .wi-block:not(.wi-panel-overview) {
+  max-width: var(--file-line-width);
+}
+.wi-hub-page .wi-note-head,
+.wi-hub-page .wi-desc-editor {
+  margin-inline: 0;
+}
+.wi-hub-page .wi-note-props {
+  font-size: var(--font-text-size);
+  transform: translateX(calc(-1 * var(--size-4-1) * var(--direction, 1)));
+}
+.wi-hub-page .wi-note-head {
+  padding-inline: 0;
+}
+.wi-hub-page .wi-desc-editor .markdown-source-view.mod-cm6 .cm-scroller {
+  padding-inline: 0;
+  font-size: var(--font-text-size);
+}
+.wi-hub-page .wi-desc-editor.is-empty::before {
+  inset-inline-start: 0;
+  font-size: var(--font-text-size);
+}
+.wi-hub-page .wi-panel-head {
+  align-items: center;
+  margin-bottom: var(--size-4-4);
+}
+.wi-hub-page .wi-panel-head > :is(.wi-title-color, .wi-menu-btn, .wi-orphan) {
+  margin-top: 0;
+}
+/* Visão geral: os itens e a leitura do cronograma lado a lado */
+.wi-overview {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-6);
+  padding-block: var(--size-4-3) var(--size-4-6);
+}
+.wi-overview-part {
   flex: 1 1 0;
   min-width: 0;
-  max-height: 20em;
-  overflow-y: auto;
 }
-.wi-page-part:empty {
+.wi-overview-part:empty {
   display: none;
 }
-.wi-page-part > .wi-summary {
+.wi-overview-part > .wi-summary {
   margin: 0;
 }
-.wi-page-part .wi-summary-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--background-primary);
+.wi-overview .wi-insight-list {
+  padding-inline: 0;
 }
-.wi-page-part .wi-insight-list {
-  padding-inline: var(--size-4-2);
+.wi-part-title {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-height: var(--input-height);
+  margin-bottom: var(--size-4-1);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
 }
-@container (max-width: 700px) {
-  .wi-page-row {
+.wi-part-title .tree-item-flair {
+  font-weight: var(--font-normal);
+}
+@container wi-page (max-width: 700px) {
+  .wi-overview {
     flex-direction: column;
-    gap: var(--size-4-3);
+    align-items: stretch;
   }
-  .wi-page-part {
-    flex: none;
-  }
+}
+/* a cor do projeto, ao lado do nome */
+.wi-title-color {
+  position: relative;
+  flex: none;
+  margin-top: var(--size-4-2);
+  margin-inline-end: var(--size-4-1);
+}
+.wi-title-color > button.wi-color {
+  width: 14px;
+  height: 14px;
+}
+.wi-color-list {
+  position: absolute;
+  z-index: var(--layer-popover);
+  inset-block-start: calc(100% + var(--size-4-2));
+  inset-inline-start: 0;
+  padding: var(--size-4-2);
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+.wi-color-list .wi-colors {
+  flex-wrap: nowrap;
 }
 
 /* tela inicial do painel */
@@ -3053,7 +3175,7 @@ body:is(.show-view-header, .is-phone) .wi-hub-crumbs .wi-hub-page .wi-panel-path
   font-size: var(--font-ui-smaller);
 }
 .wi-insights > .wi-insight-list,
-.wi-page-part .wi-insight-list {
+.wi-overview .wi-insight-list {
   display: flex;
   flex-direction: column;
   gap: var(--size-4-1);
