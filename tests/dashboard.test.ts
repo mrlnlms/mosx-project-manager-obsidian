@@ -11,7 +11,7 @@ async function board(lines: string[], rootId: string | null = null) {
   const items = rootId ? store.index.subtree(rootId) : store.index.all();
   const d = dashboard(store.index, items, rootId, TODAY);
   const ids = (l: { id: string }[]) => l.map((i) => i.id);
-  return { groups: d.groups.map((g) => [g.item.id, g.done, g.total, g.overdue]), overdue: ids(d.overdue), today: ids(d.today), week: ids(d.week), doing: ids(d.doing), blocked: ids(d.blocked), undated: ids(d.undated) };
+  return { groups: d.groups.map((g) => [g.item.id, g.done, g.total, g.overdue]), overdue: ids(d.overdue), today: ids(d.today), week: ids(d.week), doing: ids(d.doing), blocked: ids(d.blocked), openEnded: ids(d.openEnded) };
 }
 
 describe("Início", () => {
@@ -25,12 +25,13 @@ describe("Início", () => {
       line("tsk-limite", { end: "2026-12-25" }),
       line("tsk-depois", { end: "2026-12-26" }),
       line("tsk-solta", { status: "blocked" }),
+      line("tsk-comecou", { start: "2026-12-01" }),
       line("tsk-feita", { end: "2026-12-01", status: "done" }),
       line("tsk-pausada", { status: "paused" }),
     ]);
     expect(d).toEqual({
       groups: [], overdue: ["tsk-antigo", "tsk-ontem"], today: ["tsk-hoje", "mtg-hoje"], week: ["tsk-amanha", "tsk-limite"],
-      doing: ["tsk-antigo"], blocked: ["tsk-solta"], undated: ["tsk-solta"],
+      doing: ["tsk-antigo"], blocked: ["tsk-solta"], openEnded: ["tsk-comecou", "tsk-solta"],
     });
   });
 

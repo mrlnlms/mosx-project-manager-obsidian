@@ -22,7 +22,8 @@ export interface Dashboard {
   week: Item[];
   doing: Item[];
   blocked: Item[];
-  undated: Item[];
+  /** Sem fim, com ou sem início: nada diz quando cobrar. */
+  openEnded: Item[];
 }
 
 const isOpen = (i: Item) => i.status === "todo" || i.status === "doing" || i.status === "blocked";
@@ -58,7 +59,7 @@ export function dashboard(index: ItemIndex, items: Item[], rootId: string | null
     week: rest.filter((i) => !isToday(i) && dateWithin(i, tomorrow, limit)).sort(byDate((i) => dateWithin(i, tomorrow, limit))),
     doing: work.filter((i) => i.status === "doing").sort(byDate((i) => i.end)),
     blocked: work.filter((i) => i.status === "blocked").sort(byDate((i) => i.end)),
-    undated: work.filter((i) => !i.start && !i.end),
+    openEnded: work.filter((i) => !i.end).sort(byDate((i) => i.start)),
   };
 }
 

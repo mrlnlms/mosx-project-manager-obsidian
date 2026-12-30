@@ -122,7 +122,7 @@ Sem o Gantt: **⋯** na linha → **Adicionar dependência…**, ou o **+** do c
 Primeira visualização do hub e de um arquivo `.base` de itens novo, e `view: dashboard` nos blocos. São cartões com o que está em aberto:
 
 - **Projetos:** quantas tarefas e reuniões já foram feitas, quantas estão atrasadas e o prazo. Dentro de um projeto, o cartão mostra as atividades dele.
-- **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem data:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período.
+- **Hoje, Atrasados, Próximos 7 dias, Fazendo, Bloqueados e Sem prazo:** um item pode estar em mais de um. Hoje e Próximos 7 dias mostram o que começa ou termina no período. Sem prazo traz o que não tem fim: primeiro o que já tem início, com essa data ao lado, e depois o que não tem data nenhuma.
 
 Clique numa linha para editar no painel lateral; o botão direito traz as ações. Cada cartão mostra até 6 linhas, e **Mais N** abre a lista inteira. **+ Adicionar** (nas bases e no hub, **New**) abre uma janela com nome, tipo, onde fica, status, datas e descrição; só o nome é obrigatório, e Enter cria.
 

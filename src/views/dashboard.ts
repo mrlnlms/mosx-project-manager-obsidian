@@ -100,5 +100,5 @@ export function renderDashboard(el: HTMLElement, ctx: ViewContext): void {
   listCard("week", `Próximos ${WEEK_DAYS} dias`, data.week, "Nada marcado.", (i) => dateWithin(i, addDays(today, 1), addDays(today, WEEK_DAYS)));
   listCard("doing", "Fazendo", data.doing, "Nada em andamento.", (i) => i.end);
   listCard("blocked", "Bloqueados", data.blocked, "Nada bloqueado.", (i) => i.end);
-  listCard("undated", "Sem data", data.undated, "Tudo tem data.", () => null);
+  listCard("openEnded", "Sem prazo", data.openEnded, "Tudo tem prazo.", (i) => i.start);
 }
