@@ -5,7 +5,7 @@ import { planOf } from "../model/plan";
 import type { Item } from "../model/types";
 import { editItem } from "../ui/actions";
 import { defineArrowheads, drawAxis, drawDependencies, drawToday, fillTrack, rowSpans, timeRange, undatedLabel, type PlacedRow, type TimeRange } from "../views/gantt";
-import type { ViewContext } from "../views/shared";
+import { itemMark, type ViewContext } from "../views/shared";
 
 /** Sem largura escolhida, as datas ficam ao menos com este pedaço da tela. */
 const MIN_DATES = 1 / 3;
@@ -140,7 +140,7 @@ export class Timeline {
     if (this.busy) return;
     const { ctx, rowHeight } = next;
     const room = this.scroller.clientWidth;
-    const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands, next.names, next.groups]);
+    const layout = JSON.stringify([next.version, next.view, next.zoom, rowHeight, next.height, room, next.bands, next.names, next.groups, ctx.config.color_by]);
     if (layout !== this.drawn) this.drawAll(next, room);
     this.drawn = layout;
 
@@ -170,7 +170,9 @@ export class Timeline {
   }
 
   private addName(track: HTMLElement, { item, span, y }: PlacedRow, ctx: ViewContext, range: TimeRange): void {
-    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}`, text: item.title });
+    const el = track.createSpan({ cls: `wi-gantt-name wi-bar-${item.status}` });
+    if (ctx.config.color_by === "project") itemMark(el, item);
+    el.appendText(item.title);
     const plan = planOf(ctx.plugin.store.index, item);
     if (plan?.undated) el.createSpan({ cls: "wi-gantt-name-note", text: ` · ${undatedLabel(plan)}` });
     let bar = null;

@@ -379,7 +379,8 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
           if (!wi.draft) rows.push({ item: wi.item, span: ganttSpan(wi.item), y: top + (n + 0.5) * h });
         });
       });
-      const { zoom } = parseConfig({ view: "gantt", zoom: this.config.get("zoom") ?? undefined });
+      const { zoom, color_by } = parseConfig({ view: "gantt", zoom: this.config.get("zoom") ?? undefined, color_by: this.config.get("color_by") ?? undefined });
+      this.ctx.config.color_by = color_by;
       this.dates.draw({
         version: this.version,
         view: this.queryController.viewName,
@@ -640,7 +641,7 @@ export function itemsTableClass(Native: NativeTableClass, plugin: WorkItemsPlugi
       }
       const item: Item = {
         id: "wi-draft", type: draft.type, parent_id: null, title: "", status: "todo", start: null, end: null, note: null, event_id: null,
-        created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null,
+        created: "", updated: "", deleted: false, depends_on: [], order: null, description: null, category: null, color: null,
       };
       entries.splice(at, 0, this.source.entry(item, { depth, draft: true }));
     }

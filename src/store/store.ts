@@ -26,7 +26,7 @@ export interface NewItem {
   place?: "first" | "last";
 }
 
-export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "note" | "description" | "category">>;
+export type ItemPatch = Partial<Pick<Item, "title" | "status" | "start" | "end" | "note" | "description" | "category" | "color">>;
 
 export interface StoreOptions {
   /** Caminho do arquivo, a partir da raiz do vault. */
@@ -196,6 +196,7 @@ export class Store {
       order,
       description: input.description?.trim() || null,
       category: input.type === "project" ? (input.category ?? null) : null,
+      color: null,
     };
     this.assertValid(item);
     this.lines.push({ raw: serializeItem(item), item });

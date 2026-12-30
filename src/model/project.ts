@@ -74,12 +74,13 @@ export function projectFromFrontmatter(fm: Frontmatter | null | undefined, ref: 
     order: typeof fm.order === "number" && Number.isFinite(fm.order) ? fm.order : null,
     description: text(fm.description),
     category: text(fm.category),
+    color: text(fm.color),
   };
   if (problems.length) item.problems = problems;
   return item;
 }
 
-const FIELDS = ["status", "start", "end", "category", "description", "depends_on", "order"] as const;
+const FIELDS = ["status", "start", "end", "category", "color", "description", "depends_on", "order"] as const;
 
 /**
  * Escreve no frontmatter só os campos que mudaram em relação a `base` (null = todos).

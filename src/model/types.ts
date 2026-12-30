@@ -9,6 +9,9 @@ export type Status = (typeof STATUSES)[number];
 /** Projeto parado: os itens dentro dele acompanham o status dele nas views (ver query). */
 export const STOPPED: readonly Status[] = ["paused", "cancelled"];
 
+/** Cores que um projeto pode ter: as do tema, menos o vermelho, que marca o que passa do prazo. */
+export const PROJECT_COLORS = ["orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const;
+
 /** Ordem canônica das chaves ao serializar. */
 export const KNOWN_KEYS = [
   "id",
@@ -27,6 +30,7 @@ export const KNOWN_KEYS = [
   "order",
   "description",
   "category",
+  "color",
 ] as const;
 
 export interface Item {
@@ -56,6 +60,8 @@ export interface Item {
   description: string | null;
   /** Classificação do projeto ("projeto", "iniciativa"…). Só é gravada quando existe. */
   category: string | null;
+  /** Cor do projeto (PROJECT_COLORS). Outro valor fica como está e vale como sem cor. Só é gravada quando existe. */
+  color: string | null;
   /** Propriedades da nota de projeto que o plugin não entendeu. Só em memória. */
   problems?: string[];
   /** Chaves desconhecidas, preservadas na ordem original. */

@@ -5,6 +5,8 @@ describe("parseConfig", () => {
   it("padrões e erros", () => {
     expect(parseConfig(null).view).toBe("table");
     expect(parseConfig({ view: "calendar" }).date_field).toBe("span");
+    expect(parseConfig({ view: "calendar" }).color_by).toBe("status");
+    expect(() => parseConfig({ color_by: "tipo" })).toThrow("color_by");
     expect(() => parseConfig({ view: "pizza" })).toThrow(/pizza/);
     expect(() => parseConfig({ colunas: [] })).toThrow(/colunas/);
   });

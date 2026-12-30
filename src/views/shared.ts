@@ -4,7 +4,7 @@ import type { BlockConfig, Column } from "../blocks/config";
 import type { TableLayout } from "../blocks/table-layout";
 import type { Row } from "../model/query";
 import type { ItemIndex } from "../model/tree";
-import type { Item, ItemType, Status } from "../model/types";
+import { PROJECT_COLORS, type Item, type ItemType, type Status } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { newRowHeights, type RowHeights } from "./lazy";
 import { pickNote, unlinkNote } from "../notes/link";
@@ -54,6 +54,18 @@ export interface ViewContext {
   state: ViewState;
   /** Ordem, filtros e larguras escolhidos no cabeçalho da tabela. Gravar redesenha o bloco. */
   layout: { get(): TableLayout; set(change: Partial<TableLayout>): void };
+}
+
+/** Classes que dão a cor da barra: a do status ou a do projeto, num tom por tipo. */
+export function barColor({ plugin, config }: ViewContext, item: Item): string {
+  if (config.color_by === "status") return `wi-bar-${item.status}`;
+  const color = PROJECT_COLORS.find((c) => c === plugin.store.index.projectOf(item.id)?.color);
+  return `wi-bar-by-project wi-tone-${item.type}${color ? ` wi-bar-${color}` : ""}`;
+}
+
+/** O que é e como está, numa marca só: o ícone do tipo na cor do status. */
+export function itemMark(parent: HTMLElement, item: Item): void {
+  typeIcon(parent.createSpan({ cls: `wi-mark wi-bar-${item.status}` }), item.type);
 }
 
 /** Seta de abrir/recolher; `collapsed` null = item sem nada dentro, só guarda o espaço. */

@@ -994,6 +994,8 @@
   /* espaço da alça de arrastar, antes do nome */
   --wi-gantt-grip: 18px;
   overflow-x: auto;
+  /* com zoom sobram 2 px de arredondamento, e ele passaria por quem rola as linhas (lazy.ts) */
+  overflow-y: hidden;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
 }
@@ -1111,6 +1113,90 @@
 .wi-bar-paused { --wi-bar: var(--color-orange); }
 .wi-bar-done { --wi-bar: var(--color-green); }
 .wi-bar-cancelled { --wi-bar: var(--background-modifier-border); }
+
+/* cor por projeto (cinza sem cor): um tom por tipo, e a marca com o tipo e o status */
+.wi-bar-by-project { --wi-bar: var(--text-faint); }
+.wi-bar-orange { --wi-bar: var(--color-orange); }
+.wi-bar-yellow { --wi-bar: var(--color-yellow); }
+.wi-bar-green { --wi-bar: var(--color-green); }
+.wi-bar-cyan { --wi-bar: var(--color-cyan); }
+.wi-bar-blue { --wi-bar: var(--color-blue); }
+.wi-bar-purple { --wi-bar: var(--color-purple); }
+.wi-bar-pink { --wi-bar: var(--color-pink); }
+.wi-bar-by-project { --wi-level: 34%; }
+.wi-bar-by-project.wi-bar-by-project { --wi-tone: 25%; }
+.wi-bar-by-project.wi-tone-activity { --wi-tone: 37%; --wi-level: 62%; }
+.wi-bar-by-project.wi-tone-project { --wi-tone: 50%; --wi-level: 100%; }
+.wi-gantt .wi-bar-by-project {
+  background: color-mix(in srgb, var(--wi-bar) var(--wi-level), var(--background-primary));
+}
+/* sobre o fundo da nota: a cor do status se lê em cima de qualquer barra */
+.wi-gantt .wi-mark,
+.wi-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+  border-radius: 3px;
+  background: var(--background-primary);
+}
+.wi-mark .wi-type-icon {
+  display: flex;
+  margin: 0;
+  color: var(--wi-bar);
+}
+.wi-mark.wi-bar-cancelled .wi-type-icon {
+  color: var(--text-faint);
+}
+.wi-mark .wi-type-icon svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.5;
+}
+.wi-gantt .wi-gantt-bar > .wi-mark {
+  position: absolute;
+  inset-inline-start: clamp(0px, 50% - 7px, 3px);
+  top: calc(50% - 7px);
+  margin: 0;
+}
+.wi-mark-dot {
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--background-primary);
+}
+.wi-bar-by-project > .wi-chip-time {
+  color: inherit;
+  opacity: 0.8;
+}
+/* tom mais claro já quer dizer tipo: a folga vira só o contorno */
+.wi-bar-by-project > :is(.wi-cal-slack, .wi-gantt-slack) {
+  background: var(--background-primary);
+  border: 1px solid var(--wi-bar);
+  border-inline-start: none;
+}
+.wi-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+}
+.wi-block .wi-colors .wi-color {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--wi-bar, transparent);
+  border: 1px solid var(--background-modifier-border-hover);
+  box-shadow: none;
+}
+.wi-block .wi-colors .wi-color[aria-pressed="true"] {
+  outline: 2px solid var(--text-normal);
+  outline-offset: 1px;
+}
 
 /* prazo × planejado dentro: folga apagada, estouro listrado, e só o contorno em quem não tem as duas datas */
 .wi-gantt-bar {

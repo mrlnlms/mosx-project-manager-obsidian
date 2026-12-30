@@ -177,13 +177,13 @@ describe("store com projetos em notas", () => {
 
   it("nota apagada: vira projeto sem nota, com os itens; se voltar, reassume com as edições", async () => {
     const { store, storage, notes } = await setup();
-    const p = read({ item_id: "prj-x", status: "doing", category: "iniciativa" })!;
+    const p = read({ item_id: "prj-x", status: "doing", category: "iniciativa", color: "#a1b2c3" })!;
     notes.notes.set(REF.path, { item_id: "prj-x", status: "doing" });
     store.syncProjectNote(REF.path, p);
     store.create({ type: "task", title: "T", parent_id: "prj-x" });
     store.projectNoteDeleted(REF.path);
     await store.flush();
-    expect(store.get("prj-x")).toMatchObject({ title: "Meu projeto", status: "doing", category: "iniciativa", note: null });
+    expect(store.get("prj-x")).toMatchObject({ title: "Meu projeto", status: "doing", category: "iniciativa", color: "#a1b2c3", note: null });
     expect(store.children("prj-x").length).toBe(1);
     expect(fileLines(storage).filter(Boolean).length).toBe(2);
     store.update("prj-x", { status: "paused" });

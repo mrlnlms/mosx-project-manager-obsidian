@@ -507,8 +507,11 @@
 }
 /* barra em tom suave, com a cor cheia no começo: o nome se lê igual em cima dela e depois da ponta */
 .wi-rail .wi-gantt .wi-gantt-bar {
-  background: color-mix(in srgb, var(--wi-bar) 38%, var(--background-primary));
+  background: color-mix(in srgb, var(--wi-bar) var(--wi-tone, 38%), var(--background-primary));
   box-shadow: inset 3px 0 0 var(--wi-bar);
+}
+.wi-rail .wi-gantt .wi-gantt-bar > .wi-mark {
+  display: none; /* vai com o nome */
 }
 .wi-rail .wi-gantt .wi-gantt-slack.mod-start {
   box-shadow: inset 3px 0 0 var(--wi-bar);

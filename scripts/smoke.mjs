@@ -450,7 +450,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
       };
       // a cor é o status, também na semana em que o item só continua; projeto e atividade, mais fortes
       const looks = new Map();
-      for (const b of root.querySelectorAll(".wi-cal-bar")) {
+      for (const b of root.querySelectorAll(".wi-cal-bar:not(:hover)")) {
         const { type, status } = store.get(b.dataset.id);
         const key = `${status} ${["project", "activity"].includes(type) ? "forte" : "claro"}`;
         looks.set(key, (looks.get(key) ?? new Set()).add(getComputedStyle(b).backgroundColor));
@@ -1406,7 +1406,7 @@ async function inApp(DIR, VIEWS, PROJECT) {
           assert(form.formEl.querySelector("input").value === name, `${name}: sem o nome`);
           assert(!form.formEl.querySelector(".combobox-button") && !form.moreButton, `${name}: dá para trocar o layout ou excluir`);
         }
-        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 5, "sumiram as opções do Cronograma");
+        assert(configure("Cronograma").formEl.querySelectorAll(".input-row").length === 6, "sumiram as opções do Cronograma");
         await add("Minha A");
         await add("Minha B");
         open();
@@ -1876,6 +1876,54 @@ async function inApp(DIR, VIEWS, PROJECT) {
       } finally {
         el.style.height = "";
         document.querySelector(".wi-hub-pop")?.remove();
+        store.remove(p.id);
+        plugin.hub = kept;
+        leaf.view.reload();
+      }
+    });
+    await check("hub: cor por projeto no Calendário e no Cronograma, escolhida no painel, com a marca de tipo e status", async () => {
+      const kept = plugin.hub;
+      const el = leaf.view.contentEl;
+      const today = new Date();
+      const day = (n) => `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(n).padStart(2, "0")}`;
+      const p = store.create({ type: "project", title: "Projeto colorido", status: "doing", start: day(8), end: day(20) });
+      const t = store.create({ type: "task", title: "Dentro", parent_id: p.id, status: "blocked", start: day(10), end: day(14) });
+      const panel = app.workspace.getLeavesOfType("work-items-item")[0];
+      const before = panel?.getViewState();
+      const side = panel ?? app.workspace.getRightLeaf(false);
+      try {
+        plugin.hub = null;
+        leaf.view.reload();
+        const h = leaf.view.tab.controller;
+        plugin.saveHub({ project: p.id });
+        plugin.emitChange();
+        const change = (name, key, value) => h.query.views.find((v) => v.name === name).set(key, value);
+        const look = (id, sel) => {
+          const bar = el.querySelector(`${sel}[data-id="${id}"], [data-id="${id}"] ${sel}`);
+          return bar && { bar: getComputedStyle(bar).getPropertyValue("--wi-bar"), back: getComputedStyle(bar).backgroundColor, mark: !!bar.querySelector(".wi-mark.wi-bar-blocked svg"), slack: !!bar.querySelector(".wi-cal-slack, .wi-gantt-slack") };
+        };
+        const theme = (name) => getComputedStyle(document.body).getPropertyValue(`--color-${name}`);
+        h.selectView("Calendário");
+        change("Calendário", "types", ["project", "activity", "meeting", "task"]);
+        await until("por status", () => look(t.id, ".wi-cal-bar")?.bar === theme("red") && look(t.id, ".wi-cal-bar").mark);
+        change("Calendário", "color_by", "project");
+        await until("sem cor é cinza", () => look(t.id, ".wi-cal-bar")?.mark && look(t.id, ".wi-cal-bar").bar !== theme("red"));
+        await side.setViewState({ type: "work-items-item", state: { item: p.id } });
+        (await until("cores no painel", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"]'))).click();
+        assert(store.get(p.id).color === "purple", "a cor não foi gravada");
+        await until("marcada", () => side.view.contentEl.querySelector('.wi-color[data-color="purple"][aria-pressed="true"]'));
+        for (const [name, sel] of [["Calendário", ".wi-cal-bar"], ["Cronograma", ".wi-gantt-bar"]]) {
+          h.selectView(name);
+          if (name === "Cronograma") change(name, "color_by", "project");
+          await until(`a cor do projeto: ${name}`, () => [p, t].every((i) => look(i.id, sel)?.bar === theme("purple")));
+          assert(look(t.id, sel).mark && look(p.id, sel).slack, `${name}: marca ou folga`);
+          assert(look(t.id, sel).back !== look(p.id, sel).back, `${name}: mesmo tom em tipos diferentes`);
+        }
+        change("Cronograma", "color_by", "status");
+        await until("Cronograma por status", () => look(t.id, ".wi-gantt-bar")?.bar === theme("red") && !look(t.id, ".wi-gantt-bar").mark);
+      } finally {
+        if (before) await side.setViewState(before);
+        else side.detach();
         store.remove(p.id);
         plugin.hub = kept;
         leaf.view.reload();

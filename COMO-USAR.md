@@ -104,7 +104,7 @@ Dá para marcar as datas na tabela ou direto no Cronograma e no Calendário.
 - **Em aberto:** preencha início e fim nas colunas de data; status pelo seletor. Item "Feito" sai desta aba.
 - **Quadro:** arraste cartões entre colunas para mudar o status (tarefas e reuniões).
 - **Cronograma:** arraste o meio da barra para mover; as bordas mudam só início ou só fim; clique abre o painel lateral. Em item sem data, clique na linha dele para marcar um dia, ou arraste para marcar o período.
-- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique na barra abre o painel lateral; clique num dia cria um item nele. A cor é o status, como no Cronograma: forte em projeto e atividade, clara em tarefa e reunião. Quem dura mais fica em cima (na mesma duração, projeto, atividade, reunião e tarefa, nessa ordem). A semana cresce com o que tem, até 8 linhas; "+N" lista o que não coube, e "N sem data" abre uma lista para arrastar até um dia.
+- **Calendário:** itens com início e fim aparecem como barras que atravessam os dias. Arraste a barra para outro dia; arraste a borda esquerda ou direita para esticar ou encolher (um item de um dia vira de vários dias). Clique na barra abre o painel lateral; clique num dia cria um item nele. A cor é o status, como no Cronograma (ou o projeto, ver **Cor por** em "Itens no Bases"): forte em projeto e atividade, clara em tarefa e reunião. O ícone antes do nome é o do tipo, na cor do status. Quem dura mais fica em cima (na mesma duração, projeto, atividade, reunião e tarefa, nessa ordem). A semana cresce com o que tem, até 8 linhas; "+N" lista o que não coube, e "N sem data" abre uma lista para arrastar até um dia.
 
 Dependência ("só começa depois que aquela terminar"), ex.: `Empacotar` depende de `Assinar contrato`:
 
@@ -173,6 +173,7 @@ A tabela original do Bases, com os seus itens no lugar das notas, e mais início
 - **Trocar de visualização:** pelo seletor com o nome dela, à esquerda da contagem. Ali também se cria, configura e reordena. Numa nota, a base reabre na última usada.
 - **Início, quadro, calendário e Gantt:** funcionam como nos blocos `items`, com o filtro e a busca do Bases. As opções ficam na configuração da visualização: escala e itens sem data (Gantt), data usada (calendário). Início, quadro e calendário escondem o que está dentro de projeto pausado ou cancelado, então podem mostrar menos do que a contagem do Bases.
 - **Calendário:** no hub, começa só com reuniões e tarefas, porque projetos e atividades tomariam uma linha de cada dia; mude em **Itens**. Numa aba própria, as semanas ocupam a altura da janela e mostram quantos itens couberem; o **+N** abre a lista do dia. Com projetos e atividades à vista, a barra deles mostra a diferença para o planejado, como no Cronograma: folga apagada, estouro listrado em vermelho, contorno tracejado em quem não tem as duas datas. Isso vale com **Posicionar por** em "Início até fim", que é o padrão.
+- **Cor por** (configuração do Calendário e do Cronograma): em **Status**, a barra tem a cor do status. Em **Projeto**, tem a cor escolhida no painel do projeto (**Cor**), forte no projeto, média na atividade e clara em tarefa e reunião; o status passa para o ícone (no Cronograma com a tabela à vista, no começo da barra), e a folga vira só um contorno. Projeto sem cor e item solto ficam em cinza.
 - **Group no quadro:** divide em faixas, uma por projeto, tipo ou o que você escolher; as colunas continuam sendo os status. Clique no título da faixa para recolher. Arraste entre as colunas da mesma faixa: soltar em outra não é aceito, porque não mudaria o projeto do item. Por projeto ou tipo, o que você adiciona numa faixa nasce nela; nos outros agrupamentos, o **+ Adicionar** fica no alto das colunas.
 - **Gantt (Cronograma):** à esquerda, a mesma tabela, com o que ela faz: editar nas células, arrastar, agrupar, recolher. Só as caixas de seleção não aparecem: para mexer em vários itens de uma vez, use a Tabela. À direita, as datas das mesmas linhas, com as barras e as dependências. Os dois lados rolam juntos para baixo, e cada um rola sozinho para o lado.
   - **Properties** cria colunas na tabela. Começa só com o nome.
@@ -257,6 +258,7 @@ Painel de campos do item no topo da nota (precisa de `item_id` no frontmatter; a
 | `zoom` (Gantt) | `day`, `week`, `month` | `week` |
 | `show_undated` (Gantt) | `true`/`false` | `true` |
 | `date_field` (Calendário) | `start`, `end`, `span` | `span` |
+| `color_by` (Calendário e Gantt) | `status`, `project` | `status` |
 | `width` | `readable`, `full` (largura do painel) | `readable` |
 
 `view` e `views` juntos dão erro. Erro de configuração aparece dentro do bloco, em vez de quebrar a nota.

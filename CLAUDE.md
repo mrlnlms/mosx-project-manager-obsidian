@@ -54,6 +54,7 @@ Antes de dar uma mudança por pronta: `npm test`, `npm run build` e `npm run smo
 - Status não se propaga, nem por hierarquia nem por dependência.
 - Arrastar e Tab convertem atividade em tarefa quando o lugar exige; "Mover para…" é estrito.
 - Data de projeto e atividade é a que o usuário põe. O planejado (`model/plan.ts`) é calculado das tarefas e reuniões de dentro, aparece ao lado e nunca é gravado nem preenche a data.
+- Cor das barras (`barColor` em `views/shared.ts`): status, ou projeto com `color_by: project`, em teste. A cor é do projeto (`color`, opcional); vermelho não entra, porque marca o que passa do prazo.
 - Categoria não aparece no hub e nunca é preenchida sozinha.
 - Editar é no painel lateral ou no próprio lugar, não em modal. Criar também é no lugar, menos no Início, que abre uma janela (`ui/new-item.ts`).
 - Fora do escopo: sincronização própria, recorrência, anexos, multiusuário.

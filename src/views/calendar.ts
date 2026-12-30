@@ -8,7 +8,7 @@ import { editItem } from "../ui/actions";
 import { DayListModal } from "../ui/day-list";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
 import { planTip, undatedLabel } from "./gantt";
-import { creatableTypes, fmtDate, fmtRange, guard, shortPath, typeIcon, type ViewContext } from "./shared";
+import { barColor, creatableTypes, fmtDate, fmtRange, guard, itemMark, shortPath, typeIcon, type ViewContext } from "./shared";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -162,18 +162,22 @@ export function renderCalendar(el: HTMLElement, ctx: ViewContext): void {
         return part;
       };
       pieces.filter((p) => p.kind === "over" || p.kind === "only").forEach((piece, i) => {
-        const part = place(piece, `wi-cal-plan mod-${piece.kind} wi-bar-${item.status}`);
+        const part = place(piece, `wi-cal-plan mod-${piece.kind} ${barColor(ctx, item)}`);
         // o nome fica na barra; sem ela nesta semana, no primeiro trecho
-        if (!own && !i) part.createSpan({ cls: "wi-chip-title", text: item.title + note });
+        if (!own && !i) {
+          itemMark(part, item);
+          part.createSpan({ cls: "wi-chip-title", text: item.title + note });
+        }
         part.addEventListener("click", () => void editItem(plugin, item));
       });
       if (!own) continue;
-      const bar = place(own, `wi-cal-bar wi-bar-${item.status} wi-status-${item.status} wi-type-${item.type}`);
+      const bar = place(own, `wi-cal-bar ${barColor(ctx, item)} wi-status-${item.status} wi-type-${item.type}`);
       if (plan?.start) {
         const width = own.to - own.from + 1;
         for (const p of pieces)
           if (p.kind === "slack") bar.createDiv({ cls: "wi-cal-slack" }).setCssStyles({ left: `${((p.from - own.from) / width) * 100}%`, width: `${((p.to - p.from + 1) / width) * 100}%` });
       }
+      itemMark(bar, item);
       const t = item.type === "meeting" && item.start && !own.before ? timeOf(item.start) : null;
       if (t) bar.createSpan({ cls: "wi-chip-time", text: t });
       bar.createSpan({ cls: "wi-chip-title", text: item.title });

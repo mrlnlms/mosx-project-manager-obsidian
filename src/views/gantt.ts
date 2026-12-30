@@ -9,7 +9,7 @@ import type { Inside } from "../model/tree";
 import type { Item, ItemType } from "../model/types";
 import { editItem } from "../ui/actions";
 import { addButton, bindDraft, draftTitle, draftType, focusDraft, newDraft, saveDraft, toolbarButton } from "./draft";
-import { STATUS_LABEL, creatableTypes, emptyState, fmtDate, fmtRange, guard, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
+import { STATUS_LABEL, barColor, creatableTypes, emptyState, fmtDate, fmtRange, guard, itemMark, treeToggle, typeIcon, type Draft, type ViewContext } from "./shared";
 import { LazyRows } from "./lazy";
 import { INDENT_EM, startRowDrag, toggleAll, type DragRow } from "./table";
 
@@ -255,7 +255,7 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
   const parts = planParts(item, plan).map((p) => ({ ...p, left: geo.x(p.from), width: (diffDays(p.from, p.to) + 1) * geo.px }));
   for (const p of parts) {
     if (p.kind === "slack") continue;
-    const el = track.createDiv({ cls: `wi-gantt-plan mod-${p.kind} wi-bar-${item.status}` });
+    const el = track.createDiv({ cls: `wi-gantt-plan mod-${p.kind} ${barColor(ctx, item)}` });
     el.setCssStyles({ left: `${p.left}px`, width: `${p.width}px` });
     if (p.kind === "only") continue; // por baixo do arraste que marca o período
     el.title = `${item.title}\n${planned}`;
@@ -280,7 +280,7 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
   let endX: number;
   if (span.shape === "bar") {
     const w = Math.max((diffDays(from, to) + 1) * geo.px, 6);
-    mark = track.createDiv({ cls: `wi-gantt-bar wi-bar-${item.status}`, attr: { "data-shape": "bar" } });
+    mark = track.createDiv({ cls: `wi-gantt-bar ${barColor(ctx, item)}`, attr: { "data-shape": "bar" } });
     mark.style.left = `${geo.x(from)}px`;
     mark.style.width = `${w}px`;
     endX = geo.x(from) + w;
@@ -291,9 +291,14 @@ export function fillTrack(track: HTMLElement, body: HTMLElement, svg: SVGSVGElem
       mark.createDiv({ cls: "wi-gantt-handle wi-handle-end", attr: { "data-mode": "end", "aria-label": "Arrastar fim" } });
     }
   } else {
-    mark = track.createDiv({ cls: `wi-gantt-${span.shape} wi-bar-${item.status}`, attr: { "data-shape": span.shape } });
+    mark = track.createDiv({ cls: `wi-gantt-${span.shape} ${barColor(ctx, item)}`, attr: { "data-shape": span.shape } });
     mark.style.left = `${geo.x(from) + geo.px / 2}px`;
     endX = geo.x(from) + geo.px / 2 + 5;
+  }
+  // por status, a barra já diz como está, e a tabela ao lado diz o que é
+  if (ctx.config.color_by === "project") {
+    if (span.shape === "bar") itemMark(mark, item);
+    else mark.createSpan({ cls: `wi-mark-dot wi-bar-${item.status}` }); // no losango não cabe o ícone
   }
   mark.title = tip;
   tail(endX);

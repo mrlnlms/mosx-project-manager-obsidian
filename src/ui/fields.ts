@@ -1,7 +1,7 @@
 // Campos editáveis de um item (título, status, início, fim, descrição…): bloco `item` e painel lateral.
 import { setIcon, type Component } from "obsidian";
 import { dependencyConflict } from "../model/calendar";
-import { STATUSES, type Item } from "../model/types";
+import { PROJECT_COLORS, STATUSES, type Item } from "../model/types";
 import type WorkItemsPlugin from "../main";
 import { STATUS_LABEL, TYPE_LABEL, guard, typeIcon } from "../views/shared";
 import { pickDependency } from "./actions";
@@ -58,6 +58,25 @@ export function renderCategory(parent: HTMLElement, item: Item, plugin: WorkItem
   });
 }
 
+const COLOR_LABEL: Record<(typeof PROJECT_COLORS)[number], string> = { orange: "Laranja", yellow: "Amarelo", green: "Verde", cyan: "Ciano", blue: "Azul", purple: "Roxo", pink: "Rosa" };
+
+/** Cor do projeto, para as visualizações em que a cor é por projeto. */
+function renderColor(parent: HTMLElement, item: Item, { store }: WorkItemsPlugin): void {
+  const box = parent.createDiv({ cls: "wi-colors", attr: { role: "group", "aria-label": "Cor" } });
+  const mark = () => {
+    const now = PROJECT_COLORS.find((c) => c === store.get(item.id)?.color) ?? "";
+    for (const b of box.findAll("button")) b.setAttr("aria-pressed", String(b.dataset.color === now));
+  };
+  for (const color of [null, ...PROJECT_COLORS]) {
+    const b = box.createEl("button", { cls: `wi-color${color ? ` wi-bar-${color}` : ""}`, attr: { "data-color": color ?? "", "aria-label": color ? COLOR_LABEL[color] : "Sem cor" } });
+    b.addEventListener("click", () => {
+      guard(() => store.update(item.id, { color }));
+      mark();
+    });
+  }
+  mark();
+}
+
 /** O que o painel lateral põe entre os campos. */
 interface FieldSlots {
   besideTitle?: (row: HTMLElement) => void;
@@ -108,7 +127,10 @@ export function renderItemFields(parent: HTMLElement, item: Item, plugin: WorkIt
     if (!guard(() => store.update(item.id, { status: sel.value as Item["status"] }))) sel.value = cur().status;
   });
 
-  if (item.type === "project") renderCategory(row("Categoria"), item, plugin);
+  if (item.type === "project") {
+    renderCategory(row("Categoria"), item, plugin);
+    renderColor(row("Cor"), item, plugin);
+  }
 
   for (const [field, label] of [["start", "Início"], ["end", "Fim"]] as const) {
     const input = row(label).createEl("input", {

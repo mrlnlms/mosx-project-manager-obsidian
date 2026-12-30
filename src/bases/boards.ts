@@ -33,6 +33,8 @@ export interface Board {
   inert?: { buttons: BarButton[]; why: string };
 }
 
+const COLOR_OPTION: BasesAllOptions = { type: "dropdown", key: "color_by", displayName: "Cor por", default: "status", options: { status: "Status", project: "Projeto" } };
+
 export const BOARDS: Board[] = [
   { kind: "dashboard", type: "work-items-dashboard", name: "Início", icon: "layout-dashboard", render: renderDashboard, options: [], inert: { buttons: ["sortMenu", "groupMenu", "propertyMenu"], why: "O Início já é organizado em cartões" } },
   { kind: "kanban", type: "work-items-kanban", name: "Quadro", icon: "columns-3", render: renderKanban, options: [] },
@@ -51,6 +53,7 @@ export const BOARDS: Board[] = [
         default: "span",
         options: { span: "Início até fim", start: "Início", end: "Fim" },
       },
+      COLOR_OPTION,
     ],
   },
   {
@@ -62,6 +65,7 @@ export const BOARDS: Board[] = [
     options: [
       { type: "dropdown", key: "zoom", displayName: "Escala", default: "week", options: { day: "Dia", week: "Semana", month: "Mês" } },
       { type: "toggle", key: "show_undated", displayName: "Mostrar itens sem data", default: true },
+      COLOR_OPTION,
     ],
   },
 ];

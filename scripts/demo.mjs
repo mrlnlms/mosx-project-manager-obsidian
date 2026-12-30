@@ -21,7 +21,7 @@ const meeting = (title, status, day, from, to, more = {}, ...kids) => ({ type: "
 
 const TREE = [
   // ---------- em andamento, completo: todos os tipos, vários níveis, reuniões com tarefas ----------
-  project("Pesquisa de usabilidade do app de pagamentos", "doing", -45, 24, { note: true, category: "Pesquisa", desc: "Entender por que as pessoas abandonam o Pix agendado antes de confirmar.", text: "Hipótese principal: a tela de revisão mostra informação demais.\n\n- Público: 12 pessoas, metade com mais de 60 anos\n- Entrega: relatório e apresentação para a diretoria" },
+  project("Pesquisa de usabilidade do app de pagamentos", "doing", -45, 24, { color: "blue", note: true, category: "Pesquisa", desc: "Entender por que as pessoas abandonam o Pix agendado antes de confirmar.", text: "Hipótese principal: a tela de revisão mostra informação demais.\n\n- Público: 12 pessoas, metade com mais de 60 anos\n- Entrega: relatório e apresentação para a diretoria" },
     activity("Planejamento", "done", -45, -32, {},
       meeting("Kickoff com stakeholders", "done", -45, "10:00", "11:00", { note: true },
         task("Enviar ata do kickoff", "done", -45, -44),
@@ -64,7 +64,7 @@ const TREE = [
       meeting("Apresentação para a diretoria", "todo", 24, "15:00", "16:30", { note: true, desc: "Levar três vídeos curtos." }))),
 
   // ---------- cadeia de dependências, com uma em conflito de datas (seta vermelha) ----------
-  project("Novo site institucional", "doing", -20, 38, { note: true, category: "Produto", desc: "Trocar o site antigo sem perder as páginas mais acessadas.", base: true },
+  project("Novo site institucional", "doing", -20, 38, { color: "purple", note: true, category: "Produto", desc: "Trocar o site antigo sem perder as páginas mais acessadas.", base: true },
     activity("Conteúdo", "doing", -20, 7, {},
       task("Inventário das páginas atuais", "done", -20, -14),
       task("Escrever textos das páginas principais", "doing", -13, 2, { after: ["Inventário das páginas atuais"] },
@@ -86,7 +86,7 @@ const TREE = [
     task("Publicar", "todo", 38, 38, { after: ["Decisão: vai ou não vai ao ar", "Revisão jurídica dos textos"] })),
 
   // ---------- prazo do projeto estourado, muita coisa atrasada ----------
-  project("Design system 2.0", "doing", -90, -4, { note: true, category: "Produto", desc: "O prazo já passou. Serve para ver atraso no projeto e nas tarefas." },
+  project("Design system 2.0", "doing", -90, -4, { color: "cyan", note: true, category: "Produto", desc: "O prazo já passou. Serve para ver atraso no projeto e nas tarefas." },
     activity("Fundamentos", "done", -90, -60, {},
       task("Cores e contraste", "done", -90, -80), task("Tipografia", "done", -82, -72), task("Espaçamento e grade", "done", -74, -66), task("Ícones", "done", -70, -60)),
     activity("Componentes", "doing", -60, -8, {},
@@ -98,13 +98,13 @@ const TREE = [
       task("Exemplos de uso", "todo", -10, -6), task("Guia de contribuição", "todo", -8, -4))),
 
   // ---------- termina hoje ----------
-  project("Fechamento do trimestre", "doing", -9, 0, { category: "Operação" },
+  project("Fechamento do trimestre", "doing", -9, 0, { color: "yellow", category: "Operação" },
     task("Conferir notas fiscais", "done", -9, -6), task("Conciliar extratos", "done", -6, -3),
     task("Consolidar despesas por centro de custo", "doing", -2, 0), task("Enviar relatório à contabilidade", "todo", 0, 0, { after: ["Consolidar despesas por centro de custo"] }),
     meeting("Conferência final com o financeiro", "todo", 0, "17:00", "17:30")),
 
   // ---------- pessoal: ordem manual, itens parados, bloqueados e cancelados ----------
-  project("Reforma do apartamento", "doing", -30, 60, { category: "Pessoal", desc: "Sem nota própria: os dados do projeto ficam só no plugin." },
+  project("Reforma do apartamento", "doing", -30, 60, { color: "orange", category: "Pessoal", desc: "Sem nota própria: os dados do projeto ficam só no plugin." },
     activity("Cozinha", "doing", -30, 15, { order: 1 },
       task("Escolher bancada", "done", -30, -20, { order: 1 }),
       task("Trocar encanamento", "blocked", -10, 2, { order: 3, desc: "Depende da liberação do condomínio." }),
@@ -116,7 +116,7 @@ const TREE = [
     task("Separar comprovantes para a garantia", "todo", null, 50)),
 
   // ---------- longo e repetitivo: reuniões toda semana ----------
-  project("Curso de pesquisa qualitativa", "doing", -42, 35, { note: true, category: "Estudo" },
+  project("Curso de pesquisa qualitativa", "doing", -42, 35, { color: "green", note: true, category: "Estudo" },
     ...Array.from({ length: 12 }, (_, i) => {
       const day = -42 + i * 7;
       const name = ["Introdução", "Perguntas de pesquisa", "Entrevistas", "Observação", "Diário de campo", "Grupos focais", "Transcrição", "Codificação aberta", "Análise temática", "Saturação", "Relato", "Apresentações"][i];
@@ -126,7 +126,7 @@ const TREE = [
     task("Trabalho final", "todo", 14, 33, {}, task("Escolher o tema", "doing", -3, 5), task("Coletar os dados", "todo", 14, 24, { after: ["Escolher o tema"] }), task("Escrever", "todo", 25, 33, { after: ["Coletar os dados"] }))),
 
   // ---------- ainda não começou ----------
-  project("Viagem para o Chile", "todo", 45, 59, { category: "Pessoal", desc: "Santiago, Valparaíso e Atacama." },
+  project("Viagem para o Chile", "todo", 45, 59, { color: "pink", category: "Pessoal", desc: "Santiago, Valparaíso e Atacama." },
     activity("Antes de ir", "todo", 5, 40, {},
       task("Renovar o passaporte", "todo", 5, 12), task("Comprar passagens", "todo", 6, 10), task("Seguro viagem", "todo", 30, 33), task("Reservar hotéis", "todo", 11, 18, { after: ["Comprar passagens"] })),
     activity("Roteiro", "todo", 45, 59, {},
@@ -134,19 +134,19 @@ const TREE = [
     task("Lista de restaurantes", "todo", null, null), task("Trocar dinheiro", "todo", null, null)),
 
   // ---------- parado: os itens acompanham, sem mudar de status ----------
-  project("Migração do CRM", "paused", -50, 20, { note: true, category: "Operação", desc: "Parado até a renovação do contrato. Os itens somem do quadro e do calendário, mas mantêm o status." },
+  project("Migração do CRM", "paused", -50, 20, { color: "yellow", note: true, category: "Operação", desc: "Parado até a renovação do contrato. Os itens somem do quadro e do calendário, mas mantêm o status." },
     activity("Exportação", "done", -50, -35, {}, task("Mapear campos", "done", -50, -44), task("Exportar contatos", "done", -43, -35)),
     activity("Importação", "doing", -34, 5, {}, task("Limpar contatos repetidos", "doing", -34, -2), task("Importar em lotes", "todo", 0, 5, { after: ["Limpar contatos repetidos"] })),
     meeting("Treinamento da equipe comercial", "todo", 2, "10:00", "12:00")),
 
   // ---------- encerrados ----------
-  project("Podcast da equipe", "cancelled", -70, -20, { category: "Comunicação", desc: "Cancelado depois do episódio piloto." },
+  project("Podcast da equipe", "cancelled", -70, -20, { color: "cyan", category: "Comunicação", desc: "Cancelado depois do episódio piloto." },
     task("Gravar o piloto", "done", -70, -60), task("Editar o piloto", "done", -59, -50), task("Escolher convidados", "todo", -45, -30), task("Comprar microfones", "cancelled", -45, -40)),
-  project("Relatório anual", "done", -120, -30, { note: true, category: "Comunicação", desc: "Feito, com uma pendência que ficou aberta de propósito." },
+  project("Relatório anual", "done", -120, -30, { color: "purple", note: true, category: "Comunicação", desc: "Feito, com uma pendência que ficou aberta de propósito." },
     task("Reunir indicadores", "done", -120, -95), task("Redação", "done", -94, -60), task("Diagramação", "done", -59, -38), task("Impressão", "done", -37, -30), task("Enviar exemplares para a biblioteca", "todo", -29, -25)),
 
   // ---------- extremos ----------
-  project("Plano de comunicação interna para a mudança de escritório, incluindo avisos, mapa de lugares e perguntas frequentes de todas as equipes", "todo", 3, 30, { category: "Comunicação", desc: "Nome comprido de propósito." },
+  project("Plano de comunicação interna para a mudança de escritório, incluindo avisos, mapa de lugares e perguntas frequentes de todas as equipes", "todo", 3, 30, { color: "blue", category: "Comunicação", desc: "Nome comprido de propósito." },
     task("Escrever o primeiro aviso, combinar o texto com a diretoria e decidir por quais canais ele sai em cada uma das unidades", "todo", 3, 6),
     task("Mapa de lugares", "todo", 7, 20), task("Perguntas frequentes", "todo", 10, 30)),
   project("Ideias para o próximo ano", "todo", null, null, { desc: "Projeto vazio e sem data." }),
@@ -188,7 +188,7 @@ export function demoItems(today) {
     ids.add(id);
     const names = n.type === "project" || !scope ? new Map() : scope;
     names.set(n.title, id);
-    const { after = [], order = null, desc = null, category = null, note = false, text = "", base = false } = n.more;
+    const { after = [], order = null, desc = null, category = null, color = null, note = false, text = "", base = false } = n.more;
     const created = `${at(Math.min(n.start ?? -10, 0) - 3)}T09:00:00`;
     const item = {
       id, type: n.type, parent_id: parent, title: n.title, status: n.status,
@@ -202,6 +202,7 @@ export function demoItems(today) {
     if (order !== null) item.order = order;
     if (desc) item.description = desc;
     if (category) item.category = category;
+    if (color) item.color = color;
   };
   const links = [];
   for (const n of TREE) visit(n, null, null);

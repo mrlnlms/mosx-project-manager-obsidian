@@ -40,6 +40,7 @@ export function parseItem(raw: unknown): Item | string {
     order: typeof o.order === "number" && Number.isFinite(o.order) ? o.order : null,
     description: isStr(o.description) && o.description ? o.description : null,
     category: isStr(o.category) && o.category ? o.category : null,
+    color: isStr(o.color) && o.color ? o.color : null,
   };
   if (Object.keys(extra).length) item.extra = extra;
   return item;
@@ -53,6 +54,7 @@ export function serializeItem(item: Item): string {
     if (k === "order" && item.order === null) continue;
     if (k === "description" && !item.description) continue;
     if (k === "category" && !item.category) continue;
+    if (k === "color" && !item.color) continue;
     out[k] = item[k];
   }
   if (item.extra) for (const [k, v] of Object.entries(item.extra)) if (!known.has(k)) out[k] = v;
